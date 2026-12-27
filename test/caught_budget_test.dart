@@ -570,8 +570,13 @@ import 'ratchet.dart';
 /// says only that; the line has the type of what the other app's side threw,
 /// which tells a refused permission from a file that is gone. Never the file's
 /// name. At most once per file.
+///
+/// The forty-eighth is `overwriteSync`, when the system refuses to put back
+/// what a file held after a save that failed. Only then can the user's file be
+/// left damaged, and the message on screen gives the reason of the save alone.
+/// By the type of the error, at most twice per failed save.
 const Map<String, int> kBudget = {
-  'services': 47,
+  'services': 48,
   // `_openSetupWindow` unable to tell what the Windows download should do -
   // the uninstall entry or the build's own version would not read - so the
   // download runs the app, as it did before the setup window existed, instead
@@ -583,9 +588,9 @@ const Map<String, int> kBudget = {
   // string that is not a size this build would keep: written by hand, or by a
   // build that kept it in another shape. At most once per launch, on Linux.
   //
-  // The second is `openIncomingFile` unable to read the app's own copy of a
-  // file from another app, by the type of the error. The message on screen
-  // does not say why. At most once per file.
+  // The second is `openIncomingFile` unable to read a file from outside the
+  // app - its copy, or on a computer the user's own - by the type of the error.
+  // For a copy the message on screen does not say why. At most once per file.
   'app': 2,
   // The twenty-fifth is `_runJobs` stopping a batch whose Flipper is gone:
   // once per batch that had files left, naming the file it stopped after and

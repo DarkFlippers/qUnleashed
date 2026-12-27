@@ -12,6 +12,7 @@ import '../../../components/dialogs/confirm.dart';
 import '../../../components/notification.dart';
 import '../../../components/path.dart';
 import '../../../services/logging.dart';
+import '../../../services/storage/overwrite.dart';
 import '../../../theme/theme.dart';
 import 'document.dart';
 import 'find_panel.dart';
@@ -31,6 +32,7 @@ class TextEditorPage extends StatefulWidget {
   const TextEditorPage({
     super.key,
     required this.localPath,
+    this.keepPathOutOfLog = false,
     this.title,
     this.onSave,
     this.onSaveFailureReason,
@@ -40,14 +42,20 @@ class TextEditorPage extends StatefulWidget {
   });
 
   final String localPath;
+
+  /// For a file from outside this app: its path can hold private things, such
+  /// as the user's name, so a failure is logged by its type alone.
+  final bool keepPathOutOfLog;
   final String? title;
 
-  /// Puts the saved bytes where they belong, and answers whether it did. Null
-  /// is neither: the user was asked something and backed out, so the page
-  /// stays as it is and says nothing.
+  /// Puts the saved bytes where they belong, and answers whether it did. A
+  /// null answer is neither: the user was asked something and backed out, so
+  /// the page stays as it is and says nothing. Without this, writing
+  /// [localPath] is the whole save.
   final Future<bool?> Function(Uint8List bytes)? onSave;
 
-  /// Why the last [onSave] returned false, read straight after it did.
+  /// Why the last [onSave] returned false, read straight after it did. Not
+  /// asked when [localPath] could not be written: the editor knows that itself.
   ///
   /// A callback rather than a return value because the writer that knows the
   /// reason is a controller the editor does not have, and `onSave`'s bool is
@@ -133,11 +141,11 @@ class _TextEditorPageState extends State<TextEditorPage> {
       // difference lived only in a release build's silence - which §5 is the
       // answer to: `caught` survives a release build and reaches the second
       // reader.
-      reason = '$e';
-      LogService.caught('[TextEditor] read ${widget.localPath} failed: $e');
+      reason = failureReason(e);
+      LogService.caught(_failed('read', e));
     }
     if (!mounted) return;
-    final binary = bytes != null && looksBinary(bytes);
+    final text = bytes == null ? null : textIn(bytes);
     setState(() {
       _loading = false;
       if (bytes == null) {
@@ -145,16 +153,15 @@ class _TextEditorPageState extends State<TextEditorPage> {
         _error = reason == null
             ? message
             : context.l10n.fmFailedBecause(message, reason);
-      } else if (binary) {
+      } else if (text == null) {
         _openHex(bytes);
       } else {
-        final text = utf8.decode(bytes, allowMalformed: true);
         _lineBreak = _lineBreakOf(text);
         _doc = EditorDocument.fromText(text);
         _controller.text = text;
       }
     });
-    if (binary && mounted) {
+    if (bytes != null && text == null && mounted) {
       context.showNotification(
         context.l10n.hexBinaryOpened,
         type: QNotificationType.info,
@@ -199,14 +206,22 @@ class _TextEditorPageState extends State<TextEditorPage> {
     });
   }
 
+  /// What the log gets when [localPath] could not be read or written.
+  String _failed(String what, Object e) =>
+      '[TextEditor] $what failed: '
+      '${widget.keepPathOutOfLog ? e.runtimeType : e}';
+
   void _onCodeChanged() => _doc?.update(_controller.codeLines);
 
   /// The editor keeps LF internally, so the file is written back with the
-  /// line break it came with.
+  /// line break most of its lines came with. A lone `\r` counts only when the
+  /// file has no `\n` at all: the Flipper ends a line at `\n`, so a file written
+  /// back with `\r` alone would be one long line to it.
   static TextLineBreak _lineBreakOf(String text) {
-    if (text.contains('\r\n')) return TextLineBreak.crlf;
-    if (text.contains('\r')) return TextLineBreak.cr;
-    return TextLineBreak.lf;
+    final all = '\n'.allMatches(text).length;
+    if (all == 0 && text.contains('\r')) return TextLineBreak.cr;
+    final crlf = '\r\n'.allMatches(text).length;
+    return crlf * 2 > all ? TextLineBreak.crlf : TextLineBreak.lf;
   }
 
   void _toggleFind() {
@@ -232,18 +247,16 @@ class _TextEditorPageState extends State<TextEditorPage> {
     if (_mode == EditorMode.hex ? hex == null : doc == null) return;
     setState(() => _saving = true);
     final bytes = _bytes();
-    var written = true;
+    String? writeFailure;
     try {
-      await Future(
-        () => io.File(widget.localPath).writeAsBytesSync(bytes, flush: true),
-      );
+      await Future(() => overwriteSync(io.File(widget.localPath), bytes));
     } catch (e) {
-      // editorSaveFailed tells the user the save failed and nothing about
-      // why, and a local write fails for reasons worth knowing - a full disk,
-      // a file gone read-only.
-      LogService.warn('[TextEditor] write ${widget.localPath} failed: $e');
-      written = false;
+      // A local write fails for reasons worth knowing - a full disk, a file
+      // gone read-only - and the notification below says which.
+      LogService.warn(_failed('write', e));
+      writeFailure = failureReason(e);
     }
+    final written = writeFailure == null;
     final onSave = widget.onSave;
     final ok = written && onSave != null ? await onSave(bytes) : written;
     if (!mounted) return;
@@ -257,7 +270,9 @@ class _TextEditorPageState extends State<TextEditorPage> {
       }
     });
     if (ok == null) return;
-    final reason = ok ? null : widget.onSaveFailureReason?.call();
+    final reason = ok
+        ? null
+        : writeFailure ?? widget.onSaveFailureReason?.call();
     context.showNotification(
       ok
           ? context.l10n.editorSaved

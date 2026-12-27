@@ -14,3 +14,4 @@
 - Fixed: **On Windows and Linux a failed connection says so at once, also when error reports cannot be sent** (by @mishamyte | PR #772 | Closes #771)
 - Files: **A folder that is uploaded, copied or downloaded no longer loses whole subfolders when the Flipper is busy or the connection drops** (by @mishamyte | PR #773 | Closes #766)
 - Archive: **Captures in your own folders under wardriving are synced, and are on the map** (by @mishamyte | PR #782 | Closes #780)
+- Fixed: **The editor no longer damages a file when the disk is full, when its line breaks are mixed, or when it has characters the editor cannot read** (by @mishamyte | PR #787)

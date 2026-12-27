@@ -14,22 +14,24 @@ import '../../../services/guarded.dart';
 import '../../../services/incoming_file/service.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../services/logging.dart';
+import '../../../services/storage/paths.dart' show kUploadTempPrefix;
 import '../../../services/storage/picker_memory.dart';
 import '../browser/controller.dart';
 import '../browser/widgets/replace_dialog.dart';
 import '../browser/widgets/transfer_bar.dart';
 import '../editor/page.dart';
 
-/// The editor on a file another app opened or shared with this one.
+/// The editor on a file from outside this app.
 ///
-/// The file is a copy in the app's cache, and is deleted when this closes: the
-/// other app's file is not this one's to write to. So Save asks where on the
-/// phone to put it, and the upload puts it on the Flipper.
+/// On a phone it is a copy in the app's cache: the other app's file is not
+/// this one's to write to. So Save asks where on the phone to put it. On a
+/// computer it is the user's own file, and Save writes to that. Either way the
+/// upload puts it on the Flipper.
 class IncomingFilePage extends StatefulWidget {
   const IncomingFilePage({
     super.key,
     required this.client,
-    required this.localPath,
+    required this.file,
     required this.name,
     required this.category,
   });
@@ -37,11 +39,10 @@ class IncomingFilePage extends StatefulWidget {
   /// The Flipper the file is uploaded to. ADR 0002.
   final FlipperClient client;
 
-  /// The copy, alone in a folder of its own.
-  final String localPath;
+  final OpenableFile file;
 
-  /// What the file is called. The copy has a name of its own, which keeps this
-  /// one out of paths, and so out of the log.
+  /// What the file is called on the Flipper. When the Flipper cannot store such
+  /// a name, the user is asked for another.
   final String name;
 
   /// Decides the folder on the Flipper it goes to.
@@ -55,12 +56,10 @@ class _IncomingFilePageState extends State<IncomingFilePage> {
   late final FileManagerController _files = FileManagerController(
     client: widget.client,
   );
-  late final io.File _copy = io.File(widget.localPath);
 
   /// Taken early, because an upload goes on when the page is closed, and how
   /// it went is said all the same.
   late OverlayState _overlay;
-  Future<void> _lastSend = Future<void>.value();
   String? _saveFailure;
 
   @override
@@ -71,8 +70,6 @@ class _IncomingFilePageState extends State<IncomingFilePage> {
 
   @override
   void dispose() {
-    // What an upload sends is in the same folder.
-    _lastSend.whenComplete(() => discardCopy(_copy));
     _files.dispose();
     super.dispose();
   }
@@ -99,7 +96,7 @@ class _IncomingFilePageState extends State<IncomingFilePage> {
     }
   }
 
-  Future<void> _upload(Uint8List bytes) => _lastSend = guarded(
+  Future<void> _upload(Uint8List bytes) => guarded(
     '[IncomingFile] uploading',
     () => _send(bytes),
     onFailure: (e) => _say(
@@ -116,13 +113,24 @@ class _IncomingFilePageState extends State<IncomingFilePage> {
     final name = await nameForFlipper(context, widget.name);
     if (name == null) return;
 
-    // What is on screen, which need not be what is in the copy. In a folder
-    // of its own, because the upload names the file after the local one.
-    final outgoing = io.File(pathJoin([_copy.parent.path, 'upload', name]));
-    await outgoing.parent.create(recursive: true);
-    await outgoing.writeAsBytes(bytes, flush: true);
-    if (!mounted) return;
+    // What is on screen, which need not be what is in the file. The upload
+    // names the file after the local one, so this has a folder of its own. Not
+    // beside the file: the folder of an original is the user's, and a copy is
+    // deleted when this page closes, which can be before the upload ends.
+    final folder = await io.Directory.systemTemp.createTemp(kUploadTempPrefix);
+    try {
+      final outgoing = io.File(pathJoin([folder.path, name]));
+      await outgoing.writeAsBytes(bytes, flush: true);
+      if (mounted) await _sendFile(outgoing);
+    } finally {
+      await guarded(
+        '[IncomingFile] deleting the temporary file of an upload',
+        () => folder.delete(recursive: true),
+      );
+    }
+  }
 
+  Future<void> _sendFile(io.File outgoing) async {
     final folder = widget.category.remoteDir;
     final ask = ReplaceFilesDialog.resolver(context);
     var kept = false;
@@ -166,9 +174,14 @@ class _IncomingFilePageState extends State<IncomingFilePage> {
 
   @override
   Widget build(BuildContext context) => TextEditorPage(
-    localPath: widget.localPath,
+    localPath: widget.file.path,
     title: widget.name,
-    onSave: _saveToPhone,
+    keepPathOutOfLog: true,
+    onSave: switch (widget.file) {
+      CopiedFile() => _saveToPhone,
+      // The editor has written to the file itself, and that is the save.
+      OriginalFile() => null,
+    },
     onSaveFailureReason: () => _saveFailure,
     onUpload: _upload,
     status: ListenableBuilder(

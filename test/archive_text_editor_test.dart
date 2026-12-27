@@ -1,3 +1,4 @@
+import 'dart:convert' show jsonEncode;
 import 'dart:io' as io;
 
 import 'package:flutter/material.dart';
@@ -9,8 +10,10 @@ import 'package:qunleashed/pages/archive/editor/line_numbers.dart';
 import 'package:qunleashed/pages/archive/editor/page.dart';
 import 'package:qunleashed/pages/archive/editor/syntax.dart';
 import 'package:qunleashed/pages/archive/editor/toolbar.dart';
+import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:re_editor/re_editor.dart';
 
+import 'failing_file.dart';
 import 'firmware_fixture.dart';
 import 'view_size.dart';
 
@@ -281,6 +284,64 @@ void main() {
       await _closeEditor(tester);
     });
 
+    for (final (held, saved) in [
+      // The Flipper would read a file that ends its lines with CR as one line.
+      ('one\ntwo\rthree\n', 'one\ntwo'),
+      ('one\ntwo\r\nthree\nfour\n', 'one\ntwo'),
+      ('one\r\ntwo\nthree\r\nfour\r\n', 'one\r\ntwo'),
+      ('one\rtwo\rthree', 'one\rtwo'),
+    ]) {
+      testWidgets('most lines decide the line break of ${jsonEncode(held)}', (
+        tester,
+      ) async {
+        final file = _tempFile('mixed.txt', held);
+        await _pumpEditor(tester, TextEditorPage(localPath: file.path));
+        _editor(tester).text = 'one\ntwo';
+        await tester.pump();
+        await _save(tester);
+
+        expect(file.readAsStringSync(), saved);
+
+        await _closeEditor(tester);
+      });
+    }
+
+    testWidgets('what the text editor cannot read opens as hex and stays', (
+      tester,
+    ) async {
+      final file = _tempFile('names.txt', '');
+      // `Г` as Windows-1251 writes it, far from the start.
+      final held = [...List.filled(9000, 0x61), 0xc3, 0x0a];
+      file.writeAsBytesSync(held);
+      await _pumpEditor(tester, TextEditorPage(localPath: file.path));
+      expect(find.byType(CodeEditor), findsNothing);
+
+      await _save(tester);
+      expect(find.text(l10nGlobal.editorSaved), findsOneWidget);
+      expect(file.readAsBytesSync(), held);
+
+      await _closeEditor(tester);
+    });
+
+    testWidgets('a save the disk has no room for leaves the file as it was', (
+      tester,
+    ) async {
+      final file = _tempFile('demo.txt', 'STRING hi\nENTER');
+      io.IOOverrides.global = _FullDisk(file.path, room: 20);
+      addTearDown(() => io.IOOverrides.global = null);
+      await _pumpEditor(tester, TextEditorPage(localPath: file.path));
+
+      _editor(tester).text = 'DELAY 100\n' * 10;
+      await tester.pump();
+      await _save(tester);
+
+      expect(find.textContaining('No space left'), findsOneWidget);
+      expect(file.readAsStringSync(), 'STRING hi\nENTER');
+      expect(find.byType(TextEditorPage), findsOneWidget);
+
+      await _closeEditor(tester);
+    });
+
     testWidgets('finds matches from the app bar', (tester) async {
       final file = _tempFile('demo.txt', 'STRING hi\nSTRING bye\nENTER');
 
@@ -293,6 +354,37 @@ void main() {
       await tester.enterText(find.widgetWithText(TextField, 'Find'), 'STRING');
       await _waitForMatches(tester);
       expect(find.text('1/2'), findsOneWidget);
+
+      await _closeEditor(tester);
+    });
+
+    testWidgets('a file it cannot write is not passed on, and says why', (
+      tester,
+    ) async {
+      final file = _tempFile('demo.txt', 'x');
+      var passedOn = false;
+      await _pumpEditor(
+        tester,
+        TextEditorPage(
+          localPath: file.path,
+          onSave: (_) async => passedOn = true,
+          onSaveFailureReason: () => 'the reason of an earlier save',
+        ),
+      );
+      // A folder of that name, which nothing can write to on any system.
+      file.deleteSync();
+      io.Directory(file.path).createSync();
+      await _save(tester);
+
+      expect(passedOn, isFalse);
+      final said = tester
+          .widgetList<Text>(find.textContaining('Save failed'))
+          .single
+          .data!;
+      expect(said.length, greaterThan('Save failed: '.length));
+      expect(said, isNot(contains('earlier')));
+      expect(said, isNot(contains('demo.txt')));
+      expect(find.byType(TextEditorPage), findsOneWidget);
 
       await _closeEditor(tester);
     });
@@ -313,4 +405,19 @@ void main() {
       await _closeEditor(tester);
     });
   });
+}
+
+/// A disk with [room] bytes for the file at [path], and as much as there is for
+/// every other.
+final class _FullDisk extends io.IOOverrides {
+  _FullDisk(this.path, {required this.room});
+
+  final String path;
+  final int room;
+
+  @override
+  io.File createFile(String path) {
+    final file = super.createFile(path);
+    return path == this.path ? FailingFile(file, room: room) : file;
+  }
 }

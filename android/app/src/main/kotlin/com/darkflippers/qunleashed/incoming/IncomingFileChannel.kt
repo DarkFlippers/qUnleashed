@@ -115,7 +115,7 @@ object IncomingFileChannel {
                 }
             }
             if (whole) {
-                mapOf("name" to name, "path" to target.path)
+                mapOf("name" to name, "copy" to target.path)
             } else {
                 folder.deleteRecursively()
                 mapOf("name" to name, "error" to "tooLarge", "maxBytes" to MAX_BYTES)
