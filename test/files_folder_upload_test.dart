@@ -328,6 +328,14 @@ void main() {
   });
 
   group('with the Flipper gone', () {
+    test('a listing says so', () async {
+      flipper.troubles['list /ext'] = [_leaves];
+
+      expect(await uploadThree(), (files: 0, failed: 3));
+      expect(flipper.asked, ['list /ext']);
+      expect(ctrl.lastFailure, l10n.fmTransferDeviceGone);
+    });
+
     test('no other folder is asked for', () async {
       flipper.troubles['mkdir /ext/b'] = [_leaves];
 
@@ -400,16 +408,41 @@ void main() {
       });
     }
 
-    test('while the Flipper is on its way back', () async {
+    for (final (what, request) in [
+      ('a folder is made', 'mkdir /ext/b'),
+      ('one is listed', 'list /ext'),
+    ]) {
+      test('while the Flipper is on its way back as $what', () async {
+        flipper
+          ..troubles[request] = [_drops]
+          ..onWait = () {
+            Timer.run(ctrl.cancelTransfer);
+            return Completer<bool>().future;
+          };
+
+        await expectCancelled(uploadThree());
+        expect(flipper.asked.last, request);
+        expect(flipper.asked.where((what) => what == request), hasLength(1));
+      });
+    }
+
+    test('a download too', () async {
       flipper
-        ..troubles['mkdir /ext/b'] = [_drops]
+        ..troubles['list /ext/b'] = [_drops]
         ..onWait = () {
           Timer.run(ctrl.cancelTransfer);
           return Completer<bool>().future;
         };
 
-      await expectCancelled(uploadThree());
-      expect(flipper.askedFor('mkdir'), ['mkdir /ext/a', 'mkdir /ext/b']);
+      await expectLater(
+        ctrl
+            .downloadEntriesTo([
+              RemoteEntry(path: '/ext/b', size: 0, isDir: true),
+            ], destDir: local.path)
+            .timeout(const Duration(seconds: 5)),
+        throwsA(isA<FlipperReadCancelledException>()),
+      );
+      expect(ctrl.lastFailure, isNull);
     });
 
     // One item has no bar, only its row. Without one there was nothing on
@@ -489,20 +522,62 @@ void main() {
     });
   });
 
-  test(
-    'a listing that waits behind another file does not end the upload',
-    () async {
-      flipper.files['/ext/b/old.sub'] = 'old';
-      flipper.troubles.addAll({
-        'list /ext': [_unsent, _unsent],
-        'list /ext/b': [_unsent],
+  // Every folder that is there already is listed first, and so is the one that
+  // all of it goes into. Without its listing a folder is left out whole.
+  group('a folder that cannot be listed at once is listed, and goes over', () {
+    for (final (what, trouble, waits) in [
+      ('when that waits behind another file', _unsent, 0),
+      ('when no answer comes', _unanswered, 0),
+      ('when the link drops', _drops, 1),
+    ]) {
+      test('$what, uploaded', () async {
+        flipper.files['/ext/b/old.sub'] = 'old';
+        flipper.troubles['list /ext'] = [trouble];
+
+        expect(await uploadThree(), (files: 3, failed: 0));
+        flipper.files.remove('/ext/b/old.sub');
+        expectAllThree();
+        expect(flipper.waits, waits);
       });
 
-      expect(await uploadThree(), (files: 3, failed: 0));
-      flipper.files.remove('/ext/b/old.sub');
-      expectAllThree();
-    },
-  );
+      test('$what, into a folder that is there', () async {
+        flipper.files['/ext/b/old.sub'] = 'old';
+        flipper.troubles['list /ext/b'] = [trouble];
+
+        expect(await uploadThree(), (files: 3, failed: 0));
+        flipper.files.remove('/ext/b/old.sub');
+        expectAllThree();
+        expect(flipper.waits, waits);
+      });
+
+      test('$what, downloaded', () async {
+        flipper.files.addAll({'/ext/b/1.sub': '1', '/ext/b/deep/2.sub': '2'});
+        flipper.troubles['list /ext/b/deep'] = [trouble];
+
+        final failed = await ctrl.downloadEntriesTo([
+          RemoteEntry(path: '/ext/b', size: 0, isDir: true),
+        ], destDir: local.path);
+
+        expect(failed, 0);
+        expect(io.File('${local.path}/b/deep/2.sub').readAsStringSync(), '2');
+        expect(ctrl.lastFailure, isNull);
+        expect(flipper.waits, waits);
+      });
+    }
+
+    test('but not when the link drops twice, and the others go on', () async {
+      flipper.files['/ext/b/old.sub'] = 'old';
+      flipper.troubles['list /ext/b'] = [_drops, _drops];
+
+      expect((await uploadThree()).failed, 1);
+      expect(flipper.files.keys, [
+        '/ext/b/old.sub',
+        '/ext/a/1.sub',
+        '/ext/c/3.sub',
+      ]);
+      expect(ctrl.lastFailure, contains('Disconnected'));
+    });
+  });
 
   // The app reads each file from the Flipper and writes it back, so it makes the
   // same folders.
@@ -523,19 +598,24 @@ void main() {
         .copyInto([set], into: '/ext/to', move: move)
         .timeout(const Duration(seconds: 5));
 
-    test('arrives whole when the link drops while one is made', () async {
-      final before = {...flipper.files};
-      flipper.troubles['mkdir /ext/to/set/b'] = [_drops];
+    for (final (what, request) in [
+      ('made', 'mkdir /ext/to/set/b'),
+      ('listed', 'list /ext/set/b'),
+    ]) {
+      test('arrives whole when the link drops while one is $what', () async {
+        final before = {...flipper.files};
+        flipper.troubles[request] = [_drops];
 
-      expect(await copy(), (failed: 0, skipped: 0));
-      expect(flipper.files, {
-        ...before,
-        for (final MapEntry(:key, :value) in before.entries)
-          key.replaceFirst('/ext', '/ext/to'): value,
+        expect(await copy(), (failed: 0, skipped: 0));
+        expect(flipper.files, {
+          ...before,
+          for (final MapEntry(:key, :value) in before.entries)
+            key.replaceFirst('/ext', '/ext/to'): value,
+        });
+        expect(flipper.waits, 1);
+        expect(ctrl.lastFailure, isNull);
       });
-      expect(flipper.waits, 1);
-      expect(ctrl.lastFailure, isNull);
-    });
+    }
 
     test('goes without the one the Flipper refused', () async {
       flipper.troubles['mkdir /ext/to/set/b'] = [_refused];

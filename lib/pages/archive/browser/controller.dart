@@ -743,21 +743,26 @@ class FileManagerController extends ChangeNotifier {
     }
   }
 
-  /// Runs [request] again for as long as its time runs out before it is sent,
-  /// or until [t] is cancelled.
+  /// What the Flipper answers to [request], which is about [path]. A cancel of
+  /// [t] ends the wait for it.
   ///
-  /// Another transfer can be running beside this one, started before Files was
-  /// opened again, and a file it uploads holds the link until all of it is
-  /// sent: minutes, over Bluetooth. That says nothing about [path]. #766
+  /// Asked again for as long as its time runs out before it is sent. Another
+  /// transfer can be running beside this one, started before Files was opened
+  /// again, and a file it uploads holds the link until all of it is sent:
+  /// minutes, over Bluetooth. That says nothing about [path]. #766
   ///
-  /// A cancel ends the wait and not the request, which cannot be taken back
-  /// and may still be sent: a cancelled upload can leave an empty folder.
-  Future<T> _untilSent<T>(
+  /// Asked once more when no answer comes, and once more when the link drops and
+  /// is back, so [request] has to be safe to repeat: it may have been carried out
+  /// before its answer was lost. A refusal is an answer.
+  ///
+  /// What was asked cannot be taken back, and may still be sent after a cancel:
+  /// a cancelled upload can leave an empty folder.
+  Future<T> _ask<T>(
     _Transfer t,
     String path,
     Future<T> Function() request,
   ) async {
-    while (true) {
+    for (var unanswered = false, dropped = false; ;) {
       try {
         late final T answer;
         await Future.any<void>([
@@ -768,23 +773,6 @@ class FileManagerController extends ChangeNotifier {
         return answer;
       } on FlipperUnsentTimeoutException {
         continue;
-      }
-    }
-  }
-
-  /// As [_untilSent], and asks once more when no answer comes, and once more
-  /// when the link drops and is back. A refusal is an answer.
-  ///
-  /// [request] has to be safe to repeat: it may have been carried out before
-  /// its answer was lost.
-  Future<T> _ask<T>(
-    _Transfer t,
-    String path,
-    Future<T> Function() request,
-  ) async {
-    for (var unanswered = false, dropped = false; ;) {
-      try {
-        return await _untilSent(t, path, request);
       } on TimeoutException {
         if (unanswered) rethrow;
         unanswered = true;
@@ -798,10 +786,10 @@ class FileManagerController extends ChangeNotifier {
   }
 
   /// The files and folders in [remoteDir], for [t] to work through. Throws
-  /// [_LeftOut] when the Flipper does not say, or the link drops meanwhile.
+  /// [_LeftOut] when the Flipper does not say.
   Future<List<File>> _filesIn(_Transfer t, String remoteDir) async {
     try {
-      final batch = await _untilSent(
+      final batch = await _ask(
         t,
         remoteDir,
         () => _client.storageList(
@@ -813,6 +801,7 @@ class FileManagerController extends ChangeNotifier {
     } catch (e) {
       _throwIfCancelled(t, remoteDir);
       _transferFailed('list', remoteDir, e);
+      if (_boundFlipperGone()) _becauseGone();
       throw const _LeftOut();
     }
   }
