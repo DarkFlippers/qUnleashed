@@ -110,7 +110,9 @@ Future<void> _settle(WidgetTester tester) async {
   await tester.pump();
 }
 
+/// Goes back, after a frame in which the page learns of the last change.
 Future<void> _back(WidgetTester tester) async {
+  await tester.pump();
   await tester.pageBack();
   await _settle(tester);
 }
@@ -504,7 +506,6 @@ void main() {
             'typed text is shown as hex and as text again',
             (t) async {
               _type(t, 'three');
-              await t.pump();
               await _showAs(t, asHex);
               await _showAs(t, asText);
             },
@@ -514,7 +515,6 @@ void main() {
             'typed text is shown as hex',
             (t) async {
               _type(t, 'three');
-              await t.pump();
               await _showAs(t, asHex);
             },
             true,
@@ -532,7 +532,6 @@ void main() {
             (t) async {
               await _showAs(t, asHex);
               _hex(t).inputByte(0x41);
-              await t.pump();
               await _showAs(t, asText);
             },
             true,
@@ -554,7 +553,6 @@ void main() {
         final file = _tempFile('demo.txt', held);
         await _openOver(tester, TextEditorPage(localPath: file.path));
         await change(tester);
-        await tester.pump();
 
         await _back(tester);
         if (asks) {
@@ -581,7 +579,6 @@ void main() {
         TextEditorPage(localPath: file.path, onSave: (_) async => false),
       );
       _type(tester, 'three');
-      await tester.pump();
       await _save(tester);
       expect(find.text(l10nGlobal.editorSaveFailed), findsOneWidget);
       await _back(tester);
@@ -600,22 +597,43 @@ void main() {
         TextEditorPage(localPath: file.path, onUpload: (_) async => false),
       );
       _type(tester, 'three');
-      await tester.pump();
       await _showAs(tester, asHex);
       await _save(tester);
       _hex(tester).inputByte(0x41);
-      await tester.pump();
       await _back(tester);
       expect(_question, findsOneWidget);
       await _answer(tester, l10nGlobal.keyDictsStay);
 
       _hex(tester).undo();
-      await tester.pump();
       await _back(tester);
       expect(find.byType(TextEditorPage), findsNothing);
 
       await _closeEditor(tester);
     });
+
+    /// Changes something and presses Save. The save runs until the completer in
+    /// the answer is completed.
+    Future<(Completer<bool>, List<bool?>)> saving(
+      WidgetTester tester, {
+      bool hex = false,
+    }) async {
+      final sent = Completer<bool>();
+      final results = await _openOver(
+        tester,
+        TextEditorPage(
+          localPath: _tempFile('demo.txt', held).path,
+          onSave: (_) => sent.future,
+        ),
+      );
+      if (hex) {
+        await _showAs(tester, asHex);
+        _hex(tester).inputByte(0x42);
+      } else {
+        _type(tester, 'three');
+      }
+      await _save(tester);
+      return (sent, results);
+    }
 
     for (final hex in [false, true]) {
       final mode = hex ? 'hex' : 'text';
@@ -647,7 +665,6 @@ void main() {
         }
 
         Future<void> asks(String reason) async {
-          await tester.pump();
           await _back(tester);
           expect(_question, findsOneWidget, reason: reason);
           await _answer(tester, l10nGlobal.keyDictsStay);
@@ -677,20 +694,8 @@ void main() {
       });
 
       testWidgets('stays open for $mode typed during a save', (tester) async {
-        final sent = Completer<bool>();
-        final results = await _openOver(
-          tester,
-          TextEditorPage(
-            localPath: _tempFile('demo.txt', held).path,
-            onSave: (_) => sent.future,
-          ),
-        );
-        if (hex) await _showAs(tester, asHex);
-        change(tester, 1);
-        await tester.pump();
-        await _save(tester);
+        final (sent, results) = await saving(tester, hex: hex);
         change(tester, 2);
-        await tester.pump();
         sent.complete(true);
         await _settle(tester);
         expect(find.byType(TextEditorPage), findsOneWidget);
@@ -723,15 +728,12 @@ void main() {
       }
 
       _type(tester, 'three');
-      await tester.pump();
       await upload();
       await _showAs(tester, asHex);
       // The Flipper has another version now, and the first was never saved.
       _hex(tester).inputByte(0x41);
-      await tester.pump();
       await upload();
       _hex(tester).undo();
-      await tester.pump();
       await _back(tester);
       expect(_question, findsOneWidget);
       await _answer(tester, l10nGlobal.keyDictsStay);
@@ -744,29 +746,11 @@ void main() {
       await _closeEditor(tester);
     });
 
-    /// Types 'three' and presses Save. The save runs until the completer in the
-    /// answer is completed.
-    Future<(Completer<bool>, List<bool?>)> saving(WidgetTester tester) async {
-      final sent = Completer<bool>();
-      final results = await _openOver(
-        tester,
-        TextEditorPage(
-          localPath: _tempFile('demo.txt', held).path,
-          onSave: (_) => sent.future,
-        ),
-      );
-      _type(tester, 'three');
-      await tester.pump();
-      await _save(tester);
-      return (sent, results);
-    }
-
     testWidgets('asks when the old text was typed back during a save', (
       tester,
     ) async {
       final (sent, _) = await saving(tester);
       _type(tester, held);
-      await tester.pump();
       sent.complete(true);
       await _settle(tester);
       await _back(tester);

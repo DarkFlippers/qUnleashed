@@ -208,8 +208,9 @@ class _TextEditorPageState extends State<TextEditorPage> {
   void _close([bool? saved]) {
     final navigator = Navigator.of(context);
     final route = ModalRoute.of(context);
-    if (route == null || !(route.isCurrent || _asking)) return;
-    if (closeAbove(navigator, route)) navigator.pop(saved);
+    if (route == null) return;
+    if (_asking) closeAbove(navigator, route);
+    if (route.isCurrent) navigator.pop(saved);
   }
 
   Future<void> _askToLeave() async {
@@ -250,8 +251,8 @@ class _TextEditorPageState extends State<TextEditorPage> {
   /// Switches between the text editor and the hex table, carrying the current
   /// content over.
   Future<void> _toggleMode() async {
+    final bytes = _bytes();
     if (_mode == EditorMode.hex) {
-      final bytes = _hexDoc!.bytes;
       String? text;
       try {
         text = utf8.decode(bytes);
@@ -270,7 +271,6 @@ class _TextEditorPageState extends State<TextEditorPage> {
       _switchDocument(() => _showText(decoded));
       return;
     }
-    final bytes = utf8.encode(_controller.codeLines.asString(_lineBreak));
     _switchDocument(() {
       _find.close();
       _openHex(bytes);
