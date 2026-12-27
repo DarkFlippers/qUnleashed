@@ -50,7 +50,7 @@ class FailingFile extends Fake implements io.File {
     }
   }
 
-  /// As [writeAsBytesSync].
+  /// Empties the file and then fails, like [writeAsBytesSync].
   @override
   Future<io.File> writeAsString(
     String contents, {
@@ -63,8 +63,8 @@ class FailingFile extends Fake implements io.File {
   }
 }
 
-/// A disk with [room] bytes for the file at [path], and as much as there is for
-/// every other.
+/// A disk that has room for only [room] bytes of the file at [path]. Other files
+/// have no limit.
 final class FullDisk extends io.IOOverrides {
   FullDisk(this.path, {required this.room});
 

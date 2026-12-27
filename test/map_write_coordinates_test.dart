@@ -156,18 +156,23 @@ void main() {
     });
   });
 
-  test(
-    'a disk without room leaves the capture as it was, and the Flipper too',
-    () async {
-      io.IOOverrides.global = FullDisk(local.path, room: _sub.length);
-      addTearDown(() => io.IOOverrides.global = null);
-      final client = _WritingFlipper();
+  test('on a full disk the capture stays as it was, and nothing is sent', () async {
+    addTearDown(() => io.IOOverrides.global = null);
+    final client = _WritingFlipper();
+    Future<bool> withRoomFor(int bytes) {
+      io.IOOverrides.global = FullDisk(local.path, room: bytes);
+      return move(client, remotePath: _remotePath);
+    }
 
-      expect(await move(client, remotePath: _remotePath), isFalse);
-      expect(local.readAsStringSync(), _sub);
-      expect(client.written, isEmpty);
-    },
-  );
+    expect(await withRoomFor(_sub.length), isFalse);
+    expect(local.readAsStringSync(), _sub);
+    expect(client.written, isEmpty);
+
+    // The new text is two bytes longer. With room for them it is saved, so what
+    // failed above was the full disk, and not something the fake cannot do.
+    expect(await withRoomFor(_sub.length + 2), isTrue);
+    expect(client.written, [_remotePath]);
+  });
 
   group('nothing to say', () {
     test('when the device took the write', () async {

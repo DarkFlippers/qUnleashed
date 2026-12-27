@@ -10204,7 +10204,7 @@
   },
   "keyDictsLeaveTitle": "Leave without saving?",
   "@keyDictsLeaveTitle": {
-    "description": "Title of the dialog shown when leaving the tool after a save to the Flipper failed."
+    "description": "Title of the dialog shown when the user leaves a page with changes that are not saved: the Key Dictionaries tool, after a save to the Flipper failed, or the file editor."
   },
   "keyDictsLeaveMessage": "Your changes since the last save are not on the Flipper.",
   "@keyDictsLeaveMessage": {

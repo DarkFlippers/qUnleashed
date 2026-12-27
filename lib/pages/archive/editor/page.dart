@@ -68,7 +68,8 @@ class TextEditorPage extends StatefulWidget {
   final VoidCallback? onRun;
 
   /// Sends what is on screen, saved or not, to the Flipper, and answers whether
-  /// it is there now. Says itself how it went, and never rejects.
+  /// the Flipper has it now. It shows its own messages, so the editor shows
+  /// none, and it never rejects.
   final Future<bool> Function(Uint8List bytes)? onUpload;
 
   /// Drawn under the title bar: how an upload is going.
@@ -95,12 +96,17 @@ class _TextEditorPageState extends State<TextEditorPage> {
   bool _uploading = false;
   String? _error;
 
-  /// There were unsaved changes when the document on screen was made: a switch
-  /// between text and hex makes a new one, which knows nothing of them.
+  /// There are changes that the document on screen does not know of. A switch
+  /// between text and hex makes a new document, which starts as unchanged. And
+  /// when the user types during a save, the document still compares with what
+  /// was there before that save.
   bool _changedBefore = false;
 
-  /// The [_content] that was uploaded last.
+  /// The [_content] that the Flipper has, from the last upload.
   Object? _uploaded;
+
+  /// Whether the question of [_askToLeave] is open.
+  bool _asking = false;
 
   @override
   void initState() {
@@ -166,9 +172,7 @@ class _TextEditorPageState extends State<TextEditorPage> {
       } else if (text == null) {
         _openHex(bytes);
       } else {
-        _lineBreak = _lineBreakOf(text);
-        _doc = EditorDocument.fromText(text);
-        _controller.text = text;
+        _showText(text);
       }
     });
     if (bytes != null && text == null && mounted) {
@@ -182,41 +186,66 @@ class _TextEditorPageState extends State<TextEditorPage> {
   bool get _hasContent =>
       _mode == EditorMode.hex ? _hexDoc != null : _doc != null;
 
-  /// Stands for what is on screen, and equals only itself, so it can be told
-  /// later whether something was typed since.
+  /// Identifies what is on screen, to tell later whether it has changed. Equal
+  /// values always mean the same contents. The same contents can have different
+  /// values, such as after a change and an undo in hex.
   Object get _content => _mode == EditorMode.hex
       ? (_hexDoc, _hexDoc!.version)
-      : _controller.codeLines;
+      : (_doc, _controller.codeLines);
+
+  /// Whether what is on screen differs from what was last opened or saved.
+  bool get _changed =>
+      _changedBefore ||
+      (_mode == EditorMode.hex ? _hexDoc!.isModified : _doc!.isModified);
 
   /// Whether closing the page would lose something: what is on screen is
-  /// neither in the file nor, by an upload, on the Flipper.
-  bool get _unsaved {
-    if (!_hasContent) return false;
-    final modified = _mode == EditorMode.hex
-        ? _hexDoc!.isModified
-        : _doc!.isModified;
-    return (modified || _changedBefore) && _content != _uploaded;
-  }
+  /// neither saved nor uploaded.
+  bool get _unsaved => _hasContent && _changed && _content != _uploaded;
 
-  /// Closes this page, with what may be open over it. Does nothing when it is
-  /// closing already: a plain `pop` would then close the page under it.
+  /// Closes this page, and the question when it is open. Does nothing while
+  /// another page is open over this one, for that one can have unsaved text
+  /// too, or when this page is already closing.
   void _close([bool? saved]) {
     final navigator = Navigator.of(context);
     final route = ModalRoute.of(context);
-    if (route != null && closeAbove(navigator, route)) navigator.pop(saved);
+    if (route == null || !(route.isCurrent || _asking)) return;
+    if (closeAbove(navigator, route)) navigator.pop(saved);
   }
 
   Future<void> _askToLeave() async {
     final l10n = context.l10n;
+    _asking = true;
     final leave = await QConfirmDialog.show(
       context,
       title: l10n.keyDictsLeaveTitle,
       message: l10n.editorLeaveMessage,
       confirmLabel: l10n.keyDictsLeave,
       cancelLabel: l10n.keyDictsStay,
-    );
+    ).whenComplete(() => _asking = false);
     if (leave && mounted) _close();
   }
+
+  void _showText(String text) {
+    _disposeHex();
+    _doc?.dispose();
+    _doc = EditorDocument.fromText(text);
+    _lineBreak = _lineBreakOf(text);
+    _mode = EditorMode.text;
+    _controller.text = text;
+    // The controller is silent when it had this text already. The document would
+    // then get its lines, and tell its listeners, while the editor is built.
+    _onCodeChanged();
+  }
+
+  /// Puts a new document on screen with [show], for the same contents. It knows
+  /// nothing of changes or uploads, so both are carried over.
+  void _switchDocument(VoidCallback show) => setState(() {
+    final changed = _changed;
+    final uploaded = _content == _uploaded;
+    show();
+    _changedBefore = changed;
+    _uploaded = uploaded ? _content : null;
+  });
 
   /// Switches between the text editor and the hex table, carrying the current
   /// content over.
@@ -238,20 +267,11 @@ class _TextEditorPageState extends State<TextEditorPage> {
       }
       if (!mounted) return;
       final decoded = text;
-      setState(() {
-        _changedBefore = _unsaved;
-        _disposeHex();
-        _lineBreak = _lineBreakOf(decoded);
-        _doc?.dispose();
-        _doc = EditorDocument.fromText(decoded);
-        _controller.text = decoded;
-        _mode = EditorMode.text;
-      });
+      _switchDocument(() => _showText(decoded));
       return;
     }
     final bytes = utf8.encode(_controller.codeLines.asString(_lineBreak));
-    setState(() {
-      _changedBefore = _unsaved;
+    _switchDocument(() {
       _find.close();
       _openHex(bytes);
     });
@@ -310,8 +330,8 @@ class _TextEditorPageState extends State<TextEditorPage> {
     final onSave = widget.onSave;
     final ok = written && onSave != null ? await onSave(bytes) : written;
     if (!mounted) return;
-    // Sending the file can take seconds, and what was typed meanwhile is not in
-    // it.
+    // A save can take seconds, when it sends the file to the Flipper. What the
+    // user typed during that time is not saved.
     final typedSince = _content != content;
     setState(() {
       _saving = false;
@@ -342,7 +362,11 @@ class _TextEditorPageState extends State<TextEditorPage> {
 
   Future<void> _upload(Future<bool> Function(Uint8List bytes) send) async {
     final content = _content;
-    setState(() => _uploading = true);
+    setState(() {
+      _uploading = true;
+      // From here on this upload may replace the one before.
+      _uploaded = null;
+    });
     final sent = await send(_bytes());
     if (!mounted) return;
     setState(() {

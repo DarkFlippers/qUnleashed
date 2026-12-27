@@ -4,8 +4,8 @@ import 'package:diffutil_dart/diffutil.dart';
 import 'package:flutter/foundation.dart';
 import 'package:re_editor/re_editor.dart';
 
-/// Keeps the last saved snapshot of the file and tells which lines differ from
-/// it, so the gutter can mark them.
+/// Keeps a snapshot of the file, as it was opened or at the last [markSaved],
+/// and tells which lines differ from it, so the gutter can mark them.
 ///
 /// The lines are diffed against the snapshot, so only the lines that were
 /// really edited, added or split are marked, whatever the edit was.
@@ -17,8 +17,8 @@ class EditorDocument extends ChangeNotifier {
   List<bool> _marks = const [];
   bool _modified = false;
 
-  /// Whether the lines differ from the snapshot. Not the same as a marked line:
-  /// one that was deleted leaves nothing to mark.
+  /// Whether the lines differ from the snapshot. The marks alone cannot tell: a
+  /// deleted line leaves no line to mark.
   bool get isModified => _modified;
 
   bool isLineModified(int index) =>

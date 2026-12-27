@@ -103,6 +103,7 @@ void main() {
   }
 
   final uploaded = find.text(l10nGlobal.incomingUploaded('/ext/subghz'));
+  final question = find.text(l10nGlobal.keyDictsLeaveTitle);
 
   testWidgets('uploads what is on screen into its folder, and makes it', (
     tester,
@@ -137,31 +138,31 @@ void main() {
     await closeDevice(tester, device);
   });
 
-  testWidgets('closing asks for text that was skipped, not for one uploaded', (
-    tester,
-  ) async {
-    card.files['/ext/subghz/Gate.sub'] = 'mine';
-    final question = find.text(l10nGlobal.keyDictsLeaveTitle);
-    await open(tester);
-    type(tester, 'two');
-    await tester.pump();
-    await tapUpload(tester, until: find.text(l10nGlobal.fmConflictSkip));
-    await tester.tap(find.text(l10nGlobal.fmConflictSkip));
-    await runTurns(tester);
-    await tester.pageBack();
-    await shows(tester, question);
-    await tester.tap(find.text(l10nGlobal.keyDictsStay));
-    await runTurns(tester, turns: 60);
+  testWidgets(
+    'closing asks after a skipped upload, not after one that arrived',
+    (tester) async {
+      card.files['/ext/subghz/Gate.sub'] = 'mine';
+      await open(tester);
+      type(tester, 'two');
+      await tester.pump();
+      await tapUpload(tester, until: find.text(l10nGlobal.fmConflictSkip));
+      await tester.tap(find.text(l10nGlobal.fmConflictSkip));
+      await runTurns(tester);
+      await tester.pageBack();
+      await shows(tester, question);
+      await tester.tap(find.text(l10nGlobal.keyDictsStay));
+      await runTurns(tester, turns: 60);
 
-    await tapUpload(tester, until: find.text(l10nGlobal.fmConflictReplace));
-    await tester.tap(find.text(l10nGlobal.fmConflictReplace));
-    await shows(tester, uploaded);
-    await tester.pageBack();
-    await runTurns(tester, turns: 60);
-    expect(question, findsNothing);
-    expect(find.byType(TextEditorPage), findsNothing);
-    await closeDevice(tester, device);
-  });
+      await tapUpload(tester, until: find.text(l10nGlobal.fmConflictReplace));
+      await tester.tap(find.text(l10nGlobal.fmConflictReplace));
+      await shows(tester, uploaded);
+      await tester.pageBack();
+      await runTurns(tester, turns: 60);
+      expect(question, findsNothing);
+      expect(find.byType(TextEditorPage), findsNothing);
+      await closeDevice(tester, device);
+    },
+  );
 
   testWidgets('a name the Flipper cannot keep is asked for again', (
     tester,
@@ -208,6 +209,8 @@ void main() {
     final picker = StubFilePicker();
     FilePickerPlatform.instance = picker;
     await open(tester);
+    type(tester, 'two');
+    await tester.pump();
     await tester.tap(find.byIcon(Icons.save));
     await runTurns(tester);
     expect(picker.calls, 1);
@@ -216,6 +219,8 @@ void main() {
     expect(find.text(l10nGlobal.editorSaved), findsNothing);
     expect(find.text(l10nGlobal.editorSaveFailed), findsNothing);
     expect(find.byType(TextEditorPage), findsOneWidget);
+    await tester.pageBack();
+    await shows(tester, question);
     await closeDevice(tester, device);
   });
 
@@ -239,7 +244,9 @@ void main() {
     tester,
   ) async {
     card.hold = Completer<void>();
-    await open(tester, body: 'a' * 5000);
+    await open(tester);
+    type(tester, 'a' * 5000);
+    await tester.pump();
     expect(find.byType(TransferBar), findsNothing);
     await tapUpload(tester, until: find.byType(TransferBar));
     expect(find.text(l10nGlobal.fmUploadingOf('Gate.sub', 1, 1)), findsOne);
@@ -251,18 +258,24 @@ void main() {
     await shows(tester, find.text(l10nGlobal.fmTransferCancelled));
     expect(held(card, '/ext/subghz'), isEmpty);
     expect(find.byType(TransferBar), findsNothing);
+    await tester.pageBack();
+    await shows(tester, question);
     await closeDevice(tester, device);
   });
 
   testWidgets('a failed upload says so', (tester) async {
     card.silent.add('/ext/subghz');
     await open(tester);
+    type(tester, 'two');
+    await tester.pump();
     await tapUpload(
       tester,
       until: find.textContaining(l10nGlobal.fmUploadFailedCount(1, '')),
     );
     expect(uploaded, findsNothing);
     expect(held(card, '/ext/subghz'), isEmpty);
+    await tester.pageBack();
+    await shows(tester, question);
     await closeDevice(tester, device);
   });
 

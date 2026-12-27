@@ -97,7 +97,7 @@ class _IncomingFilePageState extends State<IncomingFilePage> {
     }
   }
 
-  /// Whether the Flipper has [bytes] now.
+  /// Uploads [bytes], and answers whether the Flipper has them now.
   Future<bool> _upload(Uint8List bytes) async {
     var sent = false;
     await guarded(
@@ -129,8 +129,8 @@ class _IncomingFilePageState extends State<IncomingFilePage> {
       await outgoing.writeAsBytes(bytes, flush: true);
       return mounted && await _sendFile(outgoing);
     } finally {
-      // Not waited for: until the editor has the answer, Back asks about text
-      // that is on the Flipper already.
+      // Not waited for. The editor gets its answer only after this, and until
+      // then Back would ask about text that is already on the Flipper.
       unawaited(
         guarded(
           '[IncomingFile] deleting the temporary file of an upload',
