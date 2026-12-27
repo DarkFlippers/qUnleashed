@@ -130,8 +130,8 @@ refuses "two version lines" \
 refuses "a CRLF changelog" \
   "$(changelog_crlf "$GOOD")" "$PUBSPEC" "CRLF line endings"
 
-# Mutation it catches: dropping the `q` from the pubspec reader, which would
-# make the LAST version line win. Survived the whole suite before this case.
+# Mutation it catches: dropping the `q` from pubspec_version.sh, which then has
+# both lines and refuses the pubspec.
 refuses "a pubspec whose first version line is not its last" \
   "$(changelog_with "$GOOD")" "$(pubspec_with '9.9.9
 version: 0.16.0')" "says 0.16.0 and pubspec.yaml says 9.9.9"

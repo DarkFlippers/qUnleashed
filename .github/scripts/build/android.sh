@@ -22,7 +22,6 @@ FLUTTER_BIN="$(flutter_bin)"
 mkdir -p "$DIST_DIR"
 
 echo "Using Flutter: $FLUTTER_BIN"
-read -r -a FLUTTER_BUILD_ARGS <<< "${QUNLEASHED_FLUTTER_BUILD_ARGS:-}"
 
 # Clear what this build is about to claim it produced. The universal APK no
 # longer comes from an invocation of its own, so if the Gradle override that
@@ -75,7 +74,7 @@ rm -f "$DIST_DIR"/${APP_NAME}_$ANDROID_APK_GLOB "$DIST_DIR"/${APP_NAME}_$ANDROID
 # and the alternative that was rejected. What matters here is only the
 # consequence: a second R8 run, so a second mapping to keep.
 echo "Building Android APKs..."
-(cd "$ROOT_DIR" && "$FLUTTER_BIN" build apk --release --split-per-abi "${FLUTTER_BUILD_ARGS[@]}")
+flutter_build apk --release --split-per-abi
 
 # One version code across the four. `android/gradle.properties` asks for it with
 # a property of Flutter's own, so an upgrade could rename it and nothing else
@@ -110,7 +109,7 @@ mv "$R8_OUTPUT" "$APK_MAPPING"
 # refuses alongside a bundle. A bundle carries every ABI by construction and
 # Play does the splitting at install time, which is the point of the format.
 echo "Building the Android App Bundle..."
-(cd "$ROOT_DIR" && "$FLUTTER_BIN" build appbundle --release "${FLUTTER_BUILD_ARGS[@]}")
+flutter_build appbundle --release
 
 # Flutter names what it copies into `flutter-apk/` after the output's ABI
 # filter, and the universal output has none - so it keeps the plain

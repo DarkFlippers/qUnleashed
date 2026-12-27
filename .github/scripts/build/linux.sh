@@ -127,8 +127,7 @@ fi
 
 echo "Using Flutter: $FLUTTER_BIN"
 echo "Building Linux release..."
-read -r -a FLUTTER_BUILD_ARGS <<< "${QUNLEASHED_FLUTTER_BUILD_ARGS:-}"
-(cd "$ROOT_DIR" && "$FLUTTER_BIN" build linux --release "${FLUTTER_BUILD_ARGS[@]}")
+flutter_build linux --release
 
 if [[ ! -x "$BUILD_DIR/$APP_NAME" ]]; then
   echo "Expected app binary not found: $BUILD_DIR/$APP_NAME" >&2

@@ -27,12 +27,7 @@ mkdir -p "$DIST_DIR"
 
 echo "Using Flutter: $FLUTTER_BIN"
 echo "Building iOS release (no codesign)..."
-FLUTTER_COMMAND=("$FLUTTER_BIN" build ios --release --no-codesign)
-if [[ -n "${QUNLEASHED_FLUTTER_BUILD_ARGS:-}" ]]; then
-  read -r -a FLUTTER_BUILD_ARGS <<< "$QUNLEASHED_FLUTTER_BUILD_ARGS"
-  FLUTTER_COMMAND+=("${FLUTTER_BUILD_ARGS[@]}")
-fi
-(cd "$ROOT_DIR" && "${FLUTTER_COMMAND[@]}")
+flutter_build ios --release --no-codesign
 
 if [[ ! -d "$BUILD_APP" ]]; then
   echo "Expected app bundle not found: $BUILD_APP" >&2

@@ -75,8 +75,7 @@ tmp="$(mktemp "${TMPDIR:-/tmp}/pubspec-XXXXXX")"
 trap 'rm -f "$tmp"' EXIT
 # `-v v=`, not `-v next=`: `next` is an awk keyword and gawk refuses it as a
 # variable name outright. `!seen` is what keeps this to the FIRST `version:`
-# line, matching the reader above - without it every one is rewritten, which is
-# how a pubspec with a commented-out version would lose both.
+# line, matching pubspec_version.sh - without it every one is rewritten.
 awk -v v="$next" '
   !seen && /^version:/ { print "version: " v; seen = 1; next }
   { print }

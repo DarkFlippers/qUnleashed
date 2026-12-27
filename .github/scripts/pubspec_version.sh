@@ -52,9 +52,7 @@ if [[ ! "$version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
 fi
 
 # Normalized through base 10, so a zero-padded component cannot be read as
-# octal (`0.010.0` is 10, not 8) and every caller gets the one spelling: the
-# name used to drift from the code this way (`0.08.09` produced the name
-# 0.08.09 against the code 8009).
+# octal (`0.010.0` is 10, not 8) and every caller gets the one spelling.
 printf '%d.%d.%d\n' \
   "$((10#${BASH_REMATCH[1]}))" \
   "$((10#${BASH_REMATCH[2]}))" \

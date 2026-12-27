@@ -16,8 +16,8 @@ if ([string]::IsNullOrWhiteSpace($VersionName)) {
 if ([string]::IsNullOrWhiteSpace($VersionName)) {
     # The rule pubspec_version.sh states, which this cannot run: the first
     # version line, major.minor.patch, and any "+build" left off.
-    $versionLine = Get-Content -Path (Join-Path $RootDir "pubspec.yaml") | Where-Object { $_ -match '^version:' } | Select-Object -First 1
-    if ([string]$versionLine -notmatch '^version:\s*([0-9]+)\.([0-9]+)\.([0-9]+)([+\s]|$)') {
+    $versionLine = Get-Content -Path (Join-Path $RootDir "pubspec.yaml") | Where-Object { $_ -cmatch '^version:' } | Select-Object -First 1
+    if ([string]$versionLine -cnotmatch '^version:\s*([0-9]+)\.([0-9]+)\.([0-9]+)([+\s]|$)') {
         throw "pubspec.yaml version must be major.minor.patch, not '$versionLine'."
     }
     $VersionName = "{0}.{1}.{2}" -f [int]$Matches[1], [int]$Matches[2], [int]$Matches[3]

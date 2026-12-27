@@ -1,8 +1,8 @@
 # What the bash build scripts share.
 #
-# Sourced, not run, once the script has set ROOT_DIR. Each function prints its
-# answer or says why there is none and fails, and `NAME="$(function)"` under
-# `set -e` then stops the build.
+# Sourced, not run, once the script has set ROOT_DIR. `asset_version` and
+# `flutter_bin` print their answer, or say why there is none and fail, and
+# `NAME="$(function)"` under `set -e` then stops the build.
 
 # What the downloads are named after. The asset version carries the channel
 # suffix and build number on a dev build, so its filenames differ from the
@@ -28,4 +28,17 @@ flutter_bin() {
     return 1
   fi
   printf '%s\n' "$bin"
+}
+
+# Runs `flutter build` with these arguments and the ones CI adds, once the
+# script has set FLUTTER_BIN, and ends the script when it fails.
+#
+# Two things here are for the bash 3.2 macOS ships. There `set -e` does not act
+# on a failed `( … )`, so without the `|| exit` a failed build went on to
+# package the app an earlier one had left. And an empty array counts as unset
+# there, which `set -u` refuses, so it is only expanded when it holds something.
+flutter_build() {
+  local from_ci=()
+  read -r -a from_ci <<< "${QUNLEASHED_FLUTTER_BUILD_ARGS:-}"
+  (cd "$ROOT_DIR" && "$FLUTTER_BIN" build "$@" ${from_ci[@]+"${from_ci[@]}"}) || exit
 }

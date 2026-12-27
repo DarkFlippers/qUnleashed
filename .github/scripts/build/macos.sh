@@ -36,12 +36,7 @@ mkdir -p "$DIST_DIR"
 
 echo "Using Flutter: $FLUTTER_BIN"
 echo "Building macOS release..."
-FLUTTER_COMMAND=("$FLUTTER_BIN" build macos --release)
-if [[ -n "${QUNLEASHED_FLUTTER_BUILD_ARGS:-}" ]]; then
-  read -r -a FLUTTER_BUILD_ARGS <<< "$QUNLEASHED_FLUTTER_BUILD_ARGS"
-  FLUTTER_COMMAND+=("${FLUTTER_BUILD_ARGS[@]}")
-fi
-(cd "$ROOT_DIR" && "${FLUTTER_COMMAND[@]}")
+flutter_build macos --release
 
 if [[ ! -d "$BUILD_APP" ]]; then
   echo "Expected app bundle not found: $BUILD_APP" >&2

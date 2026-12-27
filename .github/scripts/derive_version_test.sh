@@ -319,7 +319,7 @@ refutes "a shallow checkout" \
 # it were not.
 # Read without sed, so this is an independent oracle rather than a second
 # copy of the parser under test. Two copies of one expression cannot disagree,
-# which is how the BSD-only `;q}` passed this assertion all the way to a
+# which is how the GNU-only `;q}` passed this assertion all the way to a
 # release job.
 want=""
 while IFS= read -r line; do

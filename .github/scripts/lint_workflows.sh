@@ -61,8 +61,8 @@ fi
 # aborted with 134.
 #
 # This repository had warned about the shape in prose four times by then -
-# `derive_version.sh`, `check_arb_locales.sh`, `summarize_l10n_failure.sh` and
-# the step itself - which is the argument ADR 0004 makes for a ratchet instead.
+# `derive_version.sh` (in `pubspec_version.sh` since), `check_arb_locales.sh`,
+# `summarize_l10n_failure.sh` and the step itself - which is the argument ADR 0004 makes for a ratchet instead.
 #
 # Textual, and that bound is honest: it catches the spellings people reach for
 # and not a `while read … break`, which is the same trap with no keyword to

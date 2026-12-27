@@ -116,6 +116,9 @@ refuses "a missing changelog" "No file at" 0.16.0 "$d/pubspec.yaml" "$d/nope.md"
 d="$(fixture 0.17.0 0.17.0)"
 refuses "a cycle that is already open" "refusing to bump a second time" \
   0.16.0 "$d/pubspec.yaml" "$d/CHANGELOG.md"
+d="$(fixture 0.16.1 0.16.1)"
+refuses "a patch cycle that is already open" "refusing to bump a second time" \
+  0.16.0 "$d/pubspec.yaml" "$d/CHANGELOG.md"
 
 d="$(fixture 0.16 0.16.0)"
 refuses "a pubspec that holds no version" "must be major.minor.patch, not '0.16'" \

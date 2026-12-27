@@ -373,8 +373,8 @@ fi
 # downloaded filename was the one place left out. The build number goes in too,
 # so two dev builds of one cycle differ.
 #
-# Dots and dashes only, never a `+`: `build/linux_package.sh` packages no other
-# shape.
+# One dash, then a letter, then letters, digits and dots, and never a `+`:
+# `build/linux_package.sh` packages no other shape.
 if [[ "$channel" == dev ]]; then
   asset_version="$version_name-dev.$version_code"
 else

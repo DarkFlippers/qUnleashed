@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Covers build/common.sh, and that each bash build script gets through it.
+# Covers build/common.sh, and that the bash build scripts get through it: the
+# ones this machine can start, which on Linux and macOS together is all four.
 #
 # No pull request runs a build script, so a fault in the part they share would
 # first show as a red dev build on `main` - on every platform but Windows.
@@ -26,14 +27,14 @@ cp "$REPO/lib/services/native.dart" "$ROOT/lib/services/native.dart"
 
 pubspec_says() { printf 'name: qunleashed\nversion: %s\n' "$1" >"$ROOT/pubspec.yaml"; }
 
-# A stand-in for Flutter: it writes down what it was asked for and fails, which
-# ends the script that called it.
+# A stand-in for Flutter: it writes down what it was asked for and fails with a
+# status nothing else here uses, which the script that called it has to pass on.
 mkdir "$TMP/bin"
 CALLS="$TMP/calls"
 cat >"$TMP/bin/flutter" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$CALLS"
-exit 1
+exit 73
 EOF
 chmod +x "$TMP/bin/flutter"
 printf 'not a program\n' >"$TMP/plain-file"
@@ -92,26 +93,40 @@ stops "a FLUTTER_BIN that is not there" "Set FLUTTER_BIN=" flutter_bin \
 stops "a FLUTTER_BIN that cannot be run" "Set FLUTTER_BIN=" flutter_bin \
   FLUTTER_BIN="$TMP/plain-file" PATH="$TMP/bin"
 
-# Runs a build script up to its first call to Flutter, or to where it stops.
+# Runs a build script up to its first call to Flutter, or to where it stops,
+# with the given NAME=VALUE pairs. Flutter is on PATH, which is where CI has it:
+# with FLUTTER_BIN set, a script that never looks one up would pass. Traced, to
+# read what the script takes for its version.
 build() {
+  local script="$1"
+  shift
   rm -f "$CALLS"
   status=0
-  out="$(env -i PATH="$PATH" HOME="$TMP" CALLS="$CALLS" \
-    FLUTTER_BIN="$TMP/bin/flutter" QUNLEASHED_FLUTTER_BUILD_ARGS=--from-ci \
-    bash "$ROOT/.github/scripts/build/$1" 2>&1)" || status=$?
+  out="$(env -i PATH="$TMP/bin:$PATH" HOME="$TMP" CALLS="$CALLS" "$@" \
+    bash -x "$ROOT/.github/scripts/build/$script" 2>&1)" || status=$?
   asked=""
   if [[ -f "$CALLS" ]]; then asked="$(cat "$CALLS")"; fi
 }
 
-check_script() {
-  local script="$1" want="$2 --from-ci"
-  pubspec_says 0.20.1
-  build "$script"
-  if [[ "$status" != 0 && "$asked" == "$want" ]]; then
-    pass "$script asks Flutter for: $want"
+# $1 calls Flutter for $3, takes $2 for its version and ends with Flutter's
+# status. One line in $asked, because a script that went on calls it again.
+reached() {
+  if [[ "$status" == 73 && "$asked" == "$3" && "$out" == *"+ VERSION_NAME=$2"$'\n'* ]]; then
+    pass "$1 builds $2 with: $3"
   else
-    fail "$script exited $status having asked for '$asked' (want '$want'): $out"
+    fail "$1 exited $status, asked for '$asked' (want $2 and '$3'): $out"
   fi
+}
+
+check_script() {
+  local script="$1" want="$2"
+  pubspec_says 0.20.1
+  # As CI starts it, and as a person does.
+  build "$script" QUNLEASHED_ASSET_VERSION=0.21.0-dev.110010 \
+    QUNLEASHED_FLUTTER_BUILD_ARGS="--build-name=0.21.0 --dart-define=A=b"
+  reached "$script" 0.21.0-dev.110010 "$want --build-name=0.21.0 --dart-define=A=b"
+  build "$script"
+  reached "$script" 0.20.1 "$want"
 
   pubspec_says 0.20
   build "$script"
