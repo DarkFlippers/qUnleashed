@@ -1,12 +1,16 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
 
 import '../../../components/choice_row.dart';
 import '../../../components/file_drop_region.dart';
+import '../../../components/notification.dart';
+import '../../../components/path.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../services/logging.dart';
 import '../../../services/notifications/push_intent.dart';
 import '../../../services/notifications/push_service.dart';
+import '../../../services/storage/picker_memory.dart';
 import '../../../components/config.dart';
 import '../../../theme/theme.dart';
 import 'page_card.dart';
@@ -290,15 +294,21 @@ class _FirmwareCardState extends State<FirmwareCard> {
     );
   }
 
-  /// Takes the first readable file of a drop onto the card and holds it as
+  /// Takes the first readable `.tgz` of a drop onto the card and holds it as
   /// this card's file, for the update button to install whatever the channel
   /// says.
   ///
-  /// The first, because a card flashes one archive at a time and a drop that
-  /// carries more than one is answering a question nobody asked. Unreadable
-  /// files are counted and logged item by item inside [FileDropRegion];
-  /// there is nothing here to report when all of them were unreadable - the
-  /// button keeps showing the channel's own build, which is the truth.
+  /// The card flashes `.tgz` and nothing else, so a drop that carries none of
+  /// them is refused out loud rather than swallowed: the file is in the
+  /// user's hand, and "nothing happened" would leave them guessing whether
+  /// the drop landed at all.
+  ///
+  /// The first `.tgz`, because a card flashes one archive at a time and a
+  /// drop that carries more than one is answering a question nobody asked.
+  /// Unreadable files are counted and logged item by item inside
+  /// [FileDropRegion]; there is nothing here to report when all of them were
+  /// unreadable - the button keeps showing the channel's own build, which is
+  /// the truth.
   ///
   /// The channel moves to the custom one first - the very code the dropdown's
   /// own `onChanged` runs for a hand-picked "Custom": the dropdown then says
@@ -311,9 +321,29 @@ class _FirmwareCardState extends State<FirmwareCard> {
   /// straight away.
   void _onDropFiles(FirmwareEntry entry, List<String> paths, int unreadable) {
     if (paths.isEmpty) return;
+    final archives = paths.where(_isTgzArchive).toList();
+    if (archives.isEmpty) {
+      LogService.warn(
+        '[Firmware] a drop of ${paths.length} file(s), none of them a '
+        '.tgz, was refused; the card keeps whatever file it held',
+      );
+      if (mounted) {
+        QNotification.show(
+          context,
+          message: context.l10n.fwuOnlyTgz,
+          type: QNotificationType.warning,
+        );
+      }
+      return;
+    }
     _fw.setChannel(entry, kCustomFirmwareChannelId);
-    _onPickedFile(paths.first);
+    _onPickedFile(archives.first);
   }
+
+  /// Whether [path] names a `.tgz` archive - the card's one accepted kind,
+  /// by the extension alone: the platform hands a path, and the extension is
+  /// all of it that survives the drop.
+  static bool _isTgzArchive(String path) => path.toLowerCase().endsWith('.tgz');
 
   /// The button's picker's answer, up from it: the same state a drop fills,
   /// so the button redraws as INSTALL under the file's name and the next
@@ -370,10 +400,10 @@ class _FirmwareCardState extends State<FirmwareCard> {
     final hasChangelog = latestFirmware?.changelog.trim().isNotEmpty ?? false;
 
     return FileDropRegion(
-      // No label: the frame traces the card's own shape and the tint inside it
-      // is the whole signal. A centred icon and label would cover a card this
-      // dense - the archive page's body, a whole screen, is the one place they
-      // belong.
+      // No label: the card is too dense for a paragraph over it - the icon
+      // says "drop here" and the traced outline says where, and a label
+      // would cover the card's contents while the file hovers. The archive
+      // page's body, a whole screen, is the one place a label belongs.
       label: null,
       onFiles: (paths, unreadable) => _onDropFiles(entry, paths, unreadable),
       overlayMargin: const EdgeInsets.symmetric(horizontal: 14),
@@ -403,8 +433,10 @@ class _FirmwareCardState extends State<FirmwareCard> {
               channels: _fw.channelsFor(entry),
               variant: _fw.selectedVariant(entry),
               showVariant: _fw.hasVariants(entry),
+              localFile: _localFile,
               onChannelChanged: (channelId) => _fw.setChannel(entry, channelId),
               onVariantChanged: (variant) => _fw.setVariant(entry, variant),
+              onFilePicked: _onPickedFile,
             ),
             FirmwareUpdateButton(
               key: ValueKey(
@@ -656,8 +688,10 @@ class _FirmwareControls extends StatelessWidget {
     required this.channels,
     required this.variant,
     required this.showVariant,
+    required this.localFile,
     required this.onChannelChanged,
     required this.onVariantChanged,
+    required this.onFilePicked,
   });
 
   final FirmwareEntry entry;
@@ -666,12 +700,28 @@ class _FirmwareControls extends StatelessWidget {
   final List<FirmwareDirectoryChannel> channels;
   final UnleashedVariant variant;
   final bool showVariant;
+
+  /// The archive this card holds, when it holds one - dropped onto it, or
+  /// picked with the button's own picker - and the file row below says so.
+  ///
+  /// The file row takes the variant row's *slot*, the same height and the
+  /// same style: while the card holds a file, moving the channel between
+  /// Custom and a server's channels swaps one row for the other and never
+  /// changes the card's size, and the row always answers "which archive
+  /// will this card flash" - a channel's build or the held file's name.
+  final String? localFile;
+
   final ValueChanged<String> onChannelChanged;
   final ValueChanged<UnleashedVariant> onVariantChanged;
 
+  /// The file row's picker's answer, up from it: the very callback the
+  /// button's own pick feeds, so a re-pick fills the state a drop does.
+  final ValueChanged<String> onFilePicked;
+
   @override
   Widget build(BuildContext context) {
-    final accent = context.appColors.accent;
+    final colors = context.appColors;
+    final accent = colors.accent;
     // None when the selected channel is not on offer, which the placeholder
     // then says. It used to be the first channel instead, and with no
     // directory that is custom - so a card whose button said CAN'T CHECK had a
@@ -697,7 +747,34 @@ class _FirmwareControls extends StatelessWidget {
                 : context.l10n.firmwareUnavailable,
             onChanged: (channel) => onChannelChanged(channel.id),
           ),
-          if (showVariant) ...[
+          // The file row is always here, under the channel row - a place the
+          // card's controls answer "which archive" in, not only its button.
+          // It is the dropdown's own rectangle by construction (both rows
+          // build through [_ValueChip]), and it keeps the variant row's slot
+          // while a file is held: the variant row comes back only once the
+          // file is gone, so the card never grows a third row under a file.
+          const SizedBox(height: 8),
+          if (localFile case final file?)
+            _ValueRow(
+              title: context.l10n.firmwareFileRow,
+              chip: _ValueChip(
+                text: basename(file.replaceAll(r'\', '/')),
+                textColor: accent,
+                chevronColor: colors.textSecondary,
+                onTap: () => _pickArchive(context, file),
+              ),
+            )
+          else
+            _ValueRow(
+              title: context.l10n.firmwareFileRow,
+              chip: _ValueChip(
+                text: context.l10n.firmwareFileRowNone,
+                textColor: colors.textMuted,
+                chevronColor: colors.textMuted,
+                onTap: () => _pickArchive(context, null),
+              ),
+            ),
+          if (localFile == null && showVariant) ...[
             const SizedBox(height: 8),
             SettingsDropdown<UnleashedVariant>(
               title: context.l10n.firmwareBuildVariant,
@@ -721,10 +798,82 @@ class _FirmwareControls extends StatelessWidget {
       ),
     );
   }
+
+  /// The file row's chip's tap: the archive picker, opened where the user
+  /// expects it. With a file already on the card, that is the folder holding
+  /// it - someone replacing a file knows where it is, and a picker opening
+  /// elsewhere makes them navigate back to it. Without one, it is the folder
+  /// this card's picker remembered ([pickerStart]), the same place the
+  /// button's own pick opens at.
+  ///
+  /// The answer goes up through the very callback the button's own pick
+  /// feeds, so a pick fills the state a drop does and the button offers to
+  /// install the new file.
+  Future<void> _pickArchive(BuildContext context, String? current) async {
+    // Read before the awaits: the page can go while the picker is open, and
+    // `context.l10n` after an async gap is a use of a context that may be
+    // gone. The button's own pick reads its strings the same way.
+    final l10n = context.l10n;
+    final PlatformFile? file;
+    try {
+      final start = current == null
+          ? await pickerStart(PickerPlace.firmware)
+          : dirname(current.replaceAll(r'\', '/'));
+      file = await FilePicker.pickFile(
+        dialogTitle: l10n.fwuPickArchiveTitle,
+        type: FileType.custom,
+        // The card flashes .tgz and nothing else, so the picker offers .tgz
+        // and nothing else - the same refusal the drop gives, before the
+        // file is even chosen.
+        allowedExtensions: const ['tgz'],
+        initialDirectory: start,
+      );
+    } catch (e, st) {
+      // A plugin that is missing or refuses on this platform rejects here,
+      // and the tap reaches this from a VoidCallback - so without a catch
+      // the rejection is discarded and lands in the log as [uncaught], the
+      // button's own reason for having this.
+      LogService.error(
+        "[Firmware] the file row's archive picker failed: "
+        '${LogService.describe(e, st)}',
+      );
+      if (!context.mounted) return;
+      QNotification.show(
+        context,
+        message: context.l10n.fwuAborted('$e'),
+        type: QNotificationType.error,
+      );
+      return;
+    }
+    // Cancelled. Genuinely nothing to report.
+    if (file == null) return;
+    final picked = file.path;
+    if (picked == null) {
+      LogService.warn(
+        '[Firmware] the file row\'s picker returned ${file.name} with no '
+        'usable path; the card keeps the file it held',
+      );
+      if (!context.mounted) return;
+      QNotification.show(
+        context,
+        message: context.l10n.fwuAborted('no usable path'),
+        type: QNotificationType.error,
+      );
+      return;
+    }
+    onFilePicked(picked);
+  }
 }
 
-/// A setting's title beside a tap target showing its current value, or
-/// above it once both will not fit one line.
+/// One value row of the firmware card's controls: a setting's title beside
+/// the tap target showing its current value, or above it once both will not
+/// fit one line.
+///
+/// [SettingsDropdown]'s channel and variant rows and the file row that
+/// replaces the variant row while the card holds a file are all built
+/// through here, so all three share the title's style, the chip's style and
+/// this `Wrap` rule between them - the file row's rectangle being the
+/// dropdown's rectangle is then a fact of construction, not a resemblance.
 ///
 /// ## The two arrangements, and why there are two
 ///
@@ -751,7 +900,7 @@ class _FirmwareControls extends StatelessWidget {
 ///
 /// The arrangement is the layout's own decision. A `Wrap` puts a child on a
 /// new run when the run it is on cannot hold it with [_gap] to spare, which
-/// is this rule exactly, and `spaceBetween` keeps the dropdown against the
+/// is this rule exactly, and `spaceBetween` keeps the chip against the
 /// trailing edge while the two share a run. Two children, no arithmetic.
 ///
 /// The draft before this one computed it instead, with a `TextPainter` over
@@ -772,25 +921,140 @@ class _FirmwareControls extends StatelessWidget {
 /// firmware directory (`directory.dart`'s `_presentation(json, 'title')`), so
 /// nothing picked here and no ARB kept short survives a longer channel title
 /// shipping upstream. The variant row's three values and both placeholders
-/// are ARB strings, and a translator can lengthen those just as freely.
+/// are ARB strings, and a translator can lengthen those just as freely. The
+/// file row's value is the file's own name, which a long download directory
+/// makes long for the user, and it wraps inside the chip for the same reason.
 ///
 /// ## It wants a bounded width, as the `Expanded` it replaces did
 ///
 /// Because it claims the whole of it: a `Wrap` is as wide as its children, and
 /// the `Column` these sit in centres anything narrower than itself, so without
-/// `width: double.infinity` the two rows would hug their content and drift to
+/// `width: double.infinity` the rows would hug their content and drift to
 /// the middle of the card. An infinite width then makes that `SizedBox`
 /// infinite, which is an assertion of its own - the old row's was the
 /// `RenderFlex` one, since `Expanded` is `FlexFit.tight`.
 ///
-/// What bounds it is the call site and nothing here: both of these are built
-/// by `_FirmwareControls`, inside `FlipperPageCard`, inside the device page's
-/// `ListView`. The card's own `Container(width: double.infinity)` is **not**
-/// what does it - that propagates an incoming bound and forces infinity where
-/// there is none.
+/// What bounds it is the call site and nothing here: all of these rows are
+/// built by `_FirmwareControls`, inside `FlipperPageCard`, inside the device
+/// page's `ListView`. The card's own `Container(width: double.infinity)` is
+/// **not** what does it - that propagates an incoming bound and forces
+/// infinity where there is none.
 ///
 /// A case pins the full width rather than the bound, because filling the card
 /// is the part a caller depends on.
+class _ValueRow extends StatelessWidget {
+  const _ValueRow({required this.title, required this.chip});
+
+  final String title;
+  final Widget chip;
+
+  /// The gap the title keeps from the chip beside it.
+  ///
+  /// `Wrap.spacing` is both the gap it draws and the room it insists on
+  /// before it will keep two children on one run, so "fits" is "fits with
+  /// room to read" rather than "the two strings touch" - and the two cannot
+  /// disagree, because they are the same number read once.
+  static const double _gap = 8;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
+      // Fills the card rather than hugging its text; the class doc has why a
+      // `Wrap` needs saying so where the `Row` did not.
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          // Holds the chip against the trailing edge while the two share a
+          // run, which is what the `Expanded` used to do. With one child on
+          // a run there is nothing to space, so a stacked title sits at the
+          // leading edge.
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: _gap,
+          runSpacing: 6,
+          children: [
+            Text(
+              title,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: colors.textPrimary,
+              ),
+            ),
+            chip,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The tap target beside a setting's title that shows its current value:
+/// the value's text in a bordered rounded rectangle, with a chevron.
+///
+/// Both of the card's value rows are built through here - the two
+/// [SettingsDropdown] rows, and the file row that takes the variant row's
+/// slot while the card holds a file - so the file row's rectangle is the
+/// dropdown's rectangle *by construction*: one border, one radius, one
+/// padding, one `Flexible` text, one chevron, and a change to any of them
+/// moves both.
+class _ValueChip extends StatelessWidget {
+  const _ValueChip({
+    required this.text,
+    required this.textColor,
+    required this.chevronColor,
+    this.onTap,
+  });
+
+  final String text;
+  final Color textColor;
+  final Color chevronColor;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            border: Border.all(color: context.appColors.divider),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // `Flexible`, so a value too long for the card wraps inside
+              // the chip rather than overflowing it: `Wrap` hands each
+              // child its own maxWidth, which here is the card's width.
+              Flexible(
+                child: Text(
+                  text,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: textColor,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Icon(Icons.expand_more, size: 18, color: chevronColor),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A setting's title beside a tap target showing its current value, or
+/// above it once both will not fit one line. The row's layout - and why it
+/// is a `Wrap` - are [_ValueRow]'s, shared with the firmware file row.
 ///
 /// `@visibleForTesting` so `test/firmware_dropdown_fit_test.dart` can drive
 /// the contract at a scaler, and `test/choice_row_test.dart` can open its
@@ -818,86 +1082,17 @@ class SettingsDropdown<T> extends StatelessWidget {
   final String placeholder;
   final ValueChanged<T> onChanged;
 
-  /// The gap the title keeps from the dropdown beside it.
-  ///
-  /// `Wrap.spacing` is both the gap it draws and the room it insists on
-  /// before it will keep two children on one run, so "fits" is "fits with
-  /// room to read" rather than "the two strings touch" - and the two cannot
-  /// disagree, because they are the same number read once.
-  static const double _gap = 8;
-
   @override
   Widget build(BuildContext context) {
-    final colors = context.appColors;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
-      // Fills the card rather than hugging its text; the class doc has why a
-      // `Wrap` needs saying so where the `Row` did not.
-      child: SizedBox(
-        width: double.infinity,
-        child: Wrap(
-          // Holds the dropdown against the trailing edge while the two share a
-          // run, which is what the `Expanded` used to do. With one child on a
-          // run there is nothing to space, so a stacked title sits at the
-          // leading edge.
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: _gap,
-          runSpacing: 6,
-          children: [
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: colors.textPrimary,
-              ),
-            ),
-            _dropdown(context, colors),
-          ],
-        ),
-      ),
-    );
+    return _ValueRow(title: title, chip: _dropdown(context, context.appColors));
   }
 
   Widget _dropdown(BuildContext context, QAppColors colors) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: items.isEmpty ? null : () => _showPicker(context, colors),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            border: Border.all(color: colors.divider),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // `Flexible`, so a value too long for the card wraps inside the
-              // dropdown rather than overflowing it: `Wrap` hands each child
-              // its own maxWidth, which here is the card's width.
-              Flexible(
-                child: Text(
-                  value == null ? placeholder : labelOf(value as T),
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: value == null ? colors.textMuted : accent,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Icon(
-                Icons.expand_more,
-                size: 18,
-                color: value == null ? colors.textMuted : colors.textSecondary,
-              ),
-            ],
-          ),
-        ),
-      ),
+    return _ValueChip(
+      text: value == null ? placeholder : labelOf(value as T),
+      textColor: value == null ? colors.textMuted : accent,
+      chevronColor: value == null ? colors.textMuted : colors.textSecondary,
+      onTap: items.isEmpty ? null : () => _showPicker(context, colors),
     );
   }
 

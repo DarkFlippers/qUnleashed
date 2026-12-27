@@ -2,11 +2,12 @@
 // card's own update button - puts the card into own-file mode: the update
 // button installs *that* file. A drop also gives the card the custom
 // channel's reaction - the very `setChannel` the channel dropdown runs for a
-// hand-picked Custom: the channel says Custom, and the variant row goes away
-// with it, because a file is the answer to "which archive" and the card's
-// controls should say so too, not only its button. A pick does not move the
-// channel: the picker opens from the custom channel, or from a link that
-// keeps the selection across launches.
+// hand-picked Custom: the channel says Custom, the variant row goes away
+// with it, and the file row - always on the card, under the channel row -
+// names the file instead of asking for one: the dropdown's own rectangle,
+// the file's name in it, tappable to re-pick at the file's folder. A pick
+// does not move the channel: the picker opens from the custom channel, or
+// from a link that keeps the selection across launches.
 //
 // Both halves are here for both routes: the file changing what the button
 // offers, and the press that follows installing it - the drop's one press,
@@ -18,6 +19,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/components/path.dart';
 import 'package:qunleashed/pages/devices/controllers/device.dart';
 import 'package:qunleashed/pages/devices/firmware/directory.dart';
 import 'package:qunleashed/pages/devices/firmware/source.dart';
@@ -126,18 +128,19 @@ void main() {
   final dropped = Uri.file('/tmp/my-firmware.tgz', windows: false);
   final droppedPath = dropped.toFilePath();
 
-  /// Drops [dropped] on the card, the way `file_drop_region_test.dart` does:
-  /// the region's own handler, with a session the platform would have built.
+  /// Drops [dropped] - or [uri], for the scenes that drop something else -
+  /// on the card, the way `file_drop_region_test.dart` does: the region's
+  /// own handler, with a session the platform would have built.
   ///
   /// Two pumps, where the region's own test needs one: the read answers from
   /// a microtask, so the first pump is what lets `onFiles` run and set the
   /// card's state, and the second is the frame that rebuilds the button
   /// around it.
-  Future<void> drop(WidgetTester tester) async {
+  Future<void> drop(WidgetTester tester, {Uri? uri}) async {
     final region = tester.widget<DropRegion>(find.byType(DropRegion));
     await region.onPerformDrop(
       PerformDropEvent(
-        session: _Session([_Item(_Reader.uri(dropped))]),
+        session: _Session([_Item(_Reader.uri(uri ?? dropped))]),
         position: DropPosition(local: Offset.zero, global: Offset.zero),
         acceptedOperation: DropOperation.copy,
       ),
@@ -216,11 +219,140 @@ void main() {
     expect(find.text(l10n.firmwareChannelCustom), findsWidgets);
     expect(find.text(l10n.firmwareBuildVariant), findsNothing);
 
+    // The file row was on the card before the drop too, asking for a file;
+    // now it names the one it holds - the file's name, in the dropdown's own
+    // rectangle - and the variant row is gone with it.
+    expect(find.text(l10n.firmwareFileRow), findsOneWidget);
+    expect(find.text('my-firmware.tgz'), findsOneWidget);
+    expect(find.text(l10n.firmwareFileRowNone), findsNothing);
+
     // And the button offers to install the dropped file, by its name and not
     // its path, with the picker staying shut: the file is already in hand.
     expect(find.text(l10n.fwuLabelInstall), findsOneWidget);
     expect(find.text(l10n.fwuDescLocalFile('my-firmware.tgz')), findsOneWidget);
     expect(picker.calls, 0, reason: 'nothing has been pressed yet');
+
+    await closeDevice(tester, device);
+  });
+
+  testWidgets('the file row is on the card before any file, and its chip '
+      'opens the picker', (tester) async {
+    feedBothChannels();
+    await alreadyChose(channel: 'development');
+    final picker = StubFilePicker(
+      files: [StubPickedFile(path: '/tmp/picked.tgz', name: 'picked.tgz')],
+    );
+    FilePickerPlatform.instance = picker;
+
+    final sources = <FirmwareSource>[];
+    await pumpCard(
+      tester,
+      deviceVersion: '1.0.0',
+      install: ({required source, required client, required onState}) async {
+        sources.add(source);
+        onState(const UpdateDone());
+        return const UpdateDone();
+      },
+    );
+
+    // The row is under the channel row before anything is dropped or
+    // picked: the card's controls say "which archive" from the first
+    // frame, and the chip says "choose one first" until there is one.
+    expect(find.text(l10n.firmwareFileRow), findsOneWidget);
+    expect(find.text(l10n.firmwareFileRowNone), findsOneWidget);
+    expect(picker.calls, 0, reason: 'nothing has been pressed yet');
+
+    await tester.tap(find.text(l10n.firmwareFileRowNone));
+    await tester.pumpAndSettle();
+    expect(picker.calls, 1);
+
+    // The pick fills the state a drop does: the row names the file instead
+    // of asking for one, and the button offers to install it.
+    expect(find.text('picked.tgz'), findsOneWidget);
+    expect(find.text(l10n.firmwareFileRowNone), findsNothing);
+    expect(find.text(l10n.fwuLabelInstall), findsOneWidget);
+
+    await closeDevice(tester, device);
+  });
+
+  testWidgets('a drop that carries no .tgz is refused out loud', (
+    tester,
+  ) async {
+    feedBothChannels();
+    await alreadyChose(channel: 'development');
+    final picker = StubFilePicker();
+    FilePickerPlatform.instance = picker;
+
+    final sources = <FirmwareSource>[];
+    await pumpCard(
+      tester,
+      deviceVersion: '1.0.0',
+      install: ({required source, required client, required onState}) async {
+        sources.add(source);
+        onState(const UpdateDone());
+        return const UpdateDone();
+      },
+    );
+
+    await drop(tester, uri: Uri.file('/tmp/my-firmware.zip', windows: false));
+    await tester.pumpAndSettle();
+
+    // The refusal is said, not swallowed: the card flashes .tgz and nothing
+    // else, and the file is in the user's hand.
+    expect(find.text(l10n.fwuOnlyTgz), findsOneWidget);
+
+    // And nothing moved: the channel is still the server's, the card holds
+    // no file - the file row still asks for one - and the button still
+    // offers the channel's own build.
+    expect(button(tester).selectedChannelId, 'development');
+    expect(button(tester).localFile, isNull);
+    expect(find.text(l10n.firmwareFileRowNone), findsOneWidget);
+    expect(find.text(l10n.fwuLabelNoUpdate.toUpperCase()), findsOneWidget);
+    expect(picker.calls, 0);
+
+    await closeDevice(tester, device);
+  });
+
+  testWidgets('the file row\'s chip re-picks at the file\'s own folder', (
+    tester,
+  ) async {
+    feedBothChannels();
+    await alreadyChose(channel: 'development');
+    final picker = StubFilePicker(
+      files: [StubPickedFile(path: '/tmp/other.tgz', name: 'other.tgz')],
+    );
+    FilePickerPlatform.instance = picker;
+
+    final sources = <FirmwareSource>[];
+    await pumpCard(
+      tester,
+      deviceVersion: '1.0.0',
+      install: ({required source, required client, required onState}) async {
+        sources.add(source);
+        onState(const UpdateDone());
+        return const UpdateDone();
+      },
+    );
+    await drop(tester);
+
+    // The row is on the card: the title, and the file's name in the
+    // dropdown's own rectangle.
+    expect(find.text(l10n.firmwareFileRow), findsOneWidget);
+    expect(find.text('my-firmware.tgz'), findsOneWidget);
+
+    // The tap opens the same archive picker the button's custom channel
+    // opens - at the folder holding the file already on the card, so the
+    // user replacing a file is not sent somewhere else to navigate back.
+    await tester.tap(find.text('my-firmware.tgz'));
+    await tester.pumpAndSettle();
+    expect(picker.calls, 1);
+    expect(picker.initial, dirname(droppedPath));
+
+    // The re-pick fills the state a drop does: the button offers the new
+    // file, and the row says its name instead of the old one's.
+    expect(find.text(l10n.fwuDescLocalFile('other.tgz')), findsOneWidget);
+    expect(find.text('my-firmware.tgz'), findsNothing);
+    expect(find.text('other.tgz'), findsOneWidget);
 
     await closeDevice(tester, device);
   });

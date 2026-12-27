@@ -212,11 +212,12 @@ void main() {
     expect(later, isEmpty);
   });
 
-  testWidgets('draws the frame alone, in the shape its consumer passes', (
-    tester,
-  ) async {
-    // The firmware card draws the frame alone - no centred icon and label,
-    // which would cover a card this dense - and traces the card's own shape
+  testWidgets('draws the icon alone without a label, in the shape its '
+      'consumer passes', (tester) async {
+    // The firmware card drops the label - a paragraph would cover a card
+    // this dense - but keeps the icon: it is what the user's eye looks for
+    // while a file hovers, and a frame alone leaves them watching an outline
+    // and wondering whether the drop landed. It traces the card's own shape
     // with overlayMargin and overlayRadius, so the outline lands on the
     // visible card rather than the region's bounds. The defaults stay the
     // archive page's: a frame slightly inside a screen-sized body, with its
@@ -240,8 +241,9 @@ void main() {
       (frame.decoration as BoxDecoration).borderRadius,
       BorderRadius.circular(10),
     );
-    // Frame alone: the tint and the traced outline are the whole signal.
-    expect(find.byType(Icon), findsNothing);
+    // Icon alone: no paragraph over the dense child, and the icon is there.
+    expect(find.byType(Icon), findsOneWidget);
+    expect(find.text('Drop here'), findsNothing);
     expect(find.byType(Text), findsNothing);
   });
 }

@@ -35,4 +35,4 @@
 - Clipboard: **A copy too big for Android's clipboard limit leaves the buffer as a file instead of failing** (by @apfxtech)
 - Clipboard: **A saved gif the clipboard could not carry says so in the report instead of going quiet** (by @apfxtech)
 - Clipboard: **The gif save toast says the gif is in the clipboard and saved, and no longer prints the file's path** (by @apfxtech)
-- Firmware: **A firmware file dropped onto the card turns its channel to Custom, retires the variant row, and its update button installs that file; one picked with the button's own picker installs too** (by @apfxtech)
+- Firmware: **A firmware file dropped onto the card turns its channel to Custom, and the file row under the channel row - always there, asking "Choose file" until a file is on the card, then naming it and re-picking at its folder - answers "which archive"; the drop and both pickers accept `.tgz` and nothing else, a drop of anything else refused out loud; the button installs the dropped or picked file** (by @apfxtech)

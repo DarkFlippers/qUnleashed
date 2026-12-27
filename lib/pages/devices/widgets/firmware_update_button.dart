@@ -405,7 +405,12 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
         file = await FilePicker.pickFile(
           dialogTitle: l10n.fwuPickArchiveTitle,
           type: FileType.custom,
-          allowedExtensions: const ['tgz', 'gz', 'tar'],
+          // The one extension both of the card's pickers offer: the card
+          // flashes .tgz, so a local file arrives as .tgz from the drop,
+          // the file row's chip, or this picker alike. The installer still
+          // goes by the content (#734) - a downloaded `.tgz` that Safari
+          // unpacked to a `.tar` is the remote channel's, not this pick's.
+          allowedExtensions: const ['tgz'],
           initialDirectory: start,
         );
       } catch (e, st) {

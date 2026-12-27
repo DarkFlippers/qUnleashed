@@ -2491,6 +2491,16 @@
     "description": "Dropdown choosing how many bundled apps the firmware ships with."
   },
 
+  "firmwareFileRow": "Firmware File",
+  "@firmwareFileRow": {
+    "description": "Row title while the firmware card holds a file dropped or picked onto it; the chip beside it shows the file's name and re-picks at its folder."
+  },
+
+  "firmwareFileRowNone": "Choose file",
+  "@firmwareFileRowNone": {
+    "description": "The firmware file row's chip while the card holds no file: tapping it opens the archive picker, the file row's way of saying \"choose one first\"."
+  },
+
   "firmwareVariantDefault": "Default",
   "@firmwareVariantDefault": {
     "description": "Firmware build variant with the usual set of bundled apps."
@@ -2669,6 +2679,11 @@
   "fwuPickArchiveTitle": "Select firmware archive",
   "@fwuPickArchiveTitle": {
     "description": "Title of the file picker that chooses a local firmware archive."
+  },
+
+  "fwuOnlyTgz": "Only .tgz firmware archives",
+  "@fwuOnlyTgz": {
+    "description": "The card's refusal for a drop that carries no .tgz: the card flashes .tgz and nothing else, so the refusal is said out loud rather than swallowed - the file is in the user's hand, and \"nothing happened\" would leave them guessing."
   },
 
   "fwuAborted": "Firmware update aborted: {error}",

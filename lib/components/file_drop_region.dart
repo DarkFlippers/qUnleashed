@@ -26,9 +26,9 @@ class FileDropRegion extends StatefulWidget {
     this.overlayRadius = 6,
   });
 
-  /// The overlay's text, under its icon. Null draws the frame alone - for a
-  /// child dense enough that a centred icon and label would cover it, whose
-  /// consumer passes the shape parameters below and gets the outline only.
+  /// The overlay's text, under its icon. Null draws the icon alone - for a
+  /// child dense enough that a paragraph would cover it, whose consumer
+  /// passes the shape parameters below and gets the outline and the icon.
   final String? label;
 
   /// The dropped files that could be read, and how many could not - read,
@@ -216,11 +216,18 @@ class _FileDropRegionState extends State<FileDropRegion> {
               border: Border.all(color: colors.accent, width: 2),
             ),
             alignment: Alignment.center,
-            // Frame alone when there is no label: the tint and the traced
-            // outline are the whole signal, and a centred icon and label
-            // would cover a child as dense as the firmware card's.
+            // The icon is always here: it is what the user's eye looks for
+            // while a file hovers, and a frame alone leaves them watching an
+            // outline and wondering whether the drop landed. The label stays
+            // optional - a dense child, like the firmware card's, is covered
+            // by an icon but not by a paragraph, and the archive page's
+            // screen-sized body gets both.
             child: label == null
-                ? null
+                ? Icon(
+                    Icons.file_download_outlined,
+                    size: 44,
+                    color: colors.accent,
+                  )
                 : Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
