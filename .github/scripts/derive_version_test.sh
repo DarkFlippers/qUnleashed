@@ -7,7 +7,7 @@
 # consumer reads these variables with a `${VAR:-}` default or
 # String.fromEnvironment. Nothing fails; a build just goes out claiming to be
 # something it is not. That is why both modes are exercised and why the
-# env-mode assertions pin the whole argument string literally.
+# env-mode assertions pin the whole argument string and the defines literally.
 #
 # Every invocation runs under `env -i` so the developer's own QU_* secrets and
 # GITHUB_REF_NAME cannot change a result, and the assertions that read git use
@@ -351,47 +351,80 @@ got="$(run "$NOTAGS" "$COUNT" QU_PUBSPEC="$file" GITHUB_REF_TYPE=branch \
 
 echo "derive_version.sh (workflow mode)"
 
-# Writes both files pre-seeded, so truncation is visible, and echoes them.
+# Starts the env file with a line in it, so truncation is visible, and echoes both
+# files with the defines file, which is one line. That one is removed first, so a
+# run that stops writing it cannot pass on the file of the run before. What the
+# run says is kept for `said`.
+DEFINES="$TMP/dart-defines.json"
+SAID="$TMP/said"
 run_env() {
   local out="$TMP/env" step="$TMP/out"
-  echo "PRE_EXISTING=1" > "$out"; : > "$step"
-  run GITHUB_ENV="$out" GITHUB_OUTPUT="$step" "$@" bash "$DERIVE" >/dev/null || return 1
-  cat "$out" "$step"
+  echo "PRE_EXISTING=1" > "$out"; : > "$step"; rm -f "$DEFINES"
+  env -i PATH="$PATH" GITHUB_ENV="$out" GITHUB_OUTPUT="$step" RUNNER_TEMP="$TMP" \
+    "$@" bash "$DERIVE" >/dev/null 2>"$SAID" || return 1
+  # Never a failure, or a script that stops early with exit code 0 would count
+  # as one that refused.
+  cat "$out" "$step" "$DEFINES" 2>/dev/null || true
 }
 
-# The commit defines are pinned wherever a test asserts the whole args string,
+# The commit defines are pinned wherever a test asserts the whole defines file,
 # so these keep checking the shape they were written for rather than the SHA
 # this checkout happens to sit on.
 #
 # The app's own commit is pinned to a value rather than to empty: a release
 # build with no commit is fatal now - only the commit ties a store binary to a
 # tree - so an empty one is no longer a usable fixture for an assertion about
-# argument shape. The submodules stay empty, which is the ordinary state of a
-# desktop job.
+# the file's shape. The submodule commits are pinned to empty, so their defines
+# are absent rather than empty.
 PINNED=(QU_COMMIT=aaaaaaa1 QU_COMMIT_FLIPPERLIB= QU_COMMIT_DARTUFBT=)
 
 # Every run below asserts the shape of what reaches a build, not the guards, so
-# each one is given a pubspec to read and the published-version check waived.
+# each one is given a pubspec to read and a repository with no tags, where the
+# published-version check passes.
 # `GITHUB_REF_TYPE=tag` goes with each ref as well: without it a tag-shaped ref
 # is a branch, which is the right default and the wrong fixture here.
 BASE=("$NOTAGS" "$COUNT" QU_PUBSPEC="$(pubspec_with 0.11.2)")
 
+# A release build, with everything it needs and nothing it does not. What a case
+# passes comes last, so it wins.
+RELEASE=("${BASE[@]}" "${PINNED[@]}" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2)
+release() { run_env "${RELEASE[@]}" "$@"; }
+
+# Asserts the :: lines of the last run_env, notices too: $2, or none when empty.
+said() {
+  local got
+  got="$(grep '^::' "$SAID" || true)"
+  [[ "$got" == "$2" ]] && pass "$1" || fail "$1 -> '$got' (want '$2')"
+}
+# The same for a run of its own, which has to build.
+warns() {
+  local label="$1" want="$2"
+  shift 2
+  if [[ "$(run_env "$@")" == *QUNLEASHED_FLUTTER_BUILD_ARGS=* ]]; then said "$label" "$want"
+  else fail "$label did not build: $(cat "$SAID")"; fi
+}
+SECRETS=(QU_BUILD_SERVER_URL=https://b QU_BUILD_SERVER_KEY=k QU_CARTO_KEY=c QU_SENTRY_DSN=d)
+
 body=""
-if ! body="$(run_env "${BASE[@]}" "${PINNED[@]}" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2)"; then fail "a plain run exited non-zero"; fi
+if ! body="$(release)"; then fail "a plain run exited non-zero"; fi
 
 has() { grep -qxF -- "$2" <<<"$body" && pass "$1" || fail "$1 (missing: $2)"; }
 has "appends, does not truncate"  "PRE_EXISTING=1"
 has "writes the version name"     "QUNLEASHED_VERSION_NAME=0.11.2"
 has "writes the version code"     "QUNLEASHED_VERSION_CODE=118081"
 has "publishes the step outputs"  "version_name=0.11.2"
-has "build args carry name+number" \
-  "QUNLEASHED_FLUTTER_BUILD_ARGS=--build-name=0.11.2 --build-number=118081 --dart-define=QU_CHANNEL=release --dart-define=QU_COMMIT=aaaaaaa1"
+has "build args carry name+number and the file" \
+  "QUNLEASHED_FLUTTER_BUILD_ARGS=--build-name=0.11.2 --build-number=118081 --dart-define-from-file=$DEFINES"
+has "and the file carries the defines" \
+  '{"QU_CHANNEL":"release","QU_COMMIT":"aaaaaaa1"}'
 
-if ! body="$(run_env "${BASE[@]}" "${PINNED[@]}" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2 QU_BUILD_SERVER_URL=https://b QU_BUILD_SERVER_KEY=k QU_CARTO_KEY=c QU_SENTRY_DSN=https://k@o1.ingest.de.sentry.io/2)"; then
+if ! body="$(release "${SECRETS[@]}" QU_SENTRY_DSN=https://k@o1.ingest.de.sentry.io/2)"; then
   fail "a run with every secret exited non-zero"
 fi
 has "folds in every secret" \
-  "QUNLEASHED_FLUTTER_BUILD_ARGS=--build-name=0.11.2 --build-number=118081 --dart-define=QU_CHANNEL=release --dart-define=QU_BUILD_SERVER_URL=https://b --dart-define=QU_BUILD_SERVER_KEY=k --dart-define=QU_CARTO_KEY=c --dart-define=QU_SENTRY_DSN=https://k@o1.ingest.de.sentry.io/2 --dart-define=QU_COMMIT=aaaaaaa1"
+  '{"QU_CHANNEL":"release","QU_BUILD_SERVER_URL":"https://b","QU_BUILD_SERVER_KEY":"k","QU_CARTO_KEY":"c","QU_SENTRY_DSN":"https://k@o1.ingest.de.sentry.io/2","QU_COMMIT":"aaaaaaa1"}'
+has "and keeps them out of the build args" \
+  "QUNLEASHED_FLUTTER_BUILD_ARGS=--build-name=0.11.2 --build-number=118081 --dart-define-from-file=$DEFINES"
 
 # ADR 0014 §5, and the string that has to match `BuildStamp.sentryRelease`
 # exactly: the symbols are uploaded under this name and the events carry that
@@ -421,29 +454,21 @@ has "and the asset name is the other spelling" \
 # ADR 0014 §3: a build has to be able to name the commit it came from, and all
 # three of them, because a fault can be in a submodule. Pinned rather than read
 # from this checkout so the assertion does not move with HEAD.
-if ! body="$(run_env "${BASE[@]}" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2 QU_COMMIT=aaaaaaa1 QU_COMMIT_FLIPPERLIB=bbbbbbb2 QU_COMMIT_DARTUFBT=ccccccc3)"; then
+if ! body="$(release QU_COMMIT_FLIPPERLIB=bbbbbbb2 QU_COMMIT_DARTUFBT=ccccccc3)"; then
   fail "a run with the three commits exited non-zero"
 fi
-has "carries all three commits"   "QUNLEASHED_FLUTTER_BUILD_ARGS=--build-name=0.11.2 --build-number=118081 --dart-define=QU_CHANNEL=release --dart-define=QU_COMMIT=aaaaaaa1 --dart-define=QU_COMMIT_FLIPPERLIB=bbbbbbb2 --dart-define=QU_COMMIT_DARTUFBT=ccccccc3"
+has "carries all three commits" \
+  '{"QU_CHANNEL":"release","QU_COMMIT":"aaaaaaa1","QU_COMMIT_FLIPPERLIB":"bbbbbbb2","QU_COMMIT_DARTUFBT":"ccccccc3"}'
 
 # Only the commit ties a store build to a tree, so a release without one fails
 # rather than warning. A dev build warns and goes on: it is disposable, and the
 # channel and version still identify it well enough to throw away.
-refutes "a release with no commit" \
-  run_env "${BASE[@]}" QU_COMMIT= GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2
+refutes "a release with no commit" release QU_COMMIT=
 if ! body="$(run_env "${BASE[@]}" QU_COMMIT= GITHUB_REF_TYPE=branch GITHUB_REF_NAME=main)"; then
   fail "a dev build with no commit must still build"
 else
   pass "a dev build with no commit still builds"
 fi
-
-# A desktop job need not have the submodules checked out, and must still build.
-# The app's own commit is the one that matters; the others are then absent
-# rather than empty, which is what String.fromEnvironment reads as "unknown".
-if ! body="$(run_env "${BASE[@]}" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2 QU_COMMIT=aaaaaaa1 QU_COMMIT_FLIPPERLIB= QU_COMMIT_DARTUFBT=)"; then
-  fail "a run with no submodule commits exited non-zero"
-fi
-has "a submodule commit is optional"   "QUNLEASHED_FLUTTER_BUILD_ARGS=--build-name=0.11.2 --build-number=118081 --dart-define=QU_CHANNEL=release --dart-define=QU_COMMIT=aaaaaaa1"
 
 # Unset means "work it out from the repository", which is the path every build
 # job takes. It must produce a real SHA rather than nothing.
@@ -454,15 +479,63 @@ has "a submodule commit is optional"   "QUNLEASHED_FLUTTER_BUILD_ARGS=--build-na
 if ! body="$(run_env "${BASE[@]}" QU_REPO_ROOT="$THREE_REPO" \
     GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2)"; then
   fail "a run resolving its own commit exited non-zero"
-elif grep -qE -- "--dart-define=QU_COMMIT=[0-9a-f]{40}" <<<"$body"; then
+elif grep -qE '"QU_COMMIT":"[0-9a-f]{40}"' <<<"$body"; then
   pass "an unset commit is resolved from the repository"
 else
   fail "an unset commit was not resolved from the repository"
 fi
 
-# A commit carrying whitespace would truncate every argument after it, the same
-# hazard the secrets are guarded for.
-refutes "a commit with a space" run_env "${BASE[@]}" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2 QU_COMMIT="a b"
+# The commits go through the same check as the secrets.
+refutes "a commit with a newline" release QU_COMMIT=$'a\nb'
+
+# The submodules' commits, in the shape a checkout has them: a repository whose
+# .git is a file, and for one nobody asked for an empty folder. There git answers
+# too, with the commit of the repository around it. #796.
+MODULES_REPO="$(fixture_repo 1)"
+MODULES_DIR="$MODULES_REPO/lib/modules"
+MODULES=("${BASE[@]}" "${SECRETS[@]}" QU_REPO_ROOT="$MODULES_REPO"
+  GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2)
+check_out() {
+  git init -q --separate-git-dir="$TMP/$1.git" "$MODULES_DIR/$1"
+  git -C "$MODULES_DIR/$1" -c user.name=Test -c user.email=t@example.com \
+    commit -q --allow-empty -m "in $1"
+  [[ -f "$MODULES_DIR/$1/.git" ]] || fail "the fixture's .git of $1 is not a file"
+}
+
+# Asserts the commits a run compiles in.
+commits_are() {
+  local label="$1" want="$2" got
+  got="$(run_env "${MODULES[@]}" | grep -o '"QU_COMMIT".*' || true)"
+  [[ "$got" == "$want}" ]] && pass "$label" || fail "$label -> '$got' (want '$want}')"
+}
+unreadable() { echo "::warning::lib/modules/$1 is checked out but its commit could not be read."; }
+
+mkdir -p "$MODULES_DIR/flipperlib" "$MODULES_DIR/dartufbt"
+app="\"QU_COMMIT\":\"$(git -C "$MODULES_REPO" rev-parse HEAD)\""
+commits_are "a submodule that is not checked out has no commit" "$app"
+said "and that is not worth a warning" ""
+
+check_out flipperlib
+check_out dartufbt
+flipperlib="\"QU_COMMIT_FLIPPERLIB\":\"$(git -C "$MODULES_DIR/flipperlib" rev-parse HEAD)\""
+dartufbt="\"QU_COMMIT_DARTUFBT\":\"$(git -C "$MODULES_DIR/dartufbt" rev-parse HEAD)\""
+commits_are "each submodule has its own commit" "$app,$flipperlib,$dartufbt"
+said "and a build with those and every secret warns about nothing" ""
+
+mv "$MODULES_DIR/dartufbt/.git" "$TMP/kept"
+printf 'gitdir: %s\n' "$TMP/nowhere" > "$MODULES_DIR/dartufbt/.git"
+commits_are "a submodule whose .git leads nowhere has no commit" "$app,$flipperlib"
+said "and that is said" "$(unreadable dartufbt)"
+mv "$TMP/kept" "$MODULES_DIR/dartufbt/.git"
+
+# A folder that is no repository is one git walks past.
+rm "$MODULES_DIR/flipperlib/.git"; mkdir "$MODULES_DIR/flipperlib/.git"
+commits_are "one with a broken .git folder does not get the app's commit" "$app,$dartufbt"
+said "and that is said" "$(unreadable flipperlib)"
+# And in a repository with no commit it can answer with the word HEAD.
+rm -r "$MODULES_DIR/flipperlib/.git"; git init -q "$MODULES_DIR/flipperlib"
+commits_are "one with no commit does not get a made-up one" "$app,$dartufbt"
+said "and that is said" "$(unreadable flipperlib)"
 
 # --- the channel ------------------------------------------------------------
 #
@@ -519,7 +592,9 @@ fi
 has "writes the channel"          "QUNLEASHED_CHANNEL=dev"
 has "publishes it as an output"   "channel=dev"
 has "compiles it into the build" \
-  "QUNLEASHED_FLUTTER_BUILD_ARGS=--build-name=0.14.1 --build-number=118080 --dart-define=QU_CHANNEL=dev --dart-define=QU_COMMIT=aaaaaaa1"
+  '{"QU_CHANNEL":"dev","QU_COMMIT":"aaaaaaa1"}'
+has "and builds under the numeric name" \
+  "QUNLEASHED_FLUTTER_BUILD_ARGS=--build-name=0.14.1 --build-number=118080 --dart-define-from-file=$DEFINES"
 # The asset name carries the suffix and the number, so a sideloaded dev APK is
 # not byte-identical to the release of the same cycle - the one place §2's
 # suffix was missing. Its own variable, so the numeric name every other
@@ -528,35 +603,109 @@ has "names the assets apart from a release" \
   "QUNLEASHED_ASSET_VERSION=0.14.1-dev.118080"
 has "and leaves the numeric name numeric" "QUNLEASHED_VERSION_NAME=0.14.1"
 
-# A URL without a key authenticates nothing, so neither is passed.
-if ! body="$(run_env "${BASE[@]}" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2 QU_BUILD_SERVER_URL=https://b)"; then
+# A URL without a key authenticates nothing, so it is not passed.
+if ! body="$(release QU_BUILD_SERVER_URL=https://b)"; then
   fail "a URL without a key must still produce a build"
-elif grep -q "QU_BUILD_SERVER_URL=https" <<<"$body"; then
+elif grep -q "QU_BUILD_SERVER_URL" <<<"$body"; then
   fail "a URL without a key must not be passed"
 else
   pass "a URL without a key is dropped"
 fi
 
-# Whitespace would truncate the args when the build scripts re-split them.
-refutes "a secret with a newline" run_env "${BASE[@]}" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2 QU_CARTO_KEY="$(printf 'a\nb')"
-refutes "a secret with a space"   run_env "${BASE[@]}" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2 QU_CARTO_KEY="a b"
+# A key without a URL works, with the address the app has. #795.
+if ! body="$(release "${SECRETS[@]}" QU_BUILD_SERVER_URL=)"; then
+  fail "a key without a URL exited non-zero"
+fi
+has "a key without a URL is passed" \
+  '{"QU_CHANNEL":"release","QU_BUILD_SERVER_KEY":"k","QU_CARTO_KEY":"c","QU_SENTRY_DSN":"d","QU_COMMIT":"aaaaaaa1"}'
+said "and that is only noted" \
+  "::notice::No build server address, so this release build uses the app's default one. If that is not meant, check the QU_BUILD_SERVER_URL secret."
+
+# A secret that was renamed or deleted arrives as an empty string. One is missing
+# at a time, so a warning that looks at the wrong secret is seen.
+warns "no build server key is said" \
+  "::warning::No build server key, so this release build cannot build apps on the server. Check the QU_BUILD_SERVER_KEY secret." \
+  "${RELEASE[@]}" "${SECRETS[@]}" QU_BUILD_SERVER_KEY=
+warns "no map key is said" \
+  "::warning::No map key, so this release build asks for its CARTO tiles without one. Check the QU_CARTO_KEY secret." \
+  "${RELEASE[@]}" "${SECRETS[@]}" QU_CARTO_KEY=
+warns "no DSN is said" \
+  "::warning::No DSN, so this release build will report nothing. Check the SENTRY_DSN secret." \
+  "${RELEASE[@]}" "${SECRETS[@]}" QU_SENTRY_DSN=
+# A dev build is the one that was green without its DSN. With none of the secrets,
+# which is what a fork has.
+warns "a dev build says all of them" \
+  "::warning::No build server key, so this dev build cannot build apps on the server. Check the QU_BUILD_SERVER_KEY secret.
+::warning::No map key, so this dev build asks for its CARTO tiles without one. Check the QU_CARTO_KEY secret.
+::warning::No DSN, so this dev build will report nothing. Check the SENTRY_DSN secret." \
+  "${BASE[@]}" "${PINNED[@]}" GITHUB_REF_TYPE=branch GITHUB_REF_NAME=main
+
+# --- what a value may hold ---------------------------------------------------
+#
+# Everything a key can hold has to arrive as it is. The argument string could not
+# carry a space on any platform, nor `^`, `&`, `"` or a `%NAME%` on Windows. #37.
+#
+# In a UTF-8 locale, which a runner has and `env -i` takes away: bash 3.2 can
+# sort letters differently in one, and then refuse a plain key.
+if ! body="$(release LC_ALL=en_US.UTF-8 QU_CARTO_KEY='a b%c%^&|<>$d"e\f')"; then
+  fail "a secret with special characters exited non-zero"
+fi
+has "a secret arrives as it is, escaped for JSON" \
+  '{"QU_CHANNEL":"release","QU_CARTO_KEY":"a b%c%^&|<>$d\"e\\f","QU_COMMIT":"aaaaaaa1"}'
+
+# A fork has none of the secrets, and Actions passes those as empty and not as
+# unset.
+if ! body="$(release QU_BUILD_SERVER_URL= QU_BUILD_SERVER_KEY= QU_CARTO_KEY= QU_SENTRY_DSN=)"; then
+  fail "a run with empty secrets exited non-zero"
+fi
+has "an empty secret is left out" '{"QU_CHANNEL":"release","QU_COMMIT":"aaaaaaa1"}'
+
+# One of each that must stop the build, and each is the only thing wrong with
+# its run: `release` without it passes just above.
+refutes "a secret with a newline"         release QU_CARTO_KEY=$'a\nb'
+refutes "a secret with a last newline"    release QU_CARTO_KEY=$'a\n'
+refutes "a secret with a tab"             release QU_CARTO_KEY=$'a\tb'
+refutes "a secret with a leading space"   release QU_CARTO_KEY=" a"
+refutes "a secret with a trailing space"  release QU_CARTO_KEY="a "
+refutes "a secret with a byte order mark" release QU_CARTO_KEY=$'\xef\xbb\xbfa'
+refutes "a secret with a no-break space"  release QU_CARTO_KEY=$'a\xc2\xa0'
+refutes "a DSN with a newline"            release QU_SENTRY_DSN=$'a\nb'
+refutes "a build server key with a newline" \
+  release QU_BUILD_SERVER_URL=https://b QU_BUILD_SERVER_KEY=$'a\nb'
+
+# The two places it cannot do without. The message is asserted and not only the
+# exit code: without its check, a missing variable still fails, on `set -u`.
+refutes_saying() {
+  local label="$1" want="$2" err
+  shift 2
+  if err="$(env -i PATH="$PATH" "${RELEASE[@]}" "$@" bash "$DERIVE" 2>&1 >/dev/null)"; then
+    fail "$label was accepted"
+  elif grep -qF -- "$want" <<<"$err"; then
+    pass "$label rejected"
+  else
+    fail "$label failed for another reason: $err"
+  fi
+}
+refutes_saying "a missing GITHUB_ENV" "GITHUB_ENV is unset" RUNNER_TEMP="$TMP"
+refutes_saying "a missing RUNNER_TEMP" "RUNNER_TEMP is unset" GITHUB_ENV="$TMP/env"
+refutes_saying "a RUNNER_TEMP with a space" "RUNNER_TEMP contains whitespace" \
+  GITHUB_ENV="$TMP/env" RUNNER_TEMP="$TMP/with space"
 
 # Without the first, a build would take its version from pubspec and drop every
 # define; without the second, `publish` would get no version. bash 3.2 did go
 # on, so the macOS run of this suite is the one that can see it.
 for unwritable in GITHUB_ENV GITHUB_OUTPUT; do
-  refutes "a $unwritable that cannot be written" run_env "${BASE[@]}" "${PINNED[@]}" \
-    GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2 "$unwritable=$TMP/nowhere/file"
+  refutes "a $unwritable that cannot be written" release "$unwritable=$TMP/nowhere/file"
 done
-refutes "a missing GITHUB_ENV"    run "${BASE[@]}" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2 bash "$DERIVE"
+refutes "a defines file that cannot be written" release RUNNER_TEMP="$TMP/nowhere"
 
 # A dispatch passes an explicit tag while GITHUB_REF_NAME is a branch that the
 # version regex would reject. The argument has to win, and it has to reach
 # $GITHUB_ENV - the push path only ever exercises the fallback.
 out="$TMP/env"; step="$TMP/out"; : > "$out"; : > "$step"
 if run "$NOTAGS" "$COUNT" QU_PUBSPEC="$(pubspec_with 0.13.0)" \
-     GITHUB_ENV="$out" GITHUB_OUTPUT="$step" GITHUB_REF_NAME=main \
-     bash "$DERIVE" -- beta-0.13.0 >/dev/null; then
+     GITHUB_ENV="$out" GITHUB_OUTPUT="$step" RUNNER_TEMP="$TMP" \
+     GITHUB_REF_NAME=main bash "$DERIVE" -- beta-0.13.0 >/dev/null; then
   body="$(cat "$out" "$step")"
   has "an explicit tag beats the branch ref" "QUNLEASHED_VERSION_NAME=0.13.0"
   has "and reaches the step output"          "version_code=118081"
@@ -566,7 +715,7 @@ fi
 
 # The tag is passed after `--` so operator text cannot land in the option slot.
 refutes "a tag of --print is not read as a flag" \
-        run GITHUB_ENV="$TMP/env2" GITHUB_REF_NAME=beta-0.13.0 \
+        run "${BASE[@]}" GITHUB_ENV="$TMP/env2" RUNNER_TEMP="$TMP" GITHUB_REF_NAME=beta-0.13.0 \
         bash "$DERIVE" -- --print
 
 if (( failures )); then

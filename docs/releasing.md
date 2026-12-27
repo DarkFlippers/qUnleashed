@@ -488,10 +488,10 @@ who changes source has to uninstall first. It can be replaced with ours only
 
 ## Building locally with the things CI has
 
-CI passes a set of `--dart-define`s from its own secrets — the map key, the
-build server — plus the build identity `derive_version.sh` derives. A local
-build gets none of them unless you say so, which is usually right:
-`flutter run` works without any of it.
+CI passes a set of defines from its own secrets — the map key, the build
+server — plus the build identity `derive_version.sh` derives, in a JSON file it
+writes outside the workspace. A local build gets none of them unless you say so,
+which is usually right: `flutter run` works without any of it.
 
 When you do want them, copy the template and fill in what you need:
 
@@ -510,8 +510,8 @@ local-config files a fresh clone needs, and the only one that fails silently;
 | `QU_CHANNEL` | `local`, and leave it that way | — |
 | `QU_SENTRY_DSN` | the project errors are reported to | Sentry → Project → Settings → Client Keys (DSN), and the `SENTRY_DSN` repo secret |
 | `QU_CARTO_KEY` | basemap tiles | the `QU_CARTO_KEY` repo secret |
-| `QU_BUILD_SERVER_KEY` | the Flibler build server | its repo secret |
-| `QU_BUILD_SERVER_URL` | only to point at a different server; it has a public default | — |
+| `QU_BUILD_SERVER_KEY` | the Flibler build server | the `QU_BUILD_SERVER_KEY` repo secret |
+| `QU_BUILD_SERVER_URL` | only to point at a different server; leave it empty for the public one | in CI, the `QU_BUILD_SERVER_URL` repo secret |
 | `QLOG`, `QLOG_LEVEL` | make a build talk | see `LogService` |
 
 **The DSN is public, and the auth token is not.** A DSN identifies a project
@@ -545,12 +545,13 @@ to be able to build.
 **The DSN's secret is `SENTRY_DSN`, and the define it becomes is
 `QU_SENTRY_DSN`.** The two spellings are not a typo: the secret is named for
 Sentry, beside `SENTRY_AUTH_TOKEN`, and the define is named for this app,
-beside `QU_CARTO_KEY`. The three `Derive the build identity` steps map one to
+beside `QU_CARTO_KEY`. The four `Derive the build identity` steps map one to
 the other. Nothing reads `secrets.QU_SENTRY_DSN` — a build wired to that name
 compiles with the define empty, publishes green, and reports nothing, which is
 what happened on the first push to `main` after ADR 0013 merged. The script
 now says `::warning::No DSN` on a `dev` or `release` build rather than
-omitting the define in silence. `SENTRY_ORG` and `SENTRY_PROJECT` exist as
+omitting the define in silence, and says the same of the map key and the build
+server key. `SENTRY_ORG` and `SENTRY_PROJECT` exist as
 secrets but are read by nothing — `pubspec.yaml`'s `sentry:` block supplies
 both to `sentry_dart_plugin`.
 

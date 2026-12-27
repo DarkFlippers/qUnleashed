@@ -2,7 +2,8 @@
 # Turns a trigger into a build identity, so no two jobs can disagree about what
 # a build is. ADR 0014 §4.
 #
-#   derive_version.sh                    # write to $GITHUB_ENV and $GITHUB_OUTPUT
+#   derive_version.sh                    # write to $GITHUB_ENV, $GITHUB_OUTPUT
+#                                        # and $RUNNER_TEMP/dart-defines.json
 #   derive_version.sh -- <tag>           # ... for an explicit tag
 #   derive_version.sh --print [--] <tag> # write "<name> <code>" to stdout instead
 #   derive_version.sh --print-channel …  # write "dev" or "release" instead
@@ -28,9 +29,9 @@
 # exists for the tests; jobs consume the values through the environment or the
 # step output, so nothing in the workflow depends on this script's stdout.
 #
-# QU_BUILD_SERVER_URL and QU_BUILD_SERVER_KEY are folded into the Flutter build
-# arguments only when both are set, since a URL without a key authenticates
-# nothing. QU_CARTO_KEY is independent.
+# QU_BUILD_SERVER_URL is compiled in only together with QU_BUILD_SERVER_KEY, since
+# a URL without a key authenticates nothing. A key without a URL is used with the
+# app's default address. QU_CARTO_KEY is independent.
 #
 # The three commits are resolved from git rather than passed in, so that one
 # step produces them for every build job instead of each job repeating a
@@ -281,12 +282,22 @@ fi
 # `git -C` calls fail into empty strings, and the build then shipped with no
 # submodule commits and nothing said about it.
 commit="${QU_COMMIT-$(git -C "$repo_root" rev-parse HEAD 2>/dev/null || true)}"
-commit_flipperlib="${QU_COMMIT_FLIPPERLIB-$(
-  git -C "$repo_root/lib/modules/flipperlib" rev-parse HEAD 2>/dev/null || true
-)}"
-commit_dartufbt="${QU_COMMIT_DARTUFBT-$(
-  git -C "$repo_root/lib/modules/dartufbt" rev-parse HEAD 2>/dev/null || true
-)}"
+
+# Prints the commit submodule $1 is at, or nothing. One the job did not ask for is
+# an empty folder, where git would answer with the app's commit (#796). One that
+# is checked out but unreadable is a problem worth naming.
+#
+# `-e` because a submodule's .git is a file. `--git-dir` because git walks past a
+# .git folder that is no repository, and is at the app's again. `--verify` because
+# without it git prints the word HEAD when there is no commit.
+submodule_commit() {
+  local dir="$repo_root/lib/modules/$1"
+  if [[ ! -e "$dir/.git" ]]; then return; fi
+  git -C "$dir" --git-dir=.git rev-parse --verify HEAD \
+    || echo "::warning::lib/modules/$1 is checked out but its commit could not be read." >&2
+}
+commit_flipperlib="${QU_COMMIT_FLIPPERLIB-$(submodule_commit flipperlib)}"
+commit_dartufbt="${QU_COMMIT_DARTUFBT-$(submodule_commit dartufbt)}"
 
 # A build that cannot name its commit is useless to the thing this ADR is for,
 # and for a release it is worse than useless - §6's counter orders builds but
@@ -300,68 +311,82 @@ if [[ -z "$commit" ]]; then
   echo "::warning::No commit resolved. The build will not say which commit it is." >&2
 fi
 
-# A submodule that is checked out but unreadable is a different thing from one
-# the job did not ask for, and only the first is a problem worth naming.
-for module in flipperlib dartufbt; do
-  resolved="commit_$module"
-  if [[ -z "${!resolved}" && -d "$repo_root/lib/modules/$module/.git" ]]; then
-    echo "::warning::lib/modules/$module is checked out but its commit could not be read." >&2
-  fi
-done
+# The defines travel in a file and only its path in the argument string. The
+# build scripts split that string on whitespace, and on Windows it goes through
+# `flutter.bat`, so cmd reads it again: a `^` or a `%NAME%` in a secret reached
+# the app changed with the build green, and a `&` broke the build (#37). A value
+# in the file is only ever read as JSON.
+#
+# In RUNNER_TEMP because the file holds secrets: it is outside the workspace,
+# where every `upload-artifact` path here points, and the runner empties it after
+# the job. Not deleted sooner, since a job can build twice from it.
+if [[ -z "${RUNNER_TEMP:-}" ]]; then
+  echo "::error::RUNNER_TEMP is unset, so there is nowhere to write the defines." >&2
+  exit 1
+fi
+defines_file="$RUNNER_TEMP/dart-defines.json"
+if [[ "$defines_file" =~ [[:space:]] ]]; then
+  echo "::error::RUNNER_TEMP contains whitespace, which would split the build arguments: $RUNNER_TEMP" >&2
+  exit 1
+fi
 
-# The build scripts re-split QUNLEASHED_FLUTTER_BUILD_ARGS on whitespace, so a
-# secret carrying a newline or a space would silently drop every argument after
-# it - or add one. Failing here beats shipping a release missing a key. This
-# guards one producer of a string transport that cannot carry whitespace at all;
-# see the issue on replacing that transport.
-for name in QU_BUILD_SERVER_URL QU_BUILD_SERVER_KEY QU_CARTO_KEY \
-            QU_SENTRY_DSN QU_COMMIT QU_COMMIT_FLIPPERLIB \
-            QU_COMMIT_DARTUFBT QU_CHANNEL; do
-  if [[ "${!name:-}" =~ [[:space:]] ]]; then
-    echo "::error::$name contains whitespace, which would corrupt the build arguments." >&2
+defines=""
+# Adds define $1 with the value $2. When $2 is empty, which is how a missing secret
+# arrives, it adds nothing and prints $3, if there is one. That is a warning and not
+# an error, because a fork has no secrets and has to be able to build - the same
+# trade the symbol upload makes.
+#
+# Printable ASCII only, and no space at either end. Anything else - a line break,
+# a byte order mark, a no-break space - came along with a copy and paste, and the
+# app would ship with a key its server does not know. LC_ALL=C makes the range
+# mean ASCII on every runner.
+define() {
+  local value="$2" LC_ALL=C
+  if [[ -z "$value" ]]; then
+    if [[ -n "${3:-}" ]]; then echo "$3" >&2; fi
+    return
+  fi
+  if [[ "$value" == *[!\ -~]* || "$value" == " "* || "$value" == *" " ]]; then
+    echo "::error::$1 has a line break or another character that is not plain ASCII, or a space at one end. Save its secret again without it; docs/releasing.md says which secret that is." >&2
     exit 1
   fi
-done
+  # sed and not ${value//}: bash 3.2 and 5.x read some quoted and backslashed
+  # replacements differently.
+  value="$(printf '%s' "$value" | sed 's/[\\"]/\\&/g')"
+  defines+="${defines:+,}\"$1\":\"$value\""
+}
 
-args=(--build-name="$version_name" --build-number="$version_code")
-args+=(--dart-define=QU_CHANNEL="$channel")
-if [[ -n "${QU_BUILD_SERVER_URL:-}" && -n "${QU_BUILD_SERVER_KEY:-}" ]]; then
-  args+=(--dart-define=QU_BUILD_SERVER_URL="$QU_BUILD_SERVER_URL")
-  args+=(--dart-define=QU_BUILD_SERVER_KEY="$QU_BUILD_SERVER_KEY")
+define QU_CHANNEL "$channel"
+# Only a notice for the address, since the app has a default one.
+if [[ -n "${QU_BUILD_SERVER_KEY:-}" ]]; then
+  define QU_BUILD_SERVER_URL "${QU_BUILD_SERVER_URL:-}" \
+    "::notice::No build server address, so this $channel build uses the app's default one. If that is not meant, check the QU_BUILD_SERVER_URL secret."
 fi
-if [[ -n "${QU_CARTO_KEY:-}" ]]; then
-  args+=(--dart-define=QU_CARTO_KEY="$QU_CARTO_KEY")
-fi
+define QU_BUILD_SERVER_KEY "${QU_BUILD_SERVER_KEY:-}" \
+  "::warning::No build server key, so this $channel build cannot build apps on the server. Check the QU_BUILD_SERVER_KEY secret."
+define QU_CARTO_KEY "${QU_CARTO_KEY:-}" \
+  "::warning::No map key, so this $channel build asks for its CARTO tiles without one. Check the QU_CARTO_KEY secret."
 # A DSN identifies a project and authorises nothing but writing to it, so it is
 # a define like the rest. SENTRY_AUTH_TOKEN is not and must never be: a define
 # is compiled into the binary. The upload step reads that one from the
 # environment. ADR 0013.
 #
 # Say when it is missing, on the same grounds as the commit above: a misnamed
-# or rotated secret expands to the empty string, the define is dropped, and the
+# or deleted secret expands to the empty string, the define is dropped, and the
 # only symptom is one line in the shipped app's own log, on a user's machine.
 # That is how `secrets.QU_SENTRY_DSN` - a secret that never existed - shipped
 # five green builds that reported nothing.
 #
-# A warning and not an error, because a fork has no secrets and has to be able
-# to build - the same trade the symbol upload makes. Unconditional, because
-# `channel` is `dev` or `release` by the check above and nothing else reaches
-# here: this script is the CI path, and a `local` build is the one that never
-# runs it.
-if [[ -n "${QU_SENTRY_DSN:-}" ]]; then
-  args+=(--dart-define=QU_SENTRY_DSN="$QU_SENTRY_DSN")
-else
-  echo "::warning::No DSN, so this $channel build will report nothing. Check the SENTRY_DSN secret." >&2
-fi
-if [[ -n "$commit" ]]; then
-  args+=(--dart-define=QU_COMMIT="$commit")
-fi
-if [[ -n "$commit_flipperlib" ]]; then
-  args+=(--dart-define=QU_COMMIT_FLIPPERLIB="$commit_flipperlib")
-fi
-if [[ -n "$commit_dartufbt" ]]; then
-  args+=(--dart-define=QU_COMMIT_DARTUFBT="$commit_dartufbt")
-fi
+# Unconditional, because `channel` is `dev` or `release` by the check above and
+# nothing else reaches here: this script is the CI path, and a `local` build is
+# the one that never runs it.
+define QU_SENTRY_DSN "${QU_SENTRY_DSN:-}" \
+  "::warning::No DSN, so this $channel build will report nothing. Check the SENTRY_DSN secret."
+define QU_COMMIT "$commit"
+define QU_COMMIT_FLIPPERLIB "$commit_flipperlib"
+define QU_COMMIT_DARTUFBT "$commit_dartufbt"
+
+printf '{%s}\n' "$defines" > "$defines_file"
 
 # What the asset filenames are named after. Its own variable rather than an
 # overload of QUNLEASHED_VERSION_NAME, which stays numeric, because anyone
@@ -416,7 +441,7 @@ printf '%s\n' \
   "QUNLEASHED_VERSION_CODE=$version_code" \
   "QUNLEASHED_CHANNEL=$channel" \
   "SENTRY_RELEASE=$sentry_release" \
-  "QUNLEASHED_FLUTTER_BUILD_ARGS=${args[*]}" \
+  "QUNLEASHED_FLUTTER_BUILD_ARGS=--build-name=$version_name --build-number=$version_code --dart-define-from-file=$defines_file" \
   >> "$GITHUB_ENV"
 
 # Also published as a step output so a later job can reuse the version without

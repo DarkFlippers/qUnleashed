@@ -39,8 +39,17 @@ flutter_bin() {
 # on a failed function, and `|| exit` does not leave it to that. And an empty
 # array counts as unset there, which `set -u` refuses, so it is only expanded
 # when it holds something.
+#
+# The string is split on whitespace and has no quoting, so a value that needs
+# more goes in a file, as docs/releasing.md shows. `read` stops at the end of the
+# first line: a second one would be dropped with the build still green (#37).
 flutter_build() {
   local from_ci=()
+  if [[ "${QUNLEASHED_FLUTTER_BUILD_ARGS:-}" == *$'\n'* ]]; then
+    echo "QUNLEASHED_FLUTTER_BUILD_ARGS has more than one line, and only the first would be used." >&2
+    echo "Put the values in a file and pass --dart-define-from-file=<file>." >&2
+    exit 1
+  fi
   read -r -a from_ci <<< "${QUNLEASHED_FLUTTER_BUILD_ARGS:-}"
   (cd "$ROOT_DIR" && "$FLUTTER_BIN" build "$@" ${from_ci[@]+"${from_ci[@]}"}) || exit
 }
