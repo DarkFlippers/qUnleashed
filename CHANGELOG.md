@@ -15,3 +15,4 @@
 - Files: **A folder that is uploaded, copied or downloaded no longer loses whole subfolders when the Flipper is busy or the connection drops** (by @mishamyte | PR #773 | Closes #766)
 - Archive: **Captures in your own folders under wardriving are synced, and are on the map** (by @mishamyte | PR #782 | Closes #780)
 - Buttons: **Letters no longer stick together in Ukrainian, Russian and Belarusian** (by @mishamyte | PR #789)
+- Buttons: **Korean labels are in the pixel font, like in every other language** (by @mishamyte | PR #794 | Closes #507)
