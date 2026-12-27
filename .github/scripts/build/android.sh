@@ -5,6 +5,9 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 APP_NAME="qunleashed"
 
 # shellcheck source-path=SCRIPTDIR
+# shellcheck source=common.sh
+. "$ROOT_DIR/.github/scripts/build/common.sh"
+# shellcheck source-path=SCRIPTDIR
 # shellcheck source=../android_abis.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/android_abis.sh"
 # The artifact names and the mapping filenames, shared with `verify_apks.sh`
@@ -13,36 +16,12 @@ APP_NAME="qunleashed"
 # shellcheck source=../android_artifacts.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/android_artifacts.sh"
 DIST_DIR="$ROOT_DIR/dist"
-# The asset version, which carries the channel suffix and build number on a
-# dev build so its filenames differ from the release of the same cycle.
-# Falls back to the numeric name, then to pubspec.
-VERSION_NAME="${QUNLEASHED_ASSET_VERSION:-${QUNLEASHED_VERSION_NAME:-}}"
-
-if [[ -z "$VERSION_NAME" ]]; then
-  VERSION_NAME="$(sed -nE 's/^version:[[:space:]]*([0-9A-Za-z._-]+).*/\1/p' "$ROOT_DIR/pubspec.yaml")"
-  VERSION_NAME="${VERSION_NAME%%$'\n'*}"
-  VERSION_NAME="${VERSION_NAME%%+*}"
-fi
-
-if [[ -z "$VERSION_NAME" ]]; then
-  echo "App version not found. Set QUNLEASHED_ASSET_VERSION or pubspec.yaml version." >&2
-  exit 1
-fi
-
-FLUTTER_BIN="${FLUTTER_BIN:-}"
-if [[ -z "$FLUTTER_BIN" ]]; then
-  FLUTTER_BIN="$(command -v flutter || true)"
-fi
-
-if [[ -z "$FLUTTER_BIN" || ! -x "$FLUTTER_BIN" ]]; then
-  echo "Flutter executable not found. Set FLUTTER_BIN=/path/to/flutter." >&2
-  exit 1
-fi
+VERSION_NAME="$(asset_version)"
+FLUTTER_BIN="$(flutter_bin)"
 
 mkdir -p "$DIST_DIR"
 
 echo "Using Flutter: $FLUTTER_BIN"
-read -r -a FLUTTER_BUILD_ARGS <<< "${QUNLEASHED_FLUTTER_BUILD_ARGS:-}"
 
 # Clear what this build is about to claim it produced. The universal APK no
 # longer comes from an invocation of its own, so if the Gradle override that
@@ -95,7 +74,7 @@ rm -f "$DIST_DIR"/${APP_NAME}_$ANDROID_APK_GLOB "$DIST_DIR"/${APP_NAME}_$ANDROID
 # and the alternative that was rejected. What matters here is only the
 # consequence: a second R8 run, so a second mapping to keep.
 echo "Building Android APKs..."
-(cd "$ROOT_DIR" && "$FLUTTER_BIN" build apk --release --split-per-abi "${FLUTTER_BUILD_ARGS[@]}")
+flutter_build apk --release --split-per-abi
 
 # One version code across the four. `android/gradle.properties` asks for it with
 # a property of Flutter's own, so an upgrade could rename it and nothing else
@@ -130,7 +109,7 @@ mv "$R8_OUTPUT" "$APK_MAPPING"
 # refuses alongside a bundle. A bundle carries every ABI by construction and
 # Play does the splitting at install time, which is the point of the format.
 echo "Building the Android App Bundle..."
-(cd "$ROOT_DIR" && "$FLUTTER_BIN" build appbundle --release "${FLUTTER_BUILD_ARGS[@]}")
+flutter_build appbundle --release
 
 # Flutter names what it copies into `flutter-apk/` after the output's ABI
 # filter, and the universal output has none - so it keeps the plain

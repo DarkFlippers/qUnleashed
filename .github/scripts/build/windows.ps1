@@ -14,14 +14,14 @@ if ([string]::IsNullOrWhiteSpace($VersionName)) {
     $VersionName = $env:QUNLEASHED_VERSION_NAME
 }
 if ([string]::IsNullOrWhiteSpace($VersionName)) {
-    $pubspecPath = Join-Path $RootDir "pubspec.yaml"
-    $versionLine = Get-Content -Path $pubspecPath | Where-Object { $_ -match '^version:\s*([0-9A-Za-z._-]+)' } | Select-Object -First 1
-    if ($versionLine -match '^version:\s*([0-9A-Za-z._-]+)') {
-        $VersionName = ($Matches[1] -split '\+')[0]
+    # The rule pubspec_version.sh states, which this cannot run: the first
+    # version line, major.minor.patch, and any "+build" left off.
+    $versionLine = Get-Content -Path (Join-Path $RootDir "pubspec.yaml") | Where-Object { $_ -cmatch '^version:' } | Select-Object -First 1
+    if ([string]$versionLine -cnotmatch '^version:\s*([0-9]+\.[0-9]+\.[0-9]+)([+\s]|$)') {
+        throw "pubspec.yaml version must be major.minor.patch, not '$versionLine'."
     }
-}
-if ([string]::IsNullOrWhiteSpace($VersionName)) {
-    throw "App version not found. Set QUNLEASHED_ASSET_VERSION or pubspec.yaml version."
+    # Through [version], which drops zero padding.
+    $VersionName = [string][version]$Matches[1]
 }
 $DistDir = Join-Path $RootDir "dist"
 $OutFile = Join-Path $DistDir "$AppName`_$VersionName`_windows_x64.exe"

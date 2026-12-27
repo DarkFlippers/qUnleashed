@@ -123,48 +123,12 @@ fi
 # fixture repository of their own instead of this one's history.
 repo_root="${QU_REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 pubspec="${QU_PUBSPEC:-$repo_root/pubspec.yaml}"
-if [[ ! -f "$pubspec" ]]; then
-  echo "::error::No pubspec.yaml at $pubspec." >&2
-  exit 1
-fi
 
-# The name only. The build number is a counter now (§6) and does not live in
-# pubspec at all, so the `[^+]` is here to ignore a stale `+` left in the file
-# rather than to skip a number worth reading.
-# Quitting on the first match rather than `| head -n 1`: under `pipefail`, head
-# closing the pipe early makes sed die of SIGPIPE and the whole script exit 141
-# with nothing printed. Not reachable at pubspec's size, but it is a silent exit
-# waiting for a longer file.
-#
-# Two things about the shape, and the second one cost a dev build. The quit
-# has to hang off an address, because a block cannot attach to an `s`:
-# `s/…/…/{p;q}` is not valid sed. And the closing `}` needs a newline before
-# it, which POSIX states outright - "the <right-brace> shall be preceded by a
-# <newline> or <semicolon>" - and which BSD sed, the sed on the macOS runners,
-# enforces: `;q}` is `extra characters at the end of q command` there, because
-# `q` ends at a `;` or a newline and `}` is neither. GNU sed accepts the bare
-# `;q}`, so the non-conforming form passed every job that is not macOS.
-pubspec_version="$(
-  sed -nE '/^version:/{
-    s/^version:[[:space:]]*([^+[:space:]]+).*$/\1/p
-    q
-  }' "$pubspec"
-)"
-if [[ ! "$pubspec_version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
-  echo "::error::pubspec.yaml version must be major.minor.patch, not '$pubspec_version'." >&2
-  exit 1
-fi
+# The name only, normalized and checked to be major.minor.patch - or a failure
+# that has said why, which `set -e` makes this script's.
+version_name="$("$(dirname "${BASH_SOURCE[0]}")/pubspec_version.sh" "$pubspec")"
 
-# Normalized through base 10 at parse time so the name and the code see the same
-# number: a zero-padded component cannot be read as octal (`0.010.0` is 10, not
-# 8), and the name cannot drift from the code the way it used to (`0.08.09`
-# produced the name 0.08.09 against the code 8009).
-major=$((10#${BASH_REMATCH[1]}))
-minor=$((10#${BASH_REMATCH[2]}))
-patch=$((10#${BASH_REMATCH[3]}))
-version_name="${major}.${minor}.${patch}"
-
-if (( major == 0 && minor == 0 && patch == 0 )); then
+if [[ "$version_name" == 0.0.0 ]]; then
   echo "::error::pubspec.yaml version must be greater than 0.0.0." >&2
   exit 1
 fi
@@ -398,9 +362,8 @@ if [[ -n "$commit_dartufbt" ]]; then
 fi
 
 # What the asset filenames are named after. Its own variable rather than an
-# overload of QUNLEASHED_VERSION_NAME, which stays numeric - the pubspec
-# fallback in each build script expects a numeric version, so anyone adding a
-# consumer would assume one.
+# overload of QUNLEASHED_VERSION_NAME, which stays numeric, because anyone
+# adding a consumer would assume it is.
 #
 # It exists because without the suffix a dev build and the release of the same
 # cycle produce byte-identical filenames - `qunleashed_0.15.0_android_universal
@@ -410,9 +373,8 @@ fi
 # downloaded filename was the one place left out. The build number goes in too,
 # so two dev builds of one cycle differ.
 #
-# Dots and dashes only, never a `+`: each build script's fallback matches
-# `[0-9A-Za-z._-]+` and android.sh truncates at the first `+`, so a plus would
-# read as a separator rather than as part of the name.
+# The suffix is one dash, a letter, then letters, digits and dots, and never a
+# `+`: `build/linux_package.sh` packages no other.
 if [[ "$channel" == dev ]]; then
   asset_version="$version_name-dev.$version_code"
 else
