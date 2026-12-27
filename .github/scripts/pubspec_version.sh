@@ -24,28 +24,19 @@ if [[ ! -f "$pubspec" ]]; then
   exit 1
 fi
 
-# The name only. The build number is a counter now (ADR 0014 §6) and does not
-# live in pubspec at all, so the `[^+]` is here to ignore a stale `+` left in
-# the file rather than to skip a number worth reading.
-# Quitting on the first match rather than `| head -n 1`: under `pipefail`, head
-# closing the pipe early makes sed die of SIGPIPE and the whole script exit 141
-# with nothing printed. Not reachable at pubspec's size, but it is a silent exit
-# waiting for a longer file.
+# The first `version:` at the start of a line; a dependency's is indented. The
+# name only: the build number is a counter (ADR 0014 §6) and does not live in
+# pubspec, so a stale `+` left in the file is ignored.
 #
-# Two things about the shape, and the second one cost a dev build. The quit
-# has to hang off an address, because a block cannot attach to an `s`:
-# `s/…/…/{p;q}` is not valid sed. And the closing `}` needs a newline before
-# it, which POSIX states outright - "the <right-brace> shall be preceded by a
-# <newline> or <semicolon>" - and which BSD sed, the sed on the macOS runners,
-# enforces: `;q}` is `extra characters at the end of q command` there, because
-# `q` ends at a `;` or a newline and `}` is neither. GNU sed accepts the bare
-# `;q}`, so the non-conforming form passed every job that is not macOS.
-version="$(
-  sed -nE '/^version:/{
-    s/^version:[[:space:]]*([^+[:space:]]+).*$/\1/p
-    q
-  }' "$pubspec"
-)"
+# In bash and not with sed, whose GNU and BSD versions disagree on how to stop
+# at the first match. That cost the macOS and iOS dev builds once.
+version=""
+while IFS= read -r line || [[ -n "$line" ]]; do
+  if [[ "$line" =~ ^version:[[:space:]]*([^+[:space:]]*) ]]; then
+    version="${BASH_REMATCH[1]}"
+    break
+  fi
+done <"$pubspec"
 if [[ ! "$version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
   echo "::error::pubspec.yaml version must be major.minor.patch, not '$version'." >&2
   exit 1

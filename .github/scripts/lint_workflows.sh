@@ -61,8 +61,8 @@ fi
 # aborted with 134.
 #
 # This repository had warned about the shape in prose four times by then -
-# `derive_version.sh` (in `pubspec_version.sh` since), `check_arb_locales.sh`,
-# `summarize_l10n_failure.sh` and the step itself - which is the argument ADR 0004 makes for a ratchet instead.
+# `derive_version.sh`, `check_arb_locales.sh`, `summarize_l10n_failure.sh` and
+# the step itself - which is the argument ADR 0004 makes for a ratchet instead.
 #
 # Textual, and that bound is honest: it catches the spellings people reach for
 # and not a `while read … break`, which is the same trap with no keyword to
@@ -71,6 +71,6 @@ fi
 if grep -nE "^[^#]*\| *(head|grep +-m|sed +-n +['\"]?[0-9]+q)" \
     .github/workflows/*.yml .github/actions/*/action.yml \
     .github/scripts/*.sh .github/scripts/build/*.sh; then
-  echo "::error::A pipeline ends in a consumer that exits early, so the producer dies of SIGPIPE and pipefail reports it as the step's own failure. Capture the output and take what you need in the shell - \"\${v%%\$'\\n'*}\" - or make the producer stop on its own, as pubspec_version.sh does." >&2
+  echo "::error::A pipeline ends in a consumer that exits early, so the producer dies of SIGPIPE and pipefail reports it as the step's own failure. Capture the output and take what you need in the shell - \"\${v%%\$'\\n'*}\" - or make the producer stop on its own." >&2
   exit 1
 fi

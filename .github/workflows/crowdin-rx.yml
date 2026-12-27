@@ -280,8 +280,6 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           NUMBER: ${{ steps.pr.outputs.number }}
         run: |
-          # Not derive_version.sh, which counts commits: this checkout is
-          # shallow.
           version="$(.github/scripts/pubspec_version.sh pubspec.yaml)"
           not_filed() {
             echo "::warning::#$NUMBER was not filed in the milestone of the release it ships in: $1."

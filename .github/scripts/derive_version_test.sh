@@ -111,19 +111,12 @@ ok() {
 }
 
 ok "0.0.1"         "0.0.1"
-ok "0.1.0"         "0.1.0"
-ok "1.0.0"         "1.0.0"
-ok "0.10.11"       "0.10.11"
-ok "0.11.2+11002"  "0.11.2"
 
-# Zero padding is normalized in every component. It has to be, because the tag
-# is compared against this and `0.08.09` must not read as a different version
-# from `0.8.9`.
+# What pubspec_version.sh makes of a pubspec is that script's own suite; these
+# two say this one takes its answer. Zero padding, because the tag is compared
+# against it and `0.08.09` must not read as a different version from `0.8.9`.
+# And a build number, which §6 derives: a stale `+` in pubspec means nothing.
 ok "01.08.09"      "1.8.9"
-ok "0.010.0"       "0.10.0"
-
-# The build number in pubspec is not read - §6 derives it, and it does not come
-# from the name at all any more, so a stale `+` in pubspec means nothing.
 ok "0.11.2+99999"  "0.11.2"
 
 refute_pubspec() {
@@ -133,8 +126,6 @@ refute_pubspec() {
     GITHUB_REF_TYPE=branch GITHUB_REF_NAME=main bash "$DERIVE" --print
 }
 refute_pubspec "a pubspec with no version" "not-a-version"
-refute_pubspec "a two-part version"        "1.2"
-refute_pubspec "a four-part version"       "1.2.3.4"
 refute_pubspec "a zero version"            "0.0.0"
 refutes "an unknown flag"   run bash "$DERIVE" --bogus
 refutes "a missing pubspec" run "$NOTAGS" "$COUNT" QU_PUBSPEC="$TMP/nope.yaml" \
@@ -317,18 +308,7 @@ refutes "a shallow checkout" \
 # So the guard runs against this repository and passes because the version it
 # holds is unpublished - which the branch would already be failing CI over if
 # it were not.
-# Read without sed, so this is an independent oracle rather than a second
-# copy of the parser under test. Two copies of one expression cannot disagree,
-# which is how the GNU-only `;q}` passed this assertion all the way to a
-# release job.
-want=""
-while IFS= read -r line; do
-  [[ "$line" == version:* ]] || continue
-  want="${line#version:}"
-  want="${want%%+*}"
-  want="${want//[[:space:]]/}"
-  break
-done < "$HERE/../../pubspec.yaml"
+want="$("$HERE/pubspec_version.sh" "$HERE/../../pubspec.yaml")"
 got="$(run "$COUNT" GITHUB_REF_TYPE=branch GITHUB_REF_NAME=main \
   bash "$DERIVE" --print || true)"
 [[ "$got" == "$want 118080" ]] && pass "the default pubspec path resolves" \

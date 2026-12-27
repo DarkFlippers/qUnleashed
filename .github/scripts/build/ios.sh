@@ -45,7 +45,9 @@ cp -R "$BUILD_APP" "$TMP_DIR/Payload/$APP_NAME.app"
 xattr -cr "$TMP_DIR/Payload"
 
 rm -f "$OUT_FILE"
-(cd "$TMP_DIR" && zip -qry "$OUT_FILE" Payload)
+# `|| exit` for the reason `flutter_build` has: a failed zip was reported as a
+# built IPA.
+(cd "$TMP_DIR" && zip -qry "$OUT_FILE" Payload) || exit
 
 echo "Built iOS IPA:"
 echo "$OUT_FILE"

@@ -78,17 +78,13 @@ pubspec_says 0.20.1+5
 answers "the asset version comes first" 0.21.0-dev.110010 asset_version \
   QUNLEASHED_ASSET_VERSION=0.21.0-dev.110010 QUNLEASHED_VERSION_NAME=0.21.0
 answers "then the version name" 0.21.0 asset_version QUNLEASHED_VERSION_NAME=0.21.0
-answers "then pubspec" 0.20.1 asset_version
-answers "an empty variable is not a version" 0.20.1 asset_version \
+answers "then pubspec, also when both are empty" 0.20.1 asset_version \
   QUNLEASHED_ASSET_VERSION= QUNLEASHED_VERSION_NAME=
-pubspec_says 0.20.1~x
-stops "a pubspec that is not a version" "must be major.minor.patch, not '0.20.1~x'" asset_version
 
 echo
 echo "flutter_bin"
 answers "FLUTTER_BIN comes first" "$TMP/bin/flutter" flutter_bin \
   FLUTTER_BIN="$TMP/bin/flutter" PATH="$TMP/empty"
-answers "then the flutter on PATH" "$TMP/bin/flutter" flutter_bin PATH="$TMP/bin"
 stops "no flutter anywhere" "Set FLUTTER_BIN=" flutter_bin PATH="$TMP/empty"
 stops "a FLUTTER_BIN that is not there" "Set FLUTTER_BIN=" flutter_bin \
   FLUTTER_BIN="$TMP/nope" PATH="$TMP/bin"

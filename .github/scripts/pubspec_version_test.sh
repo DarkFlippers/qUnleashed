@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Covers pubspec_version.sh.
 #
-# Every CI build starts with it, through `derive_version.sh`, on all three
-# runner OSes - so `ci.yml` runs this under GNU and BSD userland both. A sed
-# form only GNU accepts has cost a macOS and iOS dev build before.
+# Every CI build reads its version with it, through `derive_version.sh`, on all
+# three runner OSes - so `ci.yml` runs this on Linux and on macOS, whose bash
+# may be 3.2. `windows_version_test.ps1` puts the same cases to windows.ps1: a
+# new one goes into both.
 set -Eeuo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -59,10 +60,16 @@ reads "the first of two" 'version: 0.20.1\nversion: 9.9.9' 0.20.1
 reads "past an indented one and a commented-out one" \
   'x:\n  version: 9.9.9\n# version: 8.8.8\nversion: 0.20.1' 0.20.1
 
+printf 'version: 0.20.1' >"$PUBSPEC"
+got="$(bash "$READ" "$PUBSPEC" 2>&1 || true)"
+[[ "$got" == 0.20.1 ]] && pass "a last line with no newline" ||
+  fail "a last line with no newline -> '$got' (want '0.20.1')"
+
 echo
 echo "pubspec_version.sh refuses"
 SHAPE="must be major.minor.patch, not"
 refuses "a pubspec with no version"  'x: y'                 "$SHAPE ''"
+refuses "a capital V"                'Version: 0.20.1'      "$SHAPE ''"
 refuses "an empty version"           'version:'             "$SHAPE ''"
 refuses "a two-part version"         'version: 0.20'        "$SHAPE '0.20'"
 refuses "a four-part version"        'version: 0.20.1.2'    "$SHAPE '0.20.1.2'"

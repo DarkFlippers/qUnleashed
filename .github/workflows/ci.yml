@@ -40,9 +40,6 @@ jobs:
       - name: Test the release version derivation
         run: .github/scripts/derive_version_test.sh
 
-      # `android.sh` and `linux.sh`, up to their first call to Flutter, which is
-      # a stand-in. No pull request runs them further. `scripts-bsd` has the
-      # Apple two.
       - name: Test the start of the build scripts
         run: .github/scripts/build_common_test.sh
 
@@ -296,7 +293,6 @@ jobs:
       - name: Test the release version derivation
         run: .github/scripts/derive_version_test.sh
 
-      # The only place `macos.sh` and `ios.sh` start before a dev build does.
       - name: Test the start of the build scripts
         run: .github/scripts/build_common_test.sh
 
@@ -310,11 +306,11 @@ jobs:
       - name: Test the release body
         run: .github/scripts/release_body_test.sh
 
-  # Every start of the Windows download goes through the launcher, installs and
-  # updates included. It is C# that Windows' own compiler builds, so nothing on
-  # the other runners can check it.
-  launcher-windows:
-    name: Test the Windows download's launcher
+  # What nothing on the other runners can check. Every start of the Windows
+  # download goes through the launcher, installs and updates included, and it is
+  # C# that Windows' own compiler builds.
+  scripts-windows:
+    name: Test the Windows build's launcher and version
     runs-on: windows-latest
     timeout-minutes: 10
 
