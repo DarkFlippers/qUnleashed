@@ -121,6 +121,38 @@ void main() {
     test('marks unreadable files', () {
       expect(evaluateFap(null).verdict, FapVerdict.unreadable);
     });
+
+    // The manager's row shows it, and has nothing else to show it from.
+    test('names the API of an app whose manifest is damaged', () {
+      final compat = evaluateFap(
+        FapInfo.parse(buildFap(metaMagic: 0xdeadbeef)),
+      );
+      expect(compat.verdict, FapVerdict.invalidManifest);
+      expect(compat.appApi, isNotNull);
+    });
+
+    // An app that was never copied here has a manifest and no file.
+    test('judges by the API alone', () {
+      FapVerdict of(String? app, String? device) =>
+          evaluateApi(app, deviceApi: device).verdict;
+
+      expect(of('86.3', '86.0'), FapVerdict.ok);
+      expect(of('80.0', '86.0'), FapVerdict.apiTooOld);
+      expect(of('88.0', '86.0'), FapVerdict.apiTooNew);
+      expect(of(null, '86.0'), FapVerdict.unknown);
+      expect(of('', '86.0'), FapVerdict.unknown);
+      expect(of('86.0', null), FapVerdict.unknown);
+    });
+
+    test('a broken file is not one for another firmware', () {
+      expect(
+        [
+          for (final v in FapVerdict.values)
+            if (FapCompat(v).isForOtherFirmware) v,
+        ],
+        [FapVerdict.targetMismatch, FapVerdict.apiTooOld, FapVerdict.apiTooNew],
+      );
+    });
   });
 
   group('FapFactsPanel', () {

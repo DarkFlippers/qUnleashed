@@ -54,10 +54,7 @@ class AppsSortState {
   ///
   /// Here rather than at each page so the two apps-manager tables cannot
   /// drift into offering different sorts, and so what the button offers can
-  /// be read on its own: `AppsManagerPage` reaches `AppsBackend.instance` and
-  /// primes a device and an update registry in `initState`, and the install
-  /// page wants the ATP catalog, so neither is a widget a test pumps for the
-  /// sake of one argument.
+  /// be read without mounting either page.
   SortControl control(ValueChanged<String> onSort) =>
       (key: key, asc: asc, opts: appsSortOptions(), onSort: onSort);
 
@@ -97,6 +94,33 @@ class AppsSortState {
     return asc ? cmp : -cmp;
   }
 }
+
+/// What an apps-manager table can be narrowed to besides a folder.
+enum AppsStatus {
+  needsUpdate(Icons.update),
+  notForFirmware(Icons.developer_board_off);
+
+  const AppsStatus(this.icon);
+
+  final IconData icon;
+
+  String get label => switch (this) {
+    AppsStatus.needsUpdate => l10n.appsFilterNeedsUpdate,
+    AppsStatus.notForFirmware => l10n.appsFilterNotForFirmware,
+  };
+}
+
+/// The toolbar's status filter over [selected], offering [offered].
+StatusFilterControl appsStatusControl(
+  AppsStatus? selected, {
+  required List<AppsStatus> offered,
+  required ValueChanged<AppsStatus?> onChanged,
+}) => (
+  selected: selected?.name,
+  opts: [for (final s in offered) (key: s.name, label: s.label, icon: s.icon)],
+  onChanged: (key) =>
+      onChanged(key == null ? null : AppsStatus.values.byName(key)),
+);
 
 List<SizedColumn> appsTableColumns(double avail) {
   // Each has to hold its uppercased label, the 8px of padding inside a header

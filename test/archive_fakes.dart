@@ -225,15 +225,28 @@ mixin ArchiveRpcFake on FlipperRpcFake {
   final _connection = StreamController<FlipperConnectionState>.broadcast();
   final _info = StreamController<Map<String, String>>.broadcast();
 
+  /// Tells whoever listens that the link came or went, for a fake that moves
+  /// [isConnected].
+  void announceLink() => _connection.add(
+    FlipperConnectionState(
+      mode: mode,
+      device: flipperDevice(archiveTestDevice, archiveTestDevice),
+      connected: isConnected,
+      event: isConnected
+          ? FlipperConnectionEvent.connected
+          : FlipperConnectionEvent.disconnected,
+    ),
+  );
+
   Future<void> close() async {
     await _connection.close();
     await _info.close();
   }
 
-  /// `initialize()` subscribes to both before its first refresh. Broadcast and
-  /// never pushed to: a stream that ended would report `hasListener` false to
-  /// anything that looks, and `connectionStream` is documented as a broadcast
-  /// stream an error does not end.
+  /// `initialize()` subscribes to both before its first refresh. Broadcast, and
+  /// pushed to by [announceLink] alone: a stream that ended would report
+  /// `hasListener` false to anything that looks, and `connectionStream` is
+  /// documented as a broadcast stream an error does not end.
   @override
   Stream<FlipperConnectionState> get connectionStream => _connection.stream;
 

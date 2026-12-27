@@ -61,12 +61,20 @@ class UpdateRegistry extends ChangeNotifier {
 
   bool _failed = false;
 
-  /// Whether the last check for updates finished.
+  /// Whether the last check for updates did not finish.
   ///
   /// [count] is zero both when everything is current and when nothing could
   /// be checked, and the badge renders only above zero - so a failed check
   /// looks exactly like being up to date. #112.
   bool get failed => _failed;
+
+  bool get loading => _loading;
+
+  /// Whether [count] is an answer for the Flipper that is connected.
+  ///
+  /// Not the opposite of [failed], which is also false while nobody was asked
+  /// and when only a part of the apps could be looked up.
+  bool get checked => _loaded && manifests.loaded;
 
   AppCard? cardForUid(String uid) => uid.isEmpty ? null : _cardsByUid[uid];
   Set<String> get updatableAliases => _updates.map((u) => u.alias).toSet();
@@ -79,7 +87,7 @@ class UpdateRegistry extends ChangeNotifier {
   bool get _ignoreSdkMismatch => catalog.ignoreSdkMismatch;
 
   Future<void> ensureFresh() async {
-    if (_loaded || _loading) return;
+    if (checked || _loading) return;
     await refresh();
   }
 
@@ -91,7 +99,7 @@ class UpdateRegistry extends ChangeNotifier {
     if (catalog.mode.value == CatalogMode.managerOnly) {
       _cardsByUid.clear();
       _updates = const [];
-      _loaded = true;
+      _loaded = false;
       notifyListeners();
       return Future.value();
     }
@@ -104,12 +112,14 @@ class UpdateRegistry extends ChangeNotifier {
   Future<void> _refresh({required bool force}) async {
     final token = client.deviceToken;
     _loading = true;
+    _loaded = false;
     _failed = false;
     notifyListeners();
     try {
       await catalog.ensureDeviceFilters(required: true);
       if (force) {
         await manifests.refresh(force: true);
+        if (token.isStale) return;
       }
       await _awaitManifests();
       if (token.isStale) return;
@@ -117,14 +127,6 @@ class UpdateRegistry extends ChangeNotifier {
       final installed = <String, AppManifest>{};
       for (final m in manifests.all) {
         if (m.uid.isNotEmpty) installed[m.uid] = m;
-      }
-
-      if (installed.isEmpty) {
-        _cardsByUid.clear();
-        _updates = const [];
-        _loaded = true;
-        LogService.info('[Updates] no installed apps with UID');
-        return;
       }
 
       final catalogUids = installed.keys
@@ -141,7 +143,7 @@ class UpdateRegistry extends ChangeNotifier {
         )
         ..addEntries(_atpCards(installed.keys));
       _rebuild(installed);
-      _loaded = true;
+      _loaded = _canLookUp(installed.keys);
       final withVer = installed.values
           .where((m) => m.versionUid.isNotEmpty)
           .length;
@@ -176,13 +178,22 @@ class UpdateRegistry extends ChangeNotifier {
       if (manifests.loading) {
         await completer.future.timeout(
           const Duration(seconds: 30),
-          onTimeout: () {},
+          onTimeout: () => LogService.warn(
+            '[Updates] the installed apps are still being read after 30 s',
+          ),
         );
       }
     } finally {
       manifests.removeListener(listener);
     }
   }
+
+  /// Whether [uids] are all there is on the Flipper, and none of them waits for
+  /// a release index that is not here: [_atpCards] leaves those out in silence.
+  bool _canLookUp(Iterable<String> uids) =>
+      manifests.loaded &&
+      (AtpSource.instance.block != null ||
+          !uids.any((uid) => uid.startsWith(kAtpUidPrefix)));
 
   Iterable<MapEntry<String, AppCard>> _atpCards(Iterable<String> uids) sync* {
     final source = AtpSource.instance;

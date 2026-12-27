@@ -3412,6 +3412,21 @@
     "description": "Shown when the search or filter hid every app."
   },
 
+  "appsFilterNeedsUpdate": "Needs an update",
+  "@appsFilterNeedsUpdate": {
+    "description": "Entry of the filter sheet in the apps manager and in All-the-plugins: shows only the apps on the Flipper that an update is offered for."
+  },
+
+  "appsFilterNotForFirmware": "Not for this firmware",
+  "@appsFilterNotForFirmware": {
+    "description": "Entry of the filter sheet in the apps manager: shows only the apps that were built for another firmware or another Flipper model, so they do not run on the connected one."
+  },
+
+  "appsUpdatesNotChecked": "Updates have not been checked",
+  "@appsUpdatesNotChecked": {
+    "description": "Shown in place of the list in the apps manager and in All-the-plugins when only the apps that need an update are to be shown, and the check for updates failed or could not be made."
+  },
+
   "appIdInstalled": "{appId} · installed",
   "@appIdInstalled": {
     "description": "Subtitle of an app row that is already on the Flipper. {appId} is the technical app id.",

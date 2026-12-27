@@ -15,6 +15,18 @@ typedef SortControl = ({
   ValueChanged<String> onSort,
 });
 
+/// Choices the filter sheet offers above the folders, for what state a row is
+/// in rather than where it is. The two work together: one of these and one
+/// folder can be in force at once.
+///
+/// The button names a folder and has no room for a second name, so a choice
+/// from here shows there as its icon.
+typedef StatusFilterControl = ({
+  String? selected,
+  List<({String key, String label, IconData icon})> opts,
+  ValueChanged<String?> onChanged,
+});
+
 /// Title inset for the category-style app bars. A pushed page has a back
 /// button separating the title from the edge, so it keeps zero; a page hosted
 /// as a root by the desktop rail has no leading widget and needs the standard
@@ -208,6 +220,7 @@ class CategoryToolbar extends StatelessWidget {
     required this.colors,
     required this.onQueryChanged,
     required this.onFilterChanged,
+    this.status,
     this.sort,
     this.starredOnly = false,
     this.onStarredToggle,
@@ -218,6 +231,9 @@ class CategoryToolbar extends StatelessWidget {
   final String query;
   final String? filterVal;
   final List<String> filterOpts;
+
+  /// What the filter sheet offers besides [filterOpts], or null for nothing.
+  final StatusFilterControl? status;
 
   /// The sort button, or null for no button at all.
   ///
@@ -324,11 +340,12 @@ class CategoryToolbar extends StatelessWidget {
                 ),
               ),
             ),
-            if (filterOpts.isNotEmpty) ...[
+            if (filterOpts.isNotEmpty || status != null) ...[
               const SizedBox(width: 6),
               _FilterBtn(
                 selected: filterVal,
                 opts: filterOpts,
+                status: status,
                 catColor: catColor,
                 colors: colors,
                 onChanged: onFilterChanged,
@@ -553,6 +570,7 @@ class _FilterBtn extends StatelessWidget {
   const _FilterBtn({
     required this.selected,
     required this.opts,
+    required this.status,
     required this.catColor,
     required this.colors,
     required this.onChanged,
@@ -560,13 +578,18 @@ class _FilterBtn extends StatelessWidget {
 
   final String? selected;
   final List<String> opts;
+  final StatusFilterControl? status;
   final Color catColor;
   final QAppColors colors;
   final ValueChanged<String?> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final active = selected != null;
+    final statusIcon = status?.opts
+        .where((o) => o.key == status?.selected)
+        .firstOrNull
+        ?.icon;
+    final active = selected != null || statusIcon != null;
     return GestureDetector(
       onTap: () => _show(context),
       child: Container(
@@ -580,10 +603,14 @@ class _FilterBtn extends StatelessWidget {
               size: 14,
               color: active ? catColor : Colors.white.withValues(alpha: 0.8),
             ),
-            if (active) ...[
+            if (statusIcon != null) ...[
+              const SizedBox(width: 4),
+              Icon(statusIcon, size: 14, color: catColor),
+            ],
+            if (selected case final selected?) ...[
               const SizedBox(width: 4),
               Text(
-                selected!,
+                selected,
                 style: TextStyle(
                   color: catColor,
                   fontSize: 12,
@@ -598,6 +625,8 @@ class _FilterBtn extends StatelessWidget {
   }
 
   void _show(BuildContext context) {
+    final status = this.status;
+    final check = Icon(Icons.check_rounded, color: catColor);
     showPickerSheet(
       context,
       colors: colors,
@@ -607,20 +636,33 @@ class _FilterBtn extends StatelessWidget {
           sheetContext: sheetContext,
           colors: colors,
           label: context.l10n.filterAll,
-          trailing: selected == null
-              ? Icon(Icons.check_rounded, color: catColor)
-              : null,
-          onPick: () => onChanged(null),
+          trailing: selected == null && status?.selected == null ? check : null,
+          onPick: () {
+            status?.onChanged(null);
+            onChanged(null);
+          },
         ),
+        if (status != null) ...[
+          for (final o in status.opts)
+            pickerRow(
+              sheetContext: sheetContext,
+              colors: colors,
+              label: o.label,
+              trailing: status.selected == o.key ? check : null,
+              onPick: () =>
+                  status.onChanged(status.selected == o.key ? null : o.key),
+            ),
+          if (opts.isNotEmpty) Divider(height: 1, color: colors.divider),
+        ],
         for (final o in opts)
           pickerRow(
             sheetContext: sheetContext,
             colors: colors,
             label: o,
-            trailing: selected == o
-                ? Icon(Icons.check_rounded, color: catColor)
-                : null,
-            onPick: () => onChanged(o),
+            trailing: selected == o ? check : null,
+            // Next to a status, "All" is no way to drop the folder alone, so
+            // picking the one in force does that.
+            onPick: () => onChanged(status != null && selected == o ? null : o),
           ),
       ],
     );
