@@ -17,18 +17,35 @@ import 'documents_root_fakes.dart';
 import 'sentry_capture.dart';
 
 /// A Flipper holding [tree], that takes every write or fails each one with
-/// [writeFailure]; [connected] false says it went away for good.
+/// [writeFailure], and makes every folder but [refused]; [connected] false says
+/// it went away for good, and [leavesAt] makes it go when that folder is made.
 class _Flipper with FlipperRpcFake, ArchiveRpcFake {
   bool connected = true;
   Map<String, List<File>> tree = {};
+  String? refused;
+  String? leavesAt;
 
   @override
   bool get isConnected => connected;
 
   @override
-  List<Main> framesFor(Main request) => request.hasStorageListRequest()
-      ? [listingOf(tree, request.storageListRequest.path)]
-      : const [];
+  List<Main> framesFor(Main request) {
+    if (request.hasStorageMkdirRequest()) {
+      final path = request.storageMkdirRequest.path;
+      if (path == refused) {
+        throw FlipperRpcStorageDeniedException(
+          Main(commandStatus: CommandStatus.ERROR_STORAGE_DENIED),
+        );
+      }
+      if (path == leavesAt) {
+        connected = false;
+        throw LinkDropped();
+      }
+    }
+    return request.hasStorageListRequest()
+        ? [listingOf(tree, request.storageListRequest.path)]
+        : const [];
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -102,6 +119,25 @@ void main() {
     );
   });
 
+  // They are not sent, so they have no span of their own to say so. #766
+  test('the files of a folder that was not made count as failed', () async {
+    client.refused = '/ext/badges/deep';
+    final badges = folder();
+    io.File('$badges/deep/4.nfc')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(List.filled(400, 4));
+
+    await ctrl.uploadLocal([badges], into: ctrl.path);
+    await Sentry.close();
+
+    final batch = sent.single;
+    expect(batch.status, 'internal_error');
+    expect(batch.data['files'], 4);
+    expect(batch.data['bytes'], 1000);
+    expect(batch.data['failed'], 1);
+    expect(batch.childOperations, List.filled(3, 'file.transfer'));
+  });
+
   test('a batch the Flipper left says so', () async {
     client
       ..writeFailure = StateError('ERROR_STORAGE_FULL')
@@ -120,6 +156,19 @@ void main() {
       3,
       reason: 'the files never tried count as failed, as the result does',
     );
+  });
+
+  // No file is tried then, so no write is there to say it. #766
+  test('a batch the Flipper left before its first file says so too', () async {
+    client.leavesAt = '/ext/badges';
+
+    await ctrl.uploadLocal([folder()], into: ctrl.path);
+    await Sentry.close();
+
+    final batch = sent.single;
+    expect(batch.data['failure'], 'flipper gone');
+    expect(batch.data['failed'], 3);
+    expect(batch.childOperations, isEmpty);
   });
 
   test('a cancelled batch says cancelled, and what failed before it', () async {
