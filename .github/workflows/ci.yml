@@ -263,9 +263,8 @@ jobs:
   # read pubspec itself then, was only ever tested under GNU userland: the job
   # above is ubuntu-only, so a sed form only GNU accepts shipped, passed every
   # assertion, and killed the macOS and iOS dev build on the first push to main
-  # after it merged. The suites are pure
-  # bash and build their own fixtures, so running them here costs a runner boot
-  # and nothing else.
+  # after it merged. The suites are pure bash and build their own fixtures, so
+  # running them here costs a runner boot and nothing else.
   #
   # Not every suite. `checksums_test.sh` calls `sha256sum`, which macOS has not
   # got, and `check_linux_abi_test.sh` is doubly out: its subject uses
