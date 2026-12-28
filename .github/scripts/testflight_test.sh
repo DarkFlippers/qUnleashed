@@ -111,7 +111,10 @@ export TEAM False KEY ISSUER" 'aps-environment None'
 
 REFUSED=upload does 'an upload that Apple refuses is a failure' 121300 1 "$SIGNED
 export TEAM False KEY ISSUER
-upload TEAM False KEY ISSUER" 'xcodebuild failed (1)'
+upload TEAM False KEY ISSUER" 'xcodebuild failed (1). What it said is above. The build may have arrived'
+
+REFUSED=export does 'and one that Xcode cannot sign is not uploaded' 121300 1 "$SIGNED
+export TEAM False KEY ISSUER" 'xcodebuild failed (1)'
 
 SIGNED_NUMBER=121301 does 'an app that came back with another number is not uploaded' 121300 1 "$SIGNED
 export TEAM False KEY ISSUER" '0.21.0 (121301)'

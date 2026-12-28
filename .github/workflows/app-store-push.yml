@@ -23,14 +23,15 @@ jobs:
 
     steps:
       # The answer also has the number that the app's App Store address is made
-      # of, so nothing else has to hold it.
+      # of, so nothing else has to hold it. An answer is kept for up to a day, per
+      # address: the time in it asks for a new one.
       - name: Check that the App Store has it
         id: store
         shell: bash
         env:
           VERSION: ${{ inputs.version }}
         run: |
-          found="$(curl -fsS "https://itunes.apple.com/lookup?bundleId=com.darkflippers.qunleashed" | jq -r '.results[0] | "\(.version // "nothing") \(.trackId)"')"
+          found="$(curl -fsS "https://itunes.apple.com/lookup?bundleId=com.darkflippers.qunleashed&t=$(date +%s)" | jq -r '.results[0] | "\(.version // "nothing") \(.trackId)"')"
           live="${found% *}"
           if [[ "$live" != "$VERSION" ]]; then
             echo "::error::Nothing sent: the App Store has $live, not $VERSION. A new version can take some hours to show here."
@@ -61,3 +62,4 @@ jobs:
             "New qUnleashed app released" \
             "version: $VERSION" \
             "{\"type\":\"app\",\"url\":\"itms-apps://apps.apple.com/app/id$APP_STORE_ID\"}"
+          echo "Firebase took the notification about $VERSION. It does the same when no iPhone can get it, so look at one." >> "$GITHUB_STEP_SUMMARY"

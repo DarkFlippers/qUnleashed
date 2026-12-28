@@ -29,14 +29,14 @@ SETTINGS = (
 
 
 def refuse(why):
-    print(f"::error::Not uploaded to TestFlight: {why}", file=sys.stderr)
+    print(f"::error::The TestFlight upload stopped: {why}", file=sys.stderr)
     raise SystemExit(1)
 
 
-def run(*command, **options):
+def run(*command, then="", **options):
     done = subprocess.run([str(part) for part in command], **options)
     if done.returncode:
-        refuse(f"{command[0]} failed ({done.returncode}). What it said is above.")
+        refuse(f"{command[0]} failed ({done.returncode}). What it said is above.{then}")
     return done.stdout
 
 
@@ -114,6 +114,8 @@ def export(archive, destination, into, key):
         "-authenticationKeyPath", key,
         "-authenticationKeyID", os.environ["APP_STORE_CONNECT_KEY_ID"],
         "-authenticationKeyIssuerID", os.environ["APP_STORE_CONNECT_ISSUER_ID"],
+        then=" The build may have arrived all the same, so look in App Store Connect "
+        "before you run this again." if destination == "upload" else "",
     )  # fmt: skip
     return exported
 

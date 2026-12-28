@@ -4,8 +4,7 @@ Status: Accepted (2026-12-26).
 
 Implemented as the `testflight` job in `auto-release.yml` and the "App Store
 release notification" workflow. Neither does anything until a maintainer has
-done the setup in [`docs/releasing.md`](../releasing.md#testflight), and
-nothing has been uploaded yet.
+done the setup in [`docs/releasing.md`](../releasing.md#testflight).
 
 ## Context
 

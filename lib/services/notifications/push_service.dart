@@ -543,9 +543,10 @@ class PushService {
   ///
   /// Registration can take seconds on a cold network, and 20 covers that.
   ///
-  /// It is bounded at all because the token may never come: a Debug build has
-  /// no entitlement for one, the iOS Simulator usually never registers, and a
-  /// denied permission or no network do the same. Nobody watches it elapse either - the Settings toggles reach
+  /// It is bounded at all because the token may never come: a Debug build and
+  /// one signed with a free Apple ID have no entitlement for it, the iOS
+  /// Simulator usually never registers, and a denied permission or no network
+  /// do the same. Nobody watches it elapse either - the Settings toggles reach
   /// [_applySubscriptions] through four `set*Enabled` methods that
   /// `lib/pages/option/pages/push.dart` fires and forgets, so this is a
   /// detached future with no spinner in front of it. The bound is about how

@@ -55,9 +55,22 @@ void main() {
     // Read as text: the service starts only where `Platform.isIOS`, which no
     // test can make true.
     test('and one that arrives with the app open is left to iOS', () {
-      SourceCode('lib/services/notifications/push_service.dart')
+      final service = SourceCode(
+        'lib/services/notifications/push_service.dart',
+      );
+      service
           .function('Future<void> _showForeground(RemoteMessage message)')
           .at('if (defaultTargetPlatform != TargetPlatform.android) return;');
+      // Without this iOS shows nothing while the app is open, and then nobody
+      // does.
+      expect(
+        service.text,
+        matches(
+          RegExp(
+            r'setForegroundNotificationPresentationOptions\(\s*alert: true,',
+          ),
+        ),
+      );
     });
   });
 
