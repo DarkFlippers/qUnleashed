@@ -58,9 +58,13 @@ void main() {
       final service = SourceCode(
         'lib/services/notifications/push_service.dart',
       );
-      service
-          .function('Future<void> _showForeground(RemoteMessage message)')
-          .at('if (defaultTargetPlatform != TargetPlatform.android) return;');
+      final show = service.function(
+        'Future<void> _showForeground(RemoteMessage message)',
+      );
+      expect(
+        show.at('if (defaultTargetPlatform != TargetPlatform.android) return;'),
+        lessThan(show.at('plugin.show(')),
+      );
       // Without this iOS shows nothing while the app is open, and then nobody
       // does.
       expect(

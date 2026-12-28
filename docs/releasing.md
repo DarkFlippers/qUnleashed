@@ -498,10 +498,7 @@ unsigned.
 
 **Until the setup below is done the job is skipped, for releases too.** After
 that, a failure turns the run red and leaves the GitHub release alone. Fix what
-the job says and choose **Re-run failed jobs**: it sends the same build. The
-exception is a release whose Android or Mac build was re-run without the other.
-Their numbers differ then, the job refuses the app, and only **Re-run all jobs**
-helps.
+the job says and choose **Re-run failed jobs**: it sends the same build.
 
 - A build shows in App Store Connect after Apple has processed it, which can
   take an hour. A group of internal testers then gets it, if it was made with
