@@ -10,11 +10,12 @@ FILE_NAME="qunleashed"
 DIST_DIR="$ROOT_DIR/dist"
 BUILD_APP="$ROOT_DIR/build/macos/Build/Products/Release/$APP_NAME.app"
 BACKGROUND_SOURCE="$ROOT_DIR/assets/img/bg.jpg"
-# Without a certificate the DMG is unsigned, and its readme.txt says how to open it.
-CERTIFICATE="${MACOS_CERTIFICATE_P12_BASE64:-}"
-# Out of the environment, because `flutter build` runs the build scripts of
-# every plugin. `macos_sign` hands them to the one script that needs them.
-export -n MACOS_CERTIFICATE_P12_BASE64 MACOS_CERTIFICATE_PASSWORD MACOS_NOTARY_KEY_P8
+# Without the certificate the DMG is unsigned, and its readme.txt says how to
+# open it. They are taken out of the environment, because `flutter build` runs
+# the build scripts of every plugin. `macos_sign` hands them to the one script
+# that needs them.
+SIGNING_SECRETS=(MACOS_CERTIFICATE_P12_BASE64 MACOS_CERTIFICATE_PASSWORD MACOS_NOTARY_KEY_P8)
+export -n "${SIGNING_SECRETS[@]}"
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
   echo "The macOS DMG can only be built on macOS." >&2
@@ -247,14 +248,12 @@ retry_step() {
 
 # Not under `retry_step`: the script tries again itself, and `run_step` would
 # hide the warnings of one that worked.
-macos_sign() {
-  MACOS_CERTIFICATE_P12_BASE64="$CERTIFICATE" \
-    MACOS_CERTIFICATE_PASSWORD="${MACOS_CERTIFICATE_PASSWORD:-}" \
-    MACOS_NOTARY_KEY_P8="${MACOS_NOTARY_KEY_P8:-}" \
-    "$ROOT_DIR/.github/scripts/macos_sign.py" "$@"
-}
+macos_sign() (
+  export "${SIGNING_SECRETS[@]}"
+  "$ROOT_DIR/.github/scripts/macos_sign.py" "$@"
+)
 
-if [[ -z "$CERTIFICATE" ]]; then
+if [[ -z "${MACOS_CERTIFICATE_P12_BASE64:-}" ]]; then
   echo "::notice::The DMG is not signed: there is no certificate. See docs/releasing.md, \"The macOS signature\"."
 else
   cat > "$STAGING_DIR/readme.txt" <<'INSTRUCTIONS'
@@ -357,7 +356,7 @@ run_step "hdiutil convert" \
   -imagekey zlib-level=9 \
   -o "$OUT_FILE"
 
-if [[ -n "$CERTIFICATE" ]]; then
+if [[ -n "${MACOS_CERTIFICATE_P12_BASE64:-}" ]]; then
   echo "Signing the DMG..."
   macos_sign sign "$OUT_FILE"
   macos_sign notarize "$OUT_FILE"

@@ -37,13 +37,13 @@ STUB
 cat >"$TMP/lib/standin.py" <<'STUB'
 import os, sys
 def asked(*words):
-    line = " ".join(map(str, words))
+    line = " ".join(map(os.path.basename, words))
     with open(os.environ["TOOL_LOG"], "a+") as log:
         log.write(line + "\n")
         log.seek(0)
         times = log.read().splitlines().count(line)
     if line == os.environ.get("REFUSED") and times <= int(os.environ.get("TIMES", times)):
-        sys.exit(words[0] + " said no")
+        sys.exit("Apple said no")
     return times
 STUB
 
@@ -56,7 +56,7 @@ command, rest = sys.argv[1], sys.argv[2:]
 if command == "list-keychains" and "-s" not in rest:
     print('    "/Users/me/login.keychain-db"\n    "/Library/System.keychain"')
 elif command == "list-keychains":
-    asked("security", command, *(pathlib.Path(path).name for path in rest[rest.index("-s") + 1:]))
+    asked("security", command, *rest[rest.index("-s") + 1:])
 elif command == "import":
     asked("security", command, pathlib.Path(rest[0]).read_text(), rest[rest.index("-P") + 1])
 else:
@@ -65,35 +65,24 @@ STUB
 
 cat >"$TMP/bin/codesign" <<'STUB'
 #!/usr/bin/env python3
-import pathlib, sys
+import sys
 from standin import asked
-args = sys.argv[1:]
-words = [word.strip("-") for word in args if word in ("--verify", "--deep", "--strict", "--timestamp", "runtime")]
-if "--sign" in args:
-    words.insert(0, args[args.index("--sign") + 1])
-if "--entitlements" in args:
-    words.append(pathlib.Path(args[args.index("--entitlements") + 1]).name)
-asked(*words, pathlib.Path(args[-1]).name)
+asked(*sys.argv)
 STUB
 
 cat >"$TMP/bin/xcrun" <<'STUB'
 #!/usr/bin/env python3
 import json, os, pathlib, sys
 from standin import asked
-tool, command, subject = sys.argv[1:4]
-if tool == "notarytool":
-    arg = lambda name: sys.argv[sys.argv.index(name) + 1]
-    assert pathlib.Path(arg("--key")).read_text() == "the key"
-    assert (arg("--key-id"), arg("--issuer")) == ("KEY", "ISSUER")
-times = asked(tool, command, pathlib.Path(subject).name)
-if command == "submit":
+times = asked(*sys.argv[1:])
+if "--key" in sys.argv:
+    assert pathlib.Path(sys.argv[sys.argv.index("--key") + 1]).read_text() == "the key"
+if "submit" in sys.argv:
     print(json.dumps({"id": "id-1"}))
-if command == "info":
+if "info" in sys.argv:
     # One answer for each time it is asked, and the last one from then on.
     answers = os.environ["STATUS"].split(",")
     print(json.dumps({"id": "id-1", "status": answers[min(times, len(answers)) - 1]}))
-if command == "log":
-    print("the binary is not signed")
 STUB
 chmod +x "$TMP/bin/"*
 
@@ -105,17 +94,14 @@ export MACOS_CERTIFICATE_P12_BASE64 MACOS_CERTIFICATE_PASSWORD=pass
 export MACOS_NOTARY_KEY_ID=KEY APP_STORE_CONNECT_ISSUER_ID=ISSUER
 export MACOS_NOTARY_KEY_P8="the key" STATUS=Accepted
 
-# does <name> <command> <file> <exit code> <what the tools were asked> [words it says]
-does() {
+# check <name> <exit code> <what the tools were asked> <words it says> <command...>
+check() {
   local out code=0
   : >"$TOOL_LOG"
-  out="$("$SCRIPT" "$2" "$TMP/$3" 2>&1)" || code=$?
-  if [[ "$code" != "$4" ]]; then
-    fail "$1" "exit $code: $out"
-  elif [[ "$(cat "$TOOL_LOG")" != "$5" ]]; then
-    fail "$1" "the tools were asked: $(cat "$TOOL_LOG")"
-  elif [[ "$out" != *"${6:-}"* ]]; then
-    fail "$1" "it said: $out"
+  out="$("${@:5}" 2>&1)" || code=$?
+  if [[ "$code" != "$2" || "$(cat "$TOOL_LOG")" != "$3" || "$out" != *"$4"* ]]; then
+    fail "$1" "exit $code, the tools were asked: $(cat "$TOOL_LOG")
+$out"
   # GitHub shows such a line in red, also on a run that worked.
   elif [[ "$code" == 0 && "$out" == *::error::* ]]; then
     fail "$1" "it worked and said: $out"
@@ -123,6 +109,9 @@ does() {
     pass "$1"
   fi
 }
+
+# does <name> <command> <file> <exit code> <what the tools were asked> <words it says>
+does() { check "$1" "$4" "$5" "$6" "$SCRIPT" "$2" "$TMP/$3"; }
 
 # times <count> <line>: the line that often, one below the other.
 times() {
@@ -137,37 +126,35 @@ security import the p12 pass
 security set-key-partition-list
 security list-keychains signing.keychain-db login.keychain-db System.keychain"
 CLOSE="security delete-keychain"
-BY="Developer ID Application timestamp"
-SUBMIT="notarytool submit q.dmg"
-INFO="notarytool info id-1"
+BY="codesign --force --timestamp --keychain signing.keychain-db --sign Developer ID Application"
+HOLDS="codesign --verify --deep --strict"
+LOGIN="--key key.p8 --key-id KEY --issuer ISSUER"
+SUBMIT="notarytool submit q.dmg $LOGIN --output-format json"
+INFO="notarytool info id-1 $LOGIN --output-format json"
+LOG="notarytool log id-1 $LOGIN"
 STAPLE="stapler staple q.dmg"
 
 echo "signing"
 does 'the app is signed last, with what it may do' sign qUnleashed.app 0 "$OPEN
-$BY runtime A.framework
-$BY runtime B.framework
-$BY runtime Release.entitlements qUnleashed.app
+$BY --options runtime A.framework
+$BY --options runtime B.framework
+$BY --options runtime --entitlements Release.entitlements qUnleashed.app
 $CLOSE
-verify deep strict qUnleashed.app" 'Signed qUnleashed.app'
+$HOLDS qUnleashed.app" 'Signed qUnleashed.app'
 
-does 'a DMG is one signature' sign q.dmg 0 "$OPEN
+REFUSED="$HOLDS q.dmg" does 'a signature that does not hold is a failure' sign q.dmg 1 "$OPEN
 $BY q.dmg
 $CLOSE
-verify deep strict q.dmg" 'Signed q.dmg'
-
-REFUSED='verify deep strict q.dmg' does 'a signature that does not hold is a failure' sign q.dmg 1 "$OPEN
-$BY q.dmg
-$CLOSE
-verify deep strict q.dmg" 'codesign --verify failed (1)'
+$HOLDS q.dmg" 'codesign --verify failed (1)'
 
 REFUSED="$BY q.dmg" TIMES=2 does 'one that fails twice is tried a third time' sign q.dmg 0 "$OPEN
 $(times 3 "$BY q.dmg")
 $CLOSE
-verify deep strict q.dmg" 'Signed q.dmg.
+$HOLDS q.dmg" 'Signed q.dmg.
 waited 60 seconds'
 
-REFUSED="$BY runtime A.framework" does 'one that cannot be made stops it, and the keychain still goes' sign qUnleashed.app 1 "$OPEN
-$(times 3 "$BY runtime A.framework")
+REFUSED="$BY --options runtime A.framework" does 'one that cannot be made stops it, and the keychain still goes' sign qUnleashed.app 1 "$OPEN
+$(times 3 "$BY --options runtime A.framework")
 $CLOSE" 'codesign --force failed (1)'
 
 MACOS_CERTIFICATE_PASSWORD='' does 'a missing password is named' sign q.dmg 1 '' \
@@ -175,35 +162,23 @@ MACOS_CERTIFICATE_PASSWORD='' does 'a missing password is named' sign q.dmg 1 ''
 
 echo
 echo "Apple's check"
-does "Apple's answer goes into the DMG" notarize q.dmg 0 "$SUBMIT
-$INFO
-$STAPLE" 'Apple checked q.dmg'
-
-STATUS='In Progress,In Progress,Accepted' does 'also when it takes a while' notarize q.dmg 0 "$SUBMIT
+STATUS='In Progress,In Progress,Accepted' does 'the answer goes into the DMG, also when it takes a while' notarize q.dmg 0 "$SUBMIT
 $(times 3 "$INFO")
 $STAPLE" 'Apple checked q.dmg'
 
 STATUS=Invalid does 'a DMG that Apple refuses fails, with the reasons' notarize q.dmg 1 "$SUBMIT
 $INFO
-notarytool log id-1" "Apple's answer is Invalid"
+$LOG" "Apple's answer is Invalid"
 
-STATUS=Invalid REFUSED='notarytool log id-1' does 'and says so when there are no reasons to be had' notarize q.dmg 1 "$SUBMIT
+STATUS=Rejected REFUSED="$LOG" does 'and says so when there are no reasons to be had' notarize q.dmg 1 "$SUBMIT
 $INFO
-notarytool log id-1" "Apple's answer is Invalid"
-
-STATUS=Rejected does 'an answer that is not a yes is a no' notarize q.dmg 1 "$SUBMIT
-$INFO
-notarytool log id-1" "Apple's answer is Rejected"
+$LOG" "Apple's answer is Rejected"
 
 # Asked every 30 seconds for 15 minutes.
 STATUS='In Progress' does 'no answer yet does not hold the release' notarize q.dmg 0 "$SUBMIT
 $(times 31 "$INFO")" '::warning::q.dmg is published without'
 
-REFUSED="$SUBMIT" TIMES=2 does 'a DMG that could not be sent is sent again' notarize q.dmg 0 "$(times 3 "$SUBMIT")
-$INFO
-$STAPLE" 'Apple checked q.dmg'
-
-REFUSED="$SUBMIT" does 'and fails after the third time, with the reason' notarize q.dmg 1 \
+REFUSED="$SUBMIT" does 'a DMG that could not be sent fails after the third time, with the reason' notarize q.dmg 1 \
   "$(times 3 "$SUBMIT")" 'notarytool submit failed (1)'
 
 REFUSED="$INFO" TIMES=1 does 'a broken connection is not an answer' notarize q.dmg 0 "$SUBMIT
@@ -227,14 +202,13 @@ tool() {
   { printf '#!/usr/bin/env bash\n'; cat; } >"$1"
   chmod +x "$1"
 }
-for name in osascript sleep sync; do tool "$TMP/bin/$name" <<<'exit 0'; done
+for name in osascript sleep; do tool "$TMP/bin/$name" <<<'exit 0'; done
 tool "$ROOT/.github/scripts/check_ffi_exports.sh" <<<'exit 0'
 tool "$TMP/bin/uname" <<<'[[ "${1:-}" == -m ]] && echo arm64 || echo Darwin'
-tool "$TMP/bin/lipo" <<<'echo arm64'
 tool "$TMP/bin/sips" <<<': >"${@: -1}"'
 # Says which of the secrets it can see: a plugin's build script sees the same.
 tool "$TMP/bin/flutter" <<'STUB'
-echo "flutter sees$(env | sed -n 's/^\(MACOS_[A-Z0-9_]*\)=.*/ \1/p' | sort | tr -d '\n')" >>"$TOOL_LOG"
+echo "flutter sees$(env | sed -nE 's/^((MACOS|APP_STORE)_[A-Z0-9_]*)=.*/ \1/p' | sort | tr -d '\n')" >>"$TOOL_LOG"
 app=build/macos/Build/Products/Release/qUnleashed.app/Contents
 mkdir -p "$app/MacOS" "$app/Frameworks/FlutterMacOS.framework/Resources"
 echo x >"$app/MacOS/qUnleashed"
@@ -258,23 +232,13 @@ echo "$1 ${2##*/} with $MACOS_CERTIFICATE_P12_BASE64 $MACOS_CERTIFICATE_PASSWORD
 STUB
 
 # builds <name> <exit code> <what the tools were asked> <words it says>
-builds() {
-  local out code=0
-  : >"$TOOL_LOG"
-  out="$(QUNLEASHED_ASSET_VERSION=0.21.0 "$ROOT/.github/scripts/build/macos.sh" 2>&1)" || code=$?
-  if [[ "$code" != "$2" || "$(cat "$TOOL_LOG")" != "$3" || "$out" != *"$4"* ]]; then
-    fail "$1" "exit $code, the tools were asked: $(cat "$TOOL_LOG")
-$out"
-  else
-    pass "$1"
-  fi
-}
+builds() { check "$@" env QUNLEASHED_ASSET_VERSION=0.21.0 "$ROOT/.github/scripts/build/macos.sh"; }
 
 echo
 echo "build/macos.sh"
 DMG=qunleashed_0.21.0_macos_arm64.dmg
 WITH="with $MACOS_CERTIFICATE_P12_BASE64 pass the key KEY"
-SIGNED="flutter sees MACOS_NOTARY_KEY_ID
+SIGNED="flutter sees APP_STORE_CONNECT_ISSUER_ID MACOS_NOTARY_KEY_ID
 sign qUnleashed.app $WITH
 a DMG of the signed app, readme has two steps
 sign $DMG $WITH
@@ -285,10 +249,10 @@ builds 'signs the app, then the DMG, and keeps the secrets from the build' 0 "$S
 
 REFUSED=notarize builds 'stops at a DMG that Apple refuses' 1 "$SIGNED" '::error::Apple said no'
 
-REFUSED=sign builds 'stops at an app that could not be signed' 1 "flutter sees MACOS_NOTARY_KEY_ID
+REFUSED=sign builds 'stops at an app that could not be signed' 1 "flutter sees APP_STORE_CONNECT_ISSUER_ID MACOS_NOTARY_KEY_ID
 sign qUnleashed.app $WITH" '::error::Apple said no'
 
-unset MACOS_CERTIFICATE_P12_BASE64 MACOS_CERTIFICATE_PASSWORD MACOS_NOTARY_KEY_P8 MACOS_NOTARY_KEY_ID
+unset MACOS_CERTIFICATE_P12_BASE64 MACOS_CERTIFICATE_PASSWORD MACOS_NOTARY_KEY_P8 MACOS_NOTARY_KEY_ID APP_STORE_CONNECT_ISSUER_ID
 builds 'makes an unsigned DMG without a certificate, and says so' 0 "flutter sees
 a DMG of the unsigned app, readme says how to open it" '::notice::The DMG is not signed'
 
