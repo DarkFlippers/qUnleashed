@@ -434,9 +434,12 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
               _setUserPosition(position, fresh: true);
               _notify();
             },
-            // kCLErrorLocationUnknown and friends are transient: Core Location
-            // keeps trying, so this is a log line, not a user-facing failure.
-            onError: (Object e) => LogService.info('[Map] location stream: $e'),
+            // Not Core Location's "not known yet", which the plugin drops.
+            // What comes here is a failure, such as location switched off
+            // while the map is open: the position on it then stands still,
+            // and nothing on the page says so.
+            onError: (Object e) =>
+                LogService.caught('[Map] location stream failed: $e'),
           );
     } on MissingPluginException {
       _locationStatus = MapLocationStatus.notSupported;

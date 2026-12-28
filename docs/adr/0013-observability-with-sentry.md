@@ -553,7 +553,7 @@ area:
 | `$path is unavailable`, `no hardware name` | | expected absence |
 | `md5 check <path> failed`, per file in a sync | | the per-sync summary at `warn` covers it (#194) |
 | `read <path> failed`, per file in a sync | | **amended 2026-10-12**, same argument - see below |
-| `[Map] location stream`, `[StorageCards] watchStorage` | | stream noise, repeats |
+| `[Map] location stream`, `[StorageCards] watchStorage` | | stream noise, repeats. **Amended 2026-12-28**, see below |
 
 **Amended 2026-10-12: the per-file `read` in a sync leaves `caught`.** It was
 ruled into the 12 above, on the general principle that an operation the user
@@ -574,6 +574,12 @@ for the session and retries once before giving up, and says so as an outcome.
 
 The general ruling stands for the other eleven. This row is an exception won by
 measurement, which is the only thing that should buy one.
+
+**Amended 2026-12-28: neither of the two streams is noise.** Core Location's
+"not known yet", the reason the map's own comment gave, never leaves the plugin.
+What does is a failure, such as location switched off while the map is open, so
+it is at `caught` now, and a repeat folds. `watchStorage` had no failure to log:
+flipperlib puts no error on that stream, so the callback is gone. #103
 
 Fifteen of twenty-four. The three excluded kinds are also the only chatty ones,
 so the boundedness #110 and #111 argued for is kept rather than traded away.
@@ -1205,7 +1211,8 @@ most of them are expected.
   controllers that disagree about when an error reaches anyone (#114). The
   decision this section asks of it is therefore a re-ruling of 48 sites already
   ruled on, for a reader that did not exist when they were ruled, rather than a
-  triage still to be done.
+  triage still to be done. #103 closed when the ratchet began to count the
+  closures.
 - **A JDK is required on the Windows runner**, not merely to be verified.
   `sentry_flutter` pins `jni` to 0.14.2, whose Windows CMake target calls
   `find_package(JNI)`; without one the configure step fails before anything
@@ -1278,10 +1285,11 @@ history, not Sentry, and absent from a release build altogether. What changes
 is that it is no longer the only place a caught failure can go — §5 adds
 `caught` for the ones where an operation did not do what was asked, and #103's
 triage is what sorts the 48 between them. The budget in
-`test/log_level_budget_test.dart` is unchanged in what it counts; a site
-leaving it for `caught` is a legitimate fall rather than the deletion CLAUDE.md
-warns about, and the new ceiling on `caught` is what keeps that from becoming a
-way to launder commentary.
+`test/log_level_budget_test.dart` still counts the calls inside a catch, and
+since #103 closed those in an error callback; a site leaving it for `caught` is
+a legitimate fall rather than the deletion CLAUDE.md warns about, and the new
+ceiling on `caught` is what keeps that from becoming a way to launder
+commentary.
 
 The 25 unnamed `MaterialPageRoute`s within features stay unnamed — 25 today,
 and not one of them passes `settings`. Names are given once, in the `AppRoute`
