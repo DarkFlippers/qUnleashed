@@ -584,15 +584,21 @@ and the readme only says to drag the app.
   published without the answer**, with a warning on the run. A Mac asks Apple
   itself when the app is first opened, so the same DMG starts to work once Apple
   has accepted it. The first builds of a new account are reported to take a day
-  or more.
-- **When Apple refuses a build, or cannot be reached, `build-macos` fails, and
-  nothing is published on any platform.** The log has the reasons. When it says
-  that an agreement is missing or has expired, the Account Holder accepts the new
-  one on [developer.apple.com](https://developer.apple.com/account).
+  or more. A DMG that Apple refuses after that time never opens, and only a later
+  build that gets its answer in time says why.
+- **When Apple refuses a build, or cannot be reached three times in a row,
+  `build-macos` fails, and nothing is published on any platform.** The log has
+  the reasons. When it says that an agreement is missing or has expired, the
+  Account Holder accepts the new one on
+  [developer.apple.com](https://developer.apple.com/account). Then choose
+  **Re-run all jobs** for a release, so that every platform gets the same number.
 - To release without a signature in the meantime, delete the secret
-  `MACOS_CERTIFICATE_P12_BASE64`.
-- The certificate is valid for five years. Apps signed in that time still open
-  later.
+  `MACOS_CERTIFICATE_P12_BASE64`. Every run then says that the DMG is not signed.
+- **The certificate is valid for one year, and Apple does not promise a
+  reminder**, so put the date in a calendar. After it `codesign` finds no identity
+  and the build fails as above. Before that day, repeat steps 1 to 3 below and
+  replace the two `MACOS_CERTIFICATE_` secrets: the old and the new certificate
+  can exist side by side. Apps signed with the old one still open.
 
 ### Setting it up, once
 
@@ -625,26 +631,33 @@ macOS cannot read the file without `-legacy`.
 
 **4. The key for sending builds to Apple**, in
 [App Store Connect](https://appstoreconnect.apple.com): Users and Access →
-Integrations → App Store Connect API → Team Keys → +. Access: **Developer**, or
-**Admin** if the key will also upload to TestFlight. One key can do both. The
-`.p8` file can be downloaded once.
+Integrations → App Store Connect API. On a new account the Account Holder has to
+press **Request Access** there first. Then Team Keys → +. Access: **Developer**.
+The `.p8` file can be downloaded once. The Key ID is beside the key, the Issuer
+ID above the list.
+
+This key is for nothing else. One that uploads to TestFlight needs the Admin
+role, and the job that uses this one also runs the build scripts of every plugin.
 
 **5. GitHub**: Settings → Secrets and variables → Actions.
 
 | Name | Kind | Value |
 |---|---|---|
-| `APP_STORE_CONNECT_KEY_P8` | secret | the whole text of the `.p8` file from step 4 |
-| `APP_STORE_CONNECT_KEY_ID` | variable | the Key ID from step 4 |
-| `APP_STORE_CONNECT_ISSUER_ID` | variable | the Issuer ID from step 4 |
+| `MACOS_NOTARY_KEY_P8` | secret | the whole text of the `.p8` file from step 4 |
+| `MACOS_NOTARY_KEY_ID` | variable | the Key ID from step 4 |
+| `APP_STORE_CONNECT_ISSUER_ID` | variable | the Issuer ID from step 4. It is the same for every key of the account. |
 | `MACOS_CERTIFICATE_PASSWORD` | secret | the password from step 3 |
 | `MACOS_CERTIFICATE_P12_BASE64` | secret | the text of `certificate.txt`. **Add it last**: it is what turns the signature on. |
 
 Then keep `certificate.p12` and its password somewhere safe and delete the rest
-of the folder. Apple allows only a few of these certificates, and whoever has the
-file can sign in the owner's name.
+of the folder. Apple allows five of these certificates at a time, and whoever has
+the file can sign in the owner's name.
 
-The next push to `main` that builds is the first real run. Download its DMG on a
-Mac with a browser and open the app.
+**6. Try it, before a push to `main` does.** Actions → "Android, iOS, Linux,
+macOS, and Windows builds" → Run workflow, with the version in `pubspec.yaml` as
+the tag. It signs the DMG and sends it to Apple, and publishes nothing. Download
+`release-assets-macos` from the run on a Mac with a browser, and open the app
+from the DMG in it.
 
 ## The Linux runtime floor
 

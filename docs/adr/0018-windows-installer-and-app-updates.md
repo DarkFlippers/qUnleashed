@@ -276,11 +276,13 @@ have to learn each platform's. Apart from that and `WindowsInstaller`,
 nothing in `lib/services/app_update/` is Windows-specific. It stops at
 Windows because only there does it finish the job: elsewhere it
 could only send the user to a release page. A macOS update in place needs a
-signed and notarized app to hand over to, which this project does not ship,
-and Linux has an AppImage, a tarball and distribution packages, each updated
-its own way. Turning the check on for them, with the release page as the only
-action, is a one-line change to `AppUpdateController`'s platform test when
-someone wants it.
+signed and notarized app to hand over to, which this project did not ship when
+this was written. The DMG is both once
+[the macOS signature](../releasing.md#the-macos-signature) is set up (#762), but
+nothing replaces the app with it. Linux has an AppImage, a tarball and
+distribution packages, each updated its own way. Turning the check on for them,
+with the release page as the only action, is a one-line change to
+`AppUpdateController`'s platform test when someone wants it.
 
 ### 9. One download, with the setup inside it, and the app's own windows
 

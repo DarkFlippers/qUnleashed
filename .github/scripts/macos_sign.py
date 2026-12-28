@@ -15,6 +15,7 @@ import secrets
 import subprocess
 import sys
 import tempfile
+import time
 
 ENTITLEMENTS = pathlib.Path(__file__).parents[2] / "macos/Runner/Release.entitlements"
 
@@ -22,8 +23,12 @@ ENTITLEMENTS = pathlib.Path(__file__).parents[2] / "macos/Runner/Release.entitle
 # certificate is accepted for a download from outside the App Store.
 IDENTITY = "Developer ID Application"
 
-# After this the DMG is published without Apple's answer.
-PATIENCE = "15m"
+# How often a request to Apple is tried, and the seconds between two of them.
+TRIES = 3
+PAUSE = 30
+
+# After this many seconds the DMG is published without Apple's answer.
+PATIENCE = 15 * 60
 
 
 def refuse(why):
@@ -38,12 +43,23 @@ def settings(*names):
     return [os.environ[name] for name in names]
 
 
+def attempt(*command, tries=1, **options):
+    """Runs [command], again when it fails and there are [tries] left."""
+    for left in reversed(range(tries)):
+        done = subprocess.run(command, **options)
+        if done.stdout:
+            print(done.stdout, flush=True)
+        if not done.returncode or not left:
+            return done
+        print(f"That failed ({done.returncode}). Trying again in {PAUSE} seconds.", flush=True)
+        time.sleep(PAUSE)
+
+
 def run(*command, **options):
-    done = subprocess.run(command, **options)
-    if done.stdout:
-        print(done.stdout, flush=True)
+    done = attempt(*command, **options)
     if done.returncode:
-        refuse(f"{command[0]} {command[1]} failed ({done.returncode}). What it said is above.")
+        name = " ".join(command[1:3] if command[0] == "xcrun" else command[:2])
+        refuse(f"{name} failed ({done.returncode}). What it said is above.")
     return done.stdout
 
 
@@ -73,9 +89,10 @@ def sign(path, work):
         )
 
         def codesign(target, *options):
+            # The timestamp comes from a server of Apple's.
             run(
                 "codesign", "--force", "--timestamp", "--keychain", keychain,
-                "--sign", IDENTITY, *options, target,
+                "--sign", IDENTITY, *options, target, tries=TRIES,
             )
 
         if path.suffix == ".app":
@@ -93,7 +110,7 @@ def sign(path, work):
 
 def notarize(dmg, work):
     key_text, key_id, issuer = settings(
-        "APP_STORE_CONNECT_KEY_P8", "APP_STORE_CONNECT_KEY_ID", "APP_STORE_CONNECT_ISSUER_ID"
+        "MACOS_NOTARY_KEY_P8", "MACOS_NOTARY_KEY_ID", "APP_STORE_CONNECT_ISSUER_ID"
     )
     key = work / "key.p8"
     key.write_text(key_text)
@@ -104,26 +121,35 @@ def notarize(dmg, work):
         return json.loads(
             run(
                 "xcrun", "notarytool", command, subject, *login, "--output-format", "json",
-                stdout=subprocess.PIPE, text=True,
+                tries=TRIES, stdout=subprocess.PIPE, text=True,
             )
         )
 
     number = ask("submit", dmg)["id"]
-    # Apple does not document its exit code, so `info` below gives the result.
-    subprocess.run(["xcrun", "notarytool", "wait", number, "--timeout", PATIENCE, *login])
-    status = ask("info", number)["status"]
-    if status in ("Invalid", "Rejected"):
-        run("xcrun", "notarytool", "log", number, *login)
+    # Not `notarytool wait`: it ends the same way when the time is up and when
+    # the connection breaks.
+    deadline = time.monotonic() + PATIENCE
+    while (status := ask("info", number)["status"]) == "In Progress":
+        if time.monotonic() >= deadline:
+            print(
+                f"::warning::{dmg.name} is published without Apple's answer (submission "
+                f"{number}). It opens once Apple has accepted it, with the internet "
+                "the first time. If Apple refuses it, it never does."
+            )
+            return
+        time.sleep(PAUSE)
+
+    if status != "Accepted":
+        attempt("xcrun", "notarytool", "log", number, *login)
         refuse(f"Apple's answer is {status}. The reasons are above.")
 
-    if status == "Accepted" and not subprocess.run(["xcrun", "stapler", "staple", dmg]).returncode:
-        print(f"Apple checked {dmg.name}.")
-    else:
+    if attempt("xcrun", "stapler", "staple", dmg, tries=TRIES).returncode:
         print(
-            f"::warning::{dmg.name} is published without Apple's answer inside ({status}, "
-            f"submission {number}). A Mac asks Apple itself then, so the app opens "
-            "once Apple has accepted it, and needs the internet the first time."
+            f"::warning::Apple accepted {dmg.name}, but the answer could not be put into "
+            "it. It opens, with the internet the first time."
         )
+    else:
+        print(f"Apple checked {dmg.name}.")
 
 
 def main():

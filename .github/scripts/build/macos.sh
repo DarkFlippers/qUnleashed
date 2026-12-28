@@ -11,8 +11,10 @@ DIST_DIR="$ROOT_DIR/dist"
 BUILD_APP="$ROOT_DIR/build/macos/Build/Products/Release/$APP_NAME.app"
 BACKGROUND_SOURCE="$ROOT_DIR/assets/img/bg.jpg"
 # Without a certificate the DMG is unsigned, and its readme.txt says how to open it.
-SIGN="$ROOT_DIR/.github/scripts/macos_sign.py"
 CERTIFICATE="${MACOS_CERTIFICATE_P12_BASE64:-}"
+# Out of the environment, because `flutter build` runs the build scripts of
+# every plugin. `macos_sign` hands them to the one script that needs them.
+export -n MACOS_CERTIFICATE_P12_BASE64 MACOS_CERTIFICATE_PASSWORD MACOS_NOTARY_KEY_P8
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
   echo "The macOS DMG can only be built on macOS." >&2
@@ -243,7 +245,18 @@ retry_step() {
   run_step "$description (retry)" "$@"
 }
 
-if [[ -n "$CERTIFICATE" ]]; then
+# Not under `retry_step`: the script tries again itself, and `run_step` would
+# hide the warnings of one that worked.
+macos_sign() {
+  MACOS_CERTIFICATE_P12_BASE64="$CERTIFICATE" \
+    MACOS_CERTIFICATE_PASSWORD="${MACOS_CERTIFICATE_PASSWORD:-}" \
+    MACOS_NOTARY_KEY_P8="${MACOS_NOTARY_KEY_P8:-}" \
+    "$ROOT_DIR/.github/scripts/macos_sign.py" "$@"
+}
+
+if [[ -z "$CERTIFICATE" ]]; then
+  echo "::notice::The DMG is not signed: there is no certificate. See docs/releasing.md, \"The macOS signature\"."
+else
   cat > "$STAGING_DIR/readme.txt" <<'INSTRUCTIONS'
 qUnleashed for macOS
 ====================
@@ -254,7 +267,7 @@ qUnleashed for macOS
 The app is signed, and Apple checks every build for malicious software. If
 macOS says that it could not check this one, connect to the internet and open
 the app again. If that does not help, Apple has not finished with this build
-yet: try again in a few hours.
+yet: try again the next day, or download a newer build.
 
 
 qUnleashed для macOS
@@ -266,11 +279,11 @@ qUnleashed для macOS
 Приложение подписано, и Apple проверяет каждую сборку на вредоносный код. Если
 macOS сообщает, что не удалось проверить эту сборку, подключитесь к интернету и
 откройте приложение ещё раз. Если это не помогло, Apple ещё не закончила
-проверку: попробуйте снова через несколько часов.
+проверку: попробуйте на следующий день или скачайте более новую сборку.
 INSTRUCTIONS
 
   echo "Signing the app..."
-  retry_step "Signing the app" "$SIGN" sign "$STAGING_DIR/$APP_NAME.app"
+  macos_sign sign "$STAGING_DIR/$APP_NAME.app"
 fi
 
 echo "Creating DMG..."
@@ -346,8 +359,8 @@ run_step "hdiutil convert" \
 
 if [[ -n "$CERTIFICATE" ]]; then
   echo "Signing the DMG..."
-  retry_step "Signing the DMG" "$SIGN" sign "$OUT_FILE"
-  "$SIGN" notarize "$OUT_FILE"
+  macos_sign sign "$OUT_FILE"
+  macos_sign notarize "$OUT_FILE"
 fi
 
 echo "Built macOS DMG:"
