@@ -63,12 +63,17 @@ void bootstrapAmbientServices(
     () => ConnectionNotificationService.instance.start(
       client,
       permissions: permissions,
+      links: LinkService.instance,
     ),
   );
 
   _start(
     'ble foreground service',
-    () => BleForegroundService.instance.start(client, permissions: permissions),
+    () => BleForegroundService.instance.start(
+      client,
+      permissions: permissions,
+      links: LinkService.instance,
+    ),
   );
 
   // Answers GPS requests from custom firmware apps with the phone's location.

@@ -4,6 +4,7 @@ import 'package:flipperlib/flipperlib.dart';
 
 import '../connection/connect_report.dart';
 import '../connection/known_devices.dart';
+import '../connection/link_service.dart';
 import '../logging.dart';
 
 /// The bare link a home-screen widget needs: the last remembered BLE device,
@@ -20,12 +21,20 @@ class ColdLink {
 
   Future<bool>? _inFlight;
 
-  Future<bool> ensureConnected(FlipperClient client) {
+  /// [links] is told that the user asked for the link, since it is not the one
+  /// that dials it.
+  Future<bool> ensureConnected(
+    FlipperClient client, {
+    required LinkService links,
+  }) {
     if (client.isConnected) return Future.value(true);
-    return _inFlight ??= _connect(client).whenComplete(() => _inFlight = null);
+    return _inFlight ??= _connect(
+      client,
+      links,
+    ).whenComplete(() => _inFlight = null);
   }
 
-  Future<bool> _connect(FlipperClient client) async {
+  Future<bool> _connect(FlipperClient client, LinkService links) async {
     if (client.isConnecting) {
       return _awaitConnected(client);
     }
@@ -38,6 +47,7 @@ class ColdLink {
       return false;
     }
 
+    links.bluetoothAskedFor(last.id);
     try {
       await client.connectBleAddress(last.id, name: last.name);
       await client.ping(PingRequest(data: const [0x51, 0x55]));

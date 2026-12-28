@@ -86,14 +86,13 @@ class _AtpInstallPageState extends State<AtpInstallPage> {
     super.dispose();
   }
 
-  /// The loader takes an app when the majors match and its minor is no newer
-  /// than the firmware's, so only that case is worth saying out loud — once,
-  /// for the whole pack.
+  /// Whether an app from the pack may miss something in this firmware, or not
+  /// load at all. Said once, for the whole pack.
   bool get _packUnusable {
     final device = parseApi(_backend.deviceApi);
     final pack = parseApi(_atp.block?.api);
     if (device == null || pack == null) return false;
-    return pack.$1 != device.$1 || pack.$2 > device.$2;
+    return apiFit(pack, device) < 2;
   }
 
   List<String> get _folders {

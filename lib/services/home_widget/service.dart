@@ -5,6 +5,7 @@ import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../connection/link_service.dart';
 import '../emulate/service.dart';
 import '../guarded.dart';
 import '../logging.dart';
@@ -247,7 +248,10 @@ class HomeWidgetService {
       return;
     }
     await _setState(id, WidgetState.connecting);
-    if (!await ColdLink.instance.ensureConnected(client)) {
+    if (!await ColdLink.instance.ensureConnected(
+      client,
+      links: LinkService.instance,
+    )) {
       await _flash(id, WidgetState.errorNoDevice);
       return;
     }

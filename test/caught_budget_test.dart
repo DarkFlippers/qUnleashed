@@ -695,7 +695,13 @@ const Map<String, int> kBudget = {
   // The second and third are `InstallFilePage`, when the Flipper did not say
   // which app folders it has, and when it did not say whether the app is there
   // already. The page offers another try and gives no reason. Once per try.
-  'pages/apps': 3,
+  //
+  // The fourth is `DeviceSource._settleCopies` stopped by the disk while it
+  // moved the saved copies of apps to the folders the apps are in. The scan
+  // goes on and downloads what is missing there, so nothing is shown, and an
+  // app can have two copies until the next one. At most once per scan or
+  // install (#807).
+  'pages/apps': 4,
   // `FirmwareInstaller` when the Flipper refuses to stage the update it was
   // sent, naming the reason the firmware gave. The sentence the user is shown
   // covers several reasons at once, so the exact one is kept here and on the
