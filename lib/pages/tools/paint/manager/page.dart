@@ -195,14 +195,15 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
   /// editor stays open, so that it can be put right.
   Future<void> _editManifest() async {
     final l10n = context.l10n;
-    // What the last save could not use.
-    String? unused;
+    // How the last save went, and what is wrong with its text, if anything.
+    var applied = false;
+    String? problem;
     final tmp = await io.Directory.systemTemp.createTemp(kManifestTempPrefix);
     final file = io.File(pathJoin([tmp.path, 'manifest.txt']));
     try {
       await file.writeAsString(_ctrl.manifestText(), flush: true);
       if (!mounted) return;
-      final saved = await openLocalFileInEditor(
+      await openLocalFileInEditor(
         context,
         localPath: file.path,
         title: 'manifest.txt',
@@ -210,27 +211,37 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
           final result = _ctrl.applyManifest(
             utf8.decode(bytes, allowMalformed: true),
           );
-          // A paragraph that named no animation is dropped, so it is the more
-          // useful thing to say even when the rest of the text applied: the
-          // user wrote something the file does not do.
-          unused = result.nameless > 0
+          applied = result.applied > 0;
+          // What was dropped is most likely a typo, so it is said also when
+          // the rest of the text was applied.
+          problem = result.nameless > 0
               ? l10n.paintManifestNameless(result.nameless)
-              : result.applied == 0
-              ? l10n.paintManifestInvalid
-              : null;
-          return result.applied > 0;
+              : result.unknown > 0
+              ? l10n.paintManifestUnknown(result.unknown)
+              : applied
+              ? null
+              : l10n.paintManifestInvalid;
+          return applied;
         },
-        onSaveFailureReason: () => unused,
+        onSaveFailureReason: () => problem,
       );
-      if (!saved || !mounted) return;
+      if (!applied || !mounted) return;
       // Only now: the editor says "Saved" as it closes, and one notification
       // replaces the other.
-      context.showNotification(
-        unused ?? l10n.paintManifestApplied,
-        type: unused == null
-            ? QNotificationType.good
-            : QNotificationType.warning,
-      );
+      final dropped = problem;
+      if (dropped == null) {
+        context.showNotification(
+          l10n.paintManifestApplied,
+          type: QNotificationType.good,
+        );
+      } else {
+        // Longer than usual: the text it is about is gone with the editor.
+        context.showNotification(
+          dropped,
+          type: QNotificationType.warning,
+          duration: const Duration(seconds: 6),
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       context.showNotification('$e', type: QNotificationType.error);

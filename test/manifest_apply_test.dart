@@ -151,6 +151,7 @@ void main() {
       );
 
       expect(result.applied, 1);
+      expect(result.unknown, 1);
     });
   });
 
@@ -175,6 +176,7 @@ void main() {
       );
 
       expect(result.applied, 0);
+      expect(result.unknown, 1);
       expect(entryOf('A').selected, isTrue);
       expect(entryOf('A').weight, 3);
     });
@@ -239,6 +241,7 @@ void main() {
       final result = manager.applyManifest(manager.manifestText());
 
       expect(result.applied, 2);
+      expect(result.unknown, 0);
       expect(result.nameless, 0);
       expect(entryOf('A').selected, isTrue);
       expect(entryOf('A').weight, 3);

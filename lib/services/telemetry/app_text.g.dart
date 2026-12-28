@@ -1711,6 +1711,7 @@ List<String> numberedTexts(L10n l, int a) => [
   l.paintGifFrames(a),
   l.paintGifImported(a),
   l.paintManifestNameless(a),
+  l.paintManifestUnknown(a),
   l.paintPassiveCount(a),
   l.paintSendCount(a),
   l.paintUploadConfirm(a),
