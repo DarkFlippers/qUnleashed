@@ -20,4 +20,5 @@
 - Fixed: **The editor asks before it closes with unsaved changes** (by @mishamyte | PR #787 | Closes #790)
 - Fixed: **Moving a pin on the map no longer damages the capture when the disk is full or the file is locked** (by @mishamyte | PR #787 | Closes #791)
 - Apps: **The app lists can show only the apps that need an update or do not fit the firmware** (by @mishamyte | PR #793 | Closes #785)
+- Pixel Draw: **The manifest editor says what it could not use, and stays open when that is everything** (by @mishamyte | PR #803 | Closes #799)
 - Apps: **The update check follows the catalog mode, so no app is marked by mistake or left out** (by @mishamyte | PR #802 | Closes #801)
