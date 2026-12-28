@@ -11,12 +11,30 @@ import '../localization/l10n.dart';
 import '../notifications/notification_center.dart';
 import '../permissions/center.dart';
 import '../permissions/permission.dart';
+import 'link_service.dart';
 
+/// Says that the connection to the Flipper is lost, while the app is in the
+/// background.
+///
+/// Lost, and not only dropped: flipperlib tries once to get a dropped link
+/// back, and one that comes back is nothing to report (#805). What the app
+/// does after that, waiting for the Flipper to come in range, can take any
+/// time, so the notification does not wait for it and is taken down again when
+/// the link is up.
 class ConnectionNotificationService
     with WidgetsBindingObserver, WindowListener {
   static final ConnectionNotificationService instance =
       ConnectionNotificationService._();
-  ConnectionNotificationService._();
+  ConnectionNotificationService._({bool? isDesktop, bool? isIOS})
+    : _isDesktop =
+          isDesktop ??
+          (Platform.isMacOS || Platform.isWindows || Platform.isLinux),
+      _isIOS = isIOS ?? Platform.isIOS;
+
+  /// A service of its own that takes this machine for a phone.
+  @visibleForTesting
+  factory ConnectionNotificationService.forTest({bool isIOS = false}) =>
+      ConnectionNotificationService._(isDesktop: false, isIOS: isIOS);
 
   static const int _notificationId = 2001;
   static const _channelId = 'connection_errors';
@@ -55,10 +73,13 @@ class ConnectionNotificationService
 
   StreamSubscription<FlipperConnectionState>? _sub;
   Timer? _debounceTimer;
-  bool _wasConnected = false;
 
-  static bool get _isDesktop =>
-      Platform.isMacOS || Platform.isWindows || Platform.isLinux;
+  /// The Flipper of the last link that was up, until its loss has been dealt
+  /// with. Kept because the state that reports the loss names no device.
+  FlipperDevice? _device;
+
+  final bool _isDesktop;
+  final bool _isIOS;
 
   /// The notification permission, read at post time and not cached here.
   ///
@@ -71,13 +92,18 @@ class ConnectionNotificationService
   /// the bug this gate exists to fix.
   late PermissionCenter _permissions;
 
+  late LinkService _links;
+
+  /// [links] says whether it was the user who ended the link.
   Future<void> start(
     FlipperClient client, {
     required PermissionCenter permissions,
+    required LinkService links,
   }) async {
     if (_started) return;
     _started = true;
     _permissions = permissions;
+    _links = links;
 
     WidgetsBinding.instance.addObserver(this);
 
@@ -126,10 +152,8 @@ class ConnectionNotificationService
   void onWindowBlur() => _windowFocused = false;
 
   void _onState(FlipperConnectionState state) {
-    final prev = _wasConnected;
-    _wasConnected = state.connected;
-
     if (state.connected) {
+      _device = state.device;
       _debounceTimer?.cancel();
       if (NotificationCenter.instance.isReady) {
         unawaited(
@@ -142,12 +166,21 @@ class ConnectionNotificationService
       return;
     }
 
-    // Only notify on connected → disconnected transition
-    if (!prev) return;
+    final device = _device;
+    if (device == null) return;
 
-    _debounceTimer?.cancel();
+    // The app is getting the link back. Not waited out on iOS, which suspends
+    // the app seconds after the drop: it would then say so only when it is
+    // opened again, if at all.
+    if (!_isIOS && (state.reconnecting || state.connecting)) {
+      _debounceTimer?.cancel();
+      return;
+    }
+
+    if (_debounceTimer?.isActive ?? false) return;
     _debounceTimer = Timer(_debounce, () {
-      if (!_isInForeground && !_wasConnected) {
+      _device = null;
+      if (!_isInForeground && !_links.letGoByUser(device)) {
         // The timer callback is the last frame there is, so a rejection from
         // `show` has no call site left to catch it and goes to the zone as a
         // fatal (QUNLEASHED-1Y).
@@ -165,7 +198,7 @@ class ConnectionNotificationService
         unawaited(
           guarded(
             '[Notifications] show the connection-lost notification',
-            () => _show(state.device?.name ?? 'Flipper Zero'),
+            () => _show(device.name),
           ),
         );
       }

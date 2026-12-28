@@ -438,6 +438,10 @@ class LinkService extends ChangeNotifier {
   int _refusedDials = 0;
   static const int _maxRefusedDials = 3;
 
+  /// Whether the last wait ended without the Flipper and none has started
+  /// since: the case where [awaited] would promise what nobody is doing.
+  bool _waitEnded = false;
+
   /// The remembered Flipper whose Bluetooth dial is in flight, while it is and
   /// no cable has called it off. [_yieldToCable] is the one thing that reads
   /// it.
@@ -470,6 +474,32 @@ class LinkService extends ChangeNotifier {
   Stream<FlipperDevice> get activeReleased => _releasedCtrl.stream;
 
   bool get scanning => _c.isScanning;
+
+  /// The remembered Flipper that Bluetooth is there to take back, or null
+  /// while something stands that off. What [_reconcileOnce] waits for.
+  KnownDevice? get _remembered =>
+      _suspended ||
+          !_settings.autoConnectBle ||
+          _waitStopped ||
+          _refusedDials >= _maxRefusedDials
+      ? null
+      : _known.lastDevice;
+
+  /// The Flipper this service connects by itself once it comes in range, or
+  /// null when it would not, or has stopped trying.
+  ///
+  /// About the time with no link: it does not ask whether there is one. And
+  /// for the whole of that time, where [LinkEntry.waiting] has gaps - before
+  /// the wait starts, while the Flipper it found is dialled, and until the
+  /// next one starts when that dial fails. `BleForegroundService` keeps the
+  /// app running on this, and a gap there would end it.
+  KnownDevice? get awaited =>
+      _client == null || _waitEnded ? null : _remembered;
+
+  /// Whether the user ended the link to [device], and has not asked for it
+  /// again.
+  bool letGoByUser(FlipperDevice device) =>
+      _userDisconnectedKey == '${device.link.name}:${device.id}';
 
   /// The last auto-connect that failed, while that is still the situation.
   ///
@@ -1185,6 +1215,7 @@ class LinkService extends ChangeNotifier {
     if (_userDisconnectedKey == key) _userDisconnectedKey = null;
     _clearAutoFailure(key);
     _waitStopped = false;
+    _waitEnded = false;
     _refusedDials = 0;
     _stopWaiting();
     try {
@@ -1293,13 +1324,11 @@ class LinkService extends ChangeNotifier {
     // until flipperlib makes its session, which is after the connect has
     // waited for the radio and its queue: a reconcile in between would arm
     // the wait the dial just stopped, a pending connect beside it.
-    final last = _known.lastDevice;
+    final last = _remembered;
+    if (held) _waitEnded = false;
     if (held ||
         _activity.containsValue(LinkActivity.connecting) ||
-        !_settings.autoConnectBle ||
-        last == null ||
-        _waitStopped ||
-        _refusedDials >= _maxRefusedDials) {
+        last == null) {
       _stopWaiting();
       return;
     }
@@ -1324,6 +1353,7 @@ class LinkService extends ChangeNotifier {
     _stopWaiting();
     final wait = _c.waitForBleAddress(target.id);
     _bleWait = wait;
+    _waitEnded = false;
     // Read by [_activityOf] as the row is built; this only redraws it.
     wait.radioOn.addListener(notifyListeners);
     notifyListeners();
@@ -1335,6 +1365,8 @@ class LinkService extends ChangeNotifier {
         // Stopped or replaced meanwhile, by something that has already put
         // the row back.
         if (!identical(_bleWait, wait)) return;
+        // First, because the next line tells the listeners.
+        _waitEnded = !found;
         _stopWaiting();
         // Not found is a wait flipperlib ended: a connect to this Flipper
         // called it off, there is no adapter, the client stopped reconnecting

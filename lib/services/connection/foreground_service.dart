@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flipperlib/flipperlib.dart';
+import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:geolocator/geolocator.dart';
@@ -13,6 +13,7 @@ import '../notifications/notification_center.dart';
 import '../permissions/center.dart';
 import '../permissions/permission.dart';
 import '../permissions/probes.dart';
+import 'link_service.dart';
 
 /// Keeps the BLE link alive on Android while the screen is off or the app is
 /// backgrounded.
@@ -33,24 +34,47 @@ import '../permissions/probes.dart';
 /// and the link stays unprotected); instead we record the desired state and
 /// start it the moment the app next returns to the foreground.
 ///
+/// Which is why a lost link does not end it. flipperlib tries once to get the
+/// link back, and after that [LinkService] waits for the Flipper to come in
+/// range; a service stopped in between cannot be started again from there, and
+/// Android freezes the process about a minute later, with the wait in it
+/// (#805). So it stays for as long as [LinkService.awaited] is the Flipper
+/// that was lost, saying so and with a button that ends the wait.
+///
 /// Android-only. A no-op on every other platform (desktop processes are not
 /// throttled; iOS background BLE uses CoreBluetooth state restoration instead).
 class BleForegroundService with WidgetsBindingObserver {
   static final BleForegroundService instance = BleForegroundService._();
-  BleForegroundService._();
+  BleForegroundService._({bool? isAndroid})
+    : _isAndroid = isAndroid ?? Platform.isAndroid;
+
+  /// A service of its own that takes this machine for an Android phone. What
+  /// it asks of the phone goes through `FlutterForegroundTaskPlatform`, which
+  /// a test replaces.
+  @visibleForTesting
+  factory BleForegroundService.forTest() =>
+      BleForegroundService._(isAndroid: true);
 
   static const int _serviceId = 2002;
   static const String _channelId = 'ble_connection';
 
+  final bool _isAndroid;
   bool _started = false;
   bool _initialized = false;
-  // The desired state derived from the connection lifecycle: true while a
-  // session is live or being (re)established.
+  bool _connected = false;
+  // The Flipper of the last link that was up, for as long as that link is up
+  // or on its way back: null again once nothing is getting it back.
+  FlipperDevice? _device;
+  // Whether a session is live or being (re)established.
+  bool _linkBusy = false;
+  // The desired state: a session, or the wait for the one that was lost.
   bool _wantRunning = false;
   String _deviceName = 'Flipper Zero';
   // Whether the app is currently in the foreground. The FGS can only be started
   // while this is true.
   bool _foreground = true;
+  // What the notification says now, so that only a change is sent.
+  _Notice? _shown;
   // Mirrors the actual foreground service running state so we never issue a
   // redundant start/stop (each is an async platform round-trip).
   bool _serviceRunning = false;
@@ -71,6 +95,8 @@ class BleForegroundService with WidgetsBindingObserver {
   /// `late` because `start` is what supplies it and nothing touches it first.
   late PermissionCenter _permissions;
 
+  late LinkService _links;
+
   StreamSubscription<FlipperConnectionState>? _sub;
 
   /// Brings the link keeper up.
@@ -80,23 +106,32 @@ class BleForegroundService with WidgetsBindingObserver {
   /// service runs without a UI, and two of #351's five answers are produced
   /// there, so a centre wired only in `_runApp` would lose exactly the
   /// answers a cold widget-started session produces.
+  ///
+  /// [links] says whether a lost Flipper is still waited for. `widgetMain()`
+  /// does not start it, so there nothing is, and the service ends with the
+  /// link.
   Future<void> start(
     FlipperClient client, {
     required PermissionCenter permissions,
+    required LinkService links,
   }) async {
     _permissions = permissions;
-    if (!Platform.isAndroid || _started) return;
+    if (!_isAndroid || _started) return;
     _started = true;
+    _links = links;
     WidgetsBinding.instance.addObserver(this);
     _sub = client.connectionStream.listen(_onState);
+    links.addListener(_decide);
     // A fresh isolate may find a service left over from a previous process
     // (task removal restarts it sticky). Adopt its actual running state so the
     // reconcile below stops it unless a live session backs it — the
     // notification must never claim a connection that no longer exists.
     if (await FlutterForegroundTask.isRunningService) {
       _serviceRunning = true;
-      _wantRunning = client.isConnected || client.isConnecting;
-      _sync();
+      _linkBusy = client.isConnected || client.isConnecting;
+      _connected = client.isConnected;
+      _device = client.connectedDevice;
+      _decide();
     }
   }
 
@@ -106,6 +141,8 @@ class BleForegroundService with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _sub?.cancel();
     _sub = null;
+    _links.removeListener(_decide);
+    FlutterForegroundTask.removeTaskDataCallback(_onButton);
     _wantRunning = false;
     _sync();
   }
@@ -124,11 +161,39 @@ class BleForegroundService with WidgetsBindingObserver {
     // window where the screen may already be off. Starting as early as
     // `connecting` ensures the service comes up while the user is still in the
     // foreground initiating the connection.
-    _wantRunning = state.connected || state.connecting || state.reconnecting;
+    _linkBusy = state.connected || state.connecting || state.reconnecting;
+    _connected = state.connected;
+    if (state.connected) _device = state.device;
     if (state.device?.name case final name? when name.isNotEmpty) {
       _deviceName = name;
     }
+    _decide();
+  }
+
+  // On every link state and on everything LinkService tells its listeners,
+  // since a wait ends without a link state: stopped, switched off in the
+  // settings, or given up on.
+  void _decide() {
+    final device = _device;
+    final awaited =
+        device != null && (_links.awaited?.matches(device) ?? false);
+    _wantRunning = _linkBusy || awaited;
+    // Nothing is getting it back, so a wait that starts later is not for it.
+    if (!_wantRunning) _device = null;
     _sync();
+  }
+
+  // The button on the notification, by way of [_ButtonHandler]. Nothing when
+  // the link came back or the wait ended while the press was on its way.
+  void _onButton(Object data) {
+    final device = _device;
+    if (data != _stopWaitingId || device == null || _connected) return;
+    unawaited(
+      guarded(
+        '[ForegroundService] stop waiting',
+        () => _links.disconnectDevice(device, id: device.id, link: device.link),
+      ),
+    );
   }
 
   // Reconciles the actual service state with [_wantRunning]. Starts only while
@@ -166,6 +231,8 @@ class BleForegroundService with WidgetsBindingObserver {
   void _ensureInitialized() {
     if (_initialized) return;
     _initialized = true;
+    FlutterForegroundTask.initCommunicationPort();
+    FlutterForegroundTask.addTaskDataCallback(_onButton);
     FlutterForegroundTask.init(
       androidNotificationOptions: AndroidNotificationOptions(
         channelId: _channelId,
@@ -178,16 +245,16 @@ class BleForegroundService with WidgetsBindingObserver {
         onlyAlertOnce: true,
       ),
       iosNotificationOptions: const IOSNotificationOptions(),
-      // No periodic task handler: the service exists only to elevate the
-      // process. allowWakeLock keeps the CPU servicing the BLE event loop while
-      // the screen is off.
+      // No periodic work: the service exists only to elevate the process, and
+      // its one task handler passes a button press on. allowWakeLock keeps the
+      // CPU servicing the BLE event loop while the screen is off.
       foregroundTaskOptions: ForegroundTaskOptions(
         eventAction: ForegroundTaskEventAction.nothing(),
         allowWakeLock: true,
         allowWifiLock: true,
         autoRunOnBoot: false,
-        // A revived service has no isolate behind it (no task handler): it
-        // would only show a stale "Connected" notification. Die with the
+        // A revived service has no app behind it: it would only show a stale
+        // "Connected" notification. Die with the
         // process; the next app start reconnects and starts a truthful one.
         allowAutoRestart: false,
       ),
@@ -254,11 +321,14 @@ class BleForegroundService with WidgetsBindingObserver {
       if (await _locationGranted()) ForegroundServiceTypes.location,
     ];
 
+    final notice = _notice;
     final result = await FlutterForegroundTask.startService(
       serviceId: _serviceId,
       serviceTypes: serviceTypes,
-      notificationTitle: l10n.notificationBackgroundLinkTitle(_deviceName),
-      notificationText: l10n.notificationBackgroundLinkBody,
+      notificationTitle: notice.title,
+      notificationText: notice.text,
+      notificationButtons: _buttonsOf(notice),
+      callback: notice.waiting ? _handleButtons : null,
       // Without one the plugin takes the launcher icon (#745). It keeps the
       // icon given here, so an update need not repeat it.
       notificationIcon: const NotificationIcon(
@@ -267,6 +337,7 @@ class BleForegroundService with WidgetsBindingObserver {
     );
     if (result is ServiceRequestSuccess) {
       _serviceRunning = true;
+      _shown = notice;
     } else if (result is ServiceRequestFailure) {
       // Surface the real cause (PlatformException), not the wrapper's
       // toString - and at a level that survives a release build, since this is
@@ -314,24 +385,76 @@ class BleForegroundService with WidgetsBindingObserver {
     return outcome == PermissionOutcome.granted;
   }
 
+  /// What the notification has to say now. Waiting from the moment the link
+  /// drops, and not only once the first attempt to get it back has failed:
+  /// "Connected" is wrong for that time too.
+  _Notice get _notice => _device != null && !_connected
+      ? (
+          title: l10n.connectWaiting,
+          text: l10n.notificationConnectionLostBody(_deviceName),
+          waiting: true,
+        )
+      : (
+          title: l10n.notificationBackgroundLinkTitle(_deviceName),
+          text: l10n.notificationBackgroundLinkBody,
+          waiting: false,
+        );
+
+  // An empty list and not null, which leaves the buttons there are.
+  static List<NotificationButton> _buttonsOf(_Notice notice) => [
+    if (notice.waiting)
+      NotificationButton(id: _stopWaitingId, text: l10n.connectStopWaiting),
+  ];
+
   Future<void> _updateNotification() async {
-    if (!_serviceRunning) return;
-    try {
-      await FlutterForegroundTask.updateService(
-        notificationTitle: l10n.notificationBackgroundLinkTitle(_deviceName),
-        notificationText: l10n.notificationBackgroundLinkBody,
-      );
-    } catch (e) {
-      LogService.warn('[ForegroundService] update failed: $e');
+    final notice = _notice;
+    if (!_serviceRunning || notice == _shown) return;
+    final result = await FlutterForegroundTask.updateService(
+      notificationTitle: notice.title,
+      notificationText: notice.text,
+      notificationButtons: _buttonsOf(notice),
+      callback: notice.waiting ? _handleButtons : null,
+    );
+    if (result is ServiceRequestFailure) {
+      LogService.warn('[ForegroundService] update failed: ${result.error}');
+      return;
     }
+    _shown = notice;
   }
 
   Future<void> _stopService() async {
     if (!_serviceRunning) return;
     _serviceRunning = false;
+    _shown = null;
     final result = await FlutterForegroundTask.stopService();
     if (result is ServiceRequestFailure) {
       LogService.warn('[ForegroundService] stop failed: ${result.error}');
     }
   }
+}
+
+typedef _Notice = ({String title, String text, bool waiting});
+
+const String _stopWaitingId = 'stop_waiting';
+
+/// What the service runs in an isolate of its own. The plugin hands a button
+/// press to nobody else, so this exists to pass it to the app's isolate.
+/// Named only once the button is up, and then stays for as long as the
+/// service does.
+@pragma('vm:entry-point')
+void _handleButtons() => FlutterForegroundTask.setTaskHandler(_ButtonHandler());
+
+class _ButtonHandler extends TaskHandler {
+  @override
+  void onNotificationButtonPressed(String id) =>
+      FlutterForegroundTask.sendDataToMain(id);
+
+  @override
+  Future<void> onStart(DateTime timestamp, TaskStarter starter) async {}
+
+  @override
+  void onRepeatEvent(DateTime timestamp) {}
+
+  @override
+  Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {}
 }
