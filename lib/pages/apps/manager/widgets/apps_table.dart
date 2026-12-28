@@ -66,13 +66,8 @@ class AppsSortState {
     // about what the same gesture means - #312 settled that for the archive,
     // #314 is this table catching up.
     //
-    // `folderSortKey` with it, and that half is **not** a bug being fixed
-    // here: an apps folder is one segment today, because the device walk is
-    // one level only and the install table's folder is a catalog field, and
-    // for a string with no `/` the key only lowercases. What it buys is that
-    // this table stops holding a second answer to a question the shared layer
-    // has already answered - `folder_sort.dart`'s own charter - so a nested
-    // folder could not split a subtree if the walk ever grew one.
+    // `folderSortKey` with it, the shared layer's answer for a folder within a
+    // folder (`GPIO/VGM`), so that another one cannot split its subtree.
     if (key == 'folder') {
       return compareFolderThenName(
         folderSortKey(a.folder),
