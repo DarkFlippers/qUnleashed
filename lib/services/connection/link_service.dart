@@ -438,8 +438,9 @@ class LinkService extends ChangeNotifier {
   int _refusedDials = 0;
   static const int _maxRefusedDials = 3;
 
-  /// Whether the last wait ended without the Flipper and none has started
-  /// since: the case where [awaited] would promise what nobody is doing.
+  /// Whether the last wait ended by itself, without the Flipper, and nothing
+  /// has connected or waited since. [awaited] would otherwise promise what
+  /// nobody is doing.
   bool _waitEnded = false;
 
   /// The remembered Flipper whose Bluetooth dial is in flight, while it is and
@@ -492,12 +493,17 @@ class LinkService extends ChangeNotifier {
   /// for the whole of that time, where [LinkEntry.waiting] has gaps - before
   /// the wait starts, while the Flipper it found is dialled, and until the
   /// next one starts when that dial fails. `BleForegroundService` keeps the
-  /// app running on this, and a gap there would end it.
+  /// app running on this, and a null in one of those gaps would stop it for
+  /// good.
   KnownDevice? get awaited =>
       _client == null || _waitEnded ? null : _remembered;
 
-  /// Whether the user ended the link to [device], and has not asked for it
-  /// again.
+  /// Whether the wait is on for a Flipper that cannot be heard now, because
+  /// Bluetooth is off or this app may not use it.
+  bool get waitsForBluetooth => _bleWait?.radioOn.value == false;
+
+  /// Whether the last Disconnect the user pressed was for [device], and they
+  /// have not asked for it since.
   bool letGoByUser(FlipperDevice device) =>
       _userDisconnectedKey == '${device.link.name}:${device.id}';
 
@@ -1212,11 +1218,7 @@ class LinkService extends ChangeNotifier {
   /// connect came to nothing. One refused before it made a session -
   /// Bluetooth off, a permission - emits nothing, so nothing else would ask.
   Future<void> _byHand(String key, Future<void> Function() connect) async {
-    if (_userDisconnectedKey == key) _userDisconnectedKey = null;
-    _clearAutoFailure(key);
-    _waitStopped = false;
-    _waitEnded = false;
-    _refusedDials = 0;
+    _askedFor(key);
     _stopWaiting();
     try {
       await connect();
@@ -1224,6 +1226,20 @@ class LinkService extends ChangeNotifier {
       _scheduleReconcile();
     }
   }
+
+  void _askedFor(String key) {
+    if (_userDisconnectedKey == key) _userDisconnectedKey = null;
+    _clearAutoFailure(key);
+    _waitStopped = false;
+    _waitEnded = false;
+    _refusedDials = 0;
+  }
+
+  /// The user asked for the Bluetooth link to [id] with something that dials
+  /// it past this service: a home-screen widget, by way of `ColdLink`. What
+  /// stood auto-connect down on their word stands aside as in [_byHand], or a
+  /// Disconnect from before the tap would answer for the link the tap made.
+  void bluetoothAskedFor(String id) => _askedFor('ble:$id');
 
   // ── Auto-connect ─────────────────────────────────────────────────────────
 
@@ -1325,6 +1341,7 @@ class LinkService extends ChangeNotifier {
     // waited for the radio and its queue: a reconcile in between would arm
     // the wait the dial just stopped, a pending connect beside it.
     final last = _remembered;
+    // For a link nobody asked this service for: [_askedFor] has the others.
     if (held) _waitEnded = false;
     if (held ||
         _activity.containsValue(LinkActivity.connecting) ||
@@ -1365,8 +1382,11 @@ class LinkService extends ChangeNotifier {
         // Stopped or replaced meanwhile, by something that has already put
         // the row back.
         if (!identical(_bleWait, wait)) return;
-        // First, because the next line tells the listeners.
-        _waitEnded = !found;
+        // One called off by a connect is not over: that connect makes a
+        // session, whose end asks for the reconcile that waits again. A
+        // home-screen widget's comes this way, past [_byHand]. Before the
+        // next line, which tells the listeners.
+        _waitEnded = !found && !wait.isCancelled;
         _stopWaiting();
         // Not found is a wait flipperlib ended: a connect to this Flipper
         // called it off, there is no adapter, the client stopped reconnecting

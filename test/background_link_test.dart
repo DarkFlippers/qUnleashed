@@ -19,12 +19,14 @@ import 'package:qunleashed/services/connection/foreground_service.dart';
 import 'package:qunleashed/services/connection/known_devices.dart';
 import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:qunleashed/services/connection/notification_service.dart';
+import 'package:qunleashed/services/home_widget/cold_link.dart';
 import 'package:qunleashed/services/notifications/notification_center.dart';
 import 'package:qunleashed/services/permissions/center.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'link_autoconnect_test.dart' show FakeDialClient;
 import 'link_fixture.dart';
+import 'source_code.dart';
 
 /// Android's side of the foreground service: whether it runs and what its
 /// notification shows, by the rules of the plugin - an update with no buttons
@@ -38,6 +40,12 @@ class FakeForegroundTask extends FlutterForegroundTaskPlatform {
   List<NotificationButton> buttons = const [];
   NotificationIcon? icon;
   TaskHandler? handler;
+
+  /// When set, an update fails with it.
+  Object? updateThrows;
+
+  /// When set, the notification prompt stays open until the case answers it.
+  Completer<NotificationPermission>? prompt;
 
   void _show(
     String? title,
@@ -78,6 +86,8 @@ class FakeForegroundTask extends FlutterForegroundTaskPlatform {
     running = true;
     starts++;
     icon = notificationIcon;
+    buttons = const [];
+    handler = null;
     _show(notificationTitle, notificationText, notificationButtons, callback);
   }
 
@@ -92,6 +102,7 @@ class FakeForegroundTask extends FlutterForegroundTaskPlatform {
     Function? callback,
   }) async {
     updates++;
+    if (updateThrows case final error?) throw error;
     _show(notificationTitle, notificationText, notificationButtons, callback);
   }
 
@@ -100,7 +111,7 @@ class FakeForegroundTask extends FlutterForegroundTaskPlatform {
 
   @override
   Future<NotificationPermission> checkNotificationPermission() async =>
-      NotificationPermission.granted;
+      await prompt?.future ?? NotificationPermission.granted;
 
   @override
   Future<bool> get isIgnoringBatteryOptimizations async => true;
@@ -183,13 +194,25 @@ void main() {
       links = linkServiceFor(client);
       addTearDown(links.dispose);
       service = BleForegroundService.forTest();
-      addTearDown(service.stop);
+      addTearDown(() => service.stop());
       await service.start(
         client,
         permissions: PermissionCenter(),
         links: links,
       );
     });
+
+    /// A new service in place of the one from `setUp`, as a new process has.
+    Future<void> startAnew({LinkService? from}) async {
+      service.stop();
+      service = BleForegroundService.forTest();
+      await service.start(
+        client,
+        permissions: PermissionCenter(),
+        links: from ?? links,
+      );
+      await pumpEventQueue();
+    }
 
     /// Connected, and then the app sent to the background.
     Future<void> connectedInBackground([FlipperDevice? device]) async {
@@ -284,8 +307,8 @@ void main() {
       expect(phone.running, isFalse);
     });
 
-    // flipperlib does this for a Flipper whose link kept dropping, and on a
-    // phone with no Bluetooth.
+    // flipperlib does this for a Flipper whose link kept dropping, on a phone
+    // with no Bluetooth, and when the wait itself fails.
     test('ends when the wait ends by itself', () async {
       await lostInBackground();
 
@@ -333,7 +356,7 @@ void main() {
       phone.handler!.onNotificationButtonPressed(id);
       await pumpEventQueue();
 
-      expect(client.disconnects, isEmpty);
+      expect(links.letGoByUser(flipper), isFalse);
       expect(phone.running, isTrue);
     });
 
@@ -391,8 +414,238 @@ void main() {
       expect(phone.starts, 1);
     });
 
-    // LinkService tells its listeners of every scan result and every change of
-    // a row, and each of these would be a call to Android.
+    // A home-screen widget dials past LinkService, and flipperlib calls the
+    // wait for that Flipper off first. The app is in the background then, so
+    // a service stopped here would leave the new link without one.
+    test('stays when a connect calls the wait off', () async {
+      await lostInBackground();
+
+      unawaited(client.waits.single.cancel());
+      await pumpEventQueue();
+      expect(phone.running, isTrue);
+      client.dialling(flipper);
+      await pumpEventQueue();
+      client.gone(reason: null);
+      await settle();
+
+      expect(phone.running, isTrue);
+      expect(phone.starts, 1);
+      expect(client.waits.last.open, isTrue, reason: 'waited for again');
+      expect(client.waits, hasLength(2));
+    });
+
+    test('waits for a Flipper a widget connected after a Disconnect', () async {
+      await KnownDevicesStore.instance.remember(flipper);
+      await links.disconnectDevice(flipper, id: 'b1', link: FlipperLink.ble);
+      // Its ping gets no answer from this fake; the dial is what counts.
+      await ColdLink.instance.ensureConnected(client, links: links);
+      expect(client.dialled, ['ble:b1'], reason: 'premise');
+
+      await lostInBackground();
+
+      expect(client.waits.single.open, isTrue);
+      expect(phone.running, isTrue);
+    });
+
+    test('waits after a link that came up since a wait gave up', () async {
+      await lostInBackground();
+      client.waits.single.answer(false);
+      await pumpEventQueue();
+      expect(phone.running, isFalse, reason: 'premise');
+      service.didChangeAppLifecycleState(AppLifecycleState.resumed);
+
+      await lostInBackground();
+
+      expect(phone.running, isTrue);
+    });
+
+    // With auto-connect off nothing is waited for, so what holds the service
+    // here is flipperlib's own attempt and nothing else.
+    test('stays for the attempt to get the link back by itself', () async {
+      await DeviceSettings.instance.setAutoConnectBle(false);
+      await connectedInBackground();
+
+      client.dropped(flipper);
+      await settle();
+      expect(phone.running, isTrue);
+      client.gone();
+      await settle();
+
+      expect(phone.running, isFalse);
+    });
+
+    // As in `widgetMain()`, where the preferences would allow a wait and
+    // nobody is there to wait.
+    test('ends with the link while LinkService is not started', () async {
+      await startAnew(from: LinkService.instance);
+      await connectedInBackground();
+
+      client.gone();
+      await settle();
+
+      expect(phone.running, isFalse);
+    });
+
+    test('ends when connecting by itself is suspended', () async {
+      await lostInBackground();
+
+      links.suspended = true;
+      await pumpEventQueue();
+
+      expect(phone.running, isFalse);
+    });
+
+    test('says so when Bluetooth is off', () async {
+      await lostInBackground();
+
+      client.waits.single.radioOn.value = false;
+      await pumpEventQueue();
+      expect(phone.title, 'Bluetooth unavailable');
+      expect(phone.running, isTrue);
+      client.waits.single.radioOn.value = true;
+      await pumpEventQueue();
+
+      expect(phone.title, 'Waiting for Flipper…');
+    });
+
+    // flipperlib keeps the first link up while it dials the second.
+    test('says connected while another Flipper is dialled', () async {
+      final other = ble('b2');
+      client.up(flipper);
+      await settle();
+
+      client.gone(reason: null);
+      client.sessions = [
+        held(flipper, active: false),
+        held(other, connected: false, connecting: true),
+      ];
+      client.reportLink(
+        FlipperConnectionState(
+          mode: FlipperMode.disconnected,
+          device: other,
+          connected: false,
+          connecting: true,
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(phone.title, 'Connected to b1');
+      expect(phone.buttons, isEmpty);
+    });
+
+    test('names the lost Flipper while another one is dialled', () async {
+      await lostInBackground();
+
+      client.dialling(ble('b2'));
+      await pumpEventQueue();
+
+      expect(phone.text, 'Lost connection to b1');
+    });
+
+    test('stays for a link behind the one that ended', () async {
+      await connectedInBackground(usb('A'));
+
+      client.gone(reason: 'usb removed');
+      client.sessions = [held(flipper, active: false)];
+      await pumpEventQueue();
+
+      expect(phone.running, isTrue);
+    });
+
+    test('started while waiting, it has the button', () async {
+      service.didChangeAppLifecycleState(AppLifecycleState.paused);
+      client.up(flipper);
+      await settle();
+      client.gone();
+      await settle();
+      expect(phone.running, isFalse, reason: 'Android refuses it there');
+
+      service.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await pumpEventQueue();
+      expect(phone.title, 'Waiting for Flipper…');
+      phone.press();
+      await pumpEventQueue();
+
+      expect(client.waits.single.isCancelled, isTrue);
+      expect(phone.running, isFalse);
+    });
+
+    test('ends when the link went while Android asked the user', () async {
+      phone.prompt = Completer();
+      await DeviceSettings.instance.setAutoConnectBle(false);
+      client.up(flipper);
+      await settle();
+      client.gone();
+      await settle();
+
+      phone.prompt!.complete(NotificationPermission.granted);
+      await pumpEventQueue();
+
+      expect(phone.starts, 1, reason: 'premise');
+      expect(phone.running, isFalse);
+    });
+
+    test('one left over from another process ends without a link', () async {
+      phone.running = true;
+
+      await startAnew();
+
+      expect(phone.running, isFalse);
+    });
+
+    test('one left over is taken on for the link there is', () async {
+      phone.running = true;
+      client.sessions = [held(flipper)];
+
+      await startAnew();
+      expect(phone.running, isTrue);
+      expect(phone.title, 'Connected to Flipper Zero');
+      client.dropped(flipper);
+      await pumpEventQueue();
+      phone.press();
+      await pumpEventQueue();
+
+      expect(client.disconnects, ['ble:b1']);
+    });
+
+    // Android starts it again after the process died, with this handler in it
+    // and no app.
+    test('ends itself when Android brings it back alone', () async {
+      await lostInBackground();
+      final handler = phone.handler!;
+
+      await handler.onStart(DateTime.now(), TaskStarter.developer);
+      expect(phone.running, isTrue);
+      await handler.onStart(DateTime.now(), TaskStarter.system);
+
+      expect(phone.running, isFalse);
+    });
+
+    // Without it a release build drops the function, and the button does
+    // nothing there and only there.
+    test('keeps its button handler in a release build', () {
+      expect(
+        readSource('lib/services/connection/foreground_service.dart'),
+        contains("@pragma('vm:entry-point')\nvoid _handleButtons()"),
+      );
+    });
+
+    test('sends an update again after one that failed', () async {
+      await connectedInBackground();
+      phone.updateThrows = StateError('refused');
+      client.dropped(flipper);
+      await pumpEventQueue();
+      expect(phone.title, 'Connected to b1', reason: 'premise');
+
+      phone.updateThrows = null;
+      client.gone();
+      await settle();
+
+      expect(phone.title, 'Waiting for Flipper…');
+    });
+
+    // LinkService tells its listeners of every refresh of the cables and every
+    // change of a row, and each of these would be a call to Android.
     test('sends its notification only when it changed', () async {
       await lostInBackground();
       final before = phone.updates;
@@ -420,6 +673,7 @@ void main() {
       WidgetTester tester, {
       bool isIOS = false,
       AppLifecycleState app = AppLifecycleState.paused,
+      bool before = false,
     }) async {
       calls = [];
       messenger.setMockMethodCallHandler(channel, (call) async {
@@ -431,6 +685,7 @@ void main() {
       await NotificationCenter.instance.initialize(requestPermissions: false);
 
       links = LinkService.forTest(client);
+      if (before) client.sessions = [held(flipper)];
       service = ConnectionNotificationService.forTest(isIOS: isIOS);
       await service.start(
         client,
@@ -438,7 +693,7 @@ void main() {
         links: links,
       );
       service.didChangeAppLifecycleState(app);
-      client.up(flipper);
+      if (!before) client.up(flipper);
       await tester.pump(const Duration(seconds: 1));
     }
 
@@ -540,6 +795,38 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
 
       expect(bodies(), isEmpty);
+      await end(tester);
+    });
+
+    testWidgets('is sent for a link a widget made after a Disconnect', (
+      tester,
+    ) async {
+      await connected(tester);
+      unawaited(
+        links.disconnectDevice(flipper, id: 'b1', link: FlipperLink.ble),
+      );
+      client.gone(reason: 'disconnect requested');
+      await tester.pump(const Duration(seconds: 3));
+      links.bluetoothAskedFor('b1');
+      client.up(flipper);
+      await tester.pump(const Duration(seconds: 1));
+
+      client.gone();
+      await tester.pump(const Duration(seconds: 3));
+
+      expect(bodies(), hasLength(1));
+      await end(tester);
+    });
+
+    testWidgets('is sent for a link that was there before the app', (
+      tester,
+    ) async {
+      await connected(tester, before: true);
+
+      client.gone();
+      await tester.pump(const Duration(seconds: 3));
+
+      expect(bodies(), hasLength(1));
       await end(tester);
     });
 

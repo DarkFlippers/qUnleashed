@@ -17,7 +17,8 @@ import 'link_service.dart';
 /// background.
 ///
 /// Lost, and not only dropped: flipperlib tries once to get a dropped link
-/// back, and one that comes back is nothing to report (#805). What the app
+/// back, and one that comes back is nothing to report (#805). iOS is the
+/// exception, and [_onState] says why. What the app
 /// does after that, waiting for the Flipper to come in range, can take any
 /// time, so the notification does not wait for it and is taken down again when
 /// the link is up.
@@ -113,6 +114,8 @@ class ConnectionNotificationService
       _windowFocused = await windowManager.isFocused();
     }
 
+    // A home-screen widget can have connected it before the app was opened.
+    _device = client.connectedDevice;
     _sub = client.connectionStream.listen(_onState);
   }
 
@@ -188,9 +191,8 @@ class ConnectionNotificationService
         // What is left for `guarded` to catch is the *residue*: a plugin bug, a
         // channel that failed, an authorisation revoked after we asked. The
         // one refusal that was producing all the volume - the user having said
-        // no - never reaches here any more, because `_show` returns early on
-        // `NotificationCenter.postingRefused`. That matters for the level:
-        // `guarded` fixes it at `error`, which `Telemetry._reportGuarded` turns
+        // no - never reaches here any more, because `_show` returns early on a
+        // denied permission. That matters for the level: `guarded` fixes it at `error`, which `Telemetry._reportGuarded` turns
         // into a `captureEvent` fingerprinted on the label, so a predictable
         // per-disconnect refusal arriving here would be a permanently-open
         // issue accruing an event per disconnect. The residue genuinely earns
