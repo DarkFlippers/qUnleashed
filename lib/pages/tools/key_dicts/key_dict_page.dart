@@ -149,7 +149,8 @@ class _KeyDictPageState extends State<KeyDictPage>
       _controller.save == KeyDictSave.failed &&
       _controller.saveFailure != KeyDictFailure.disconnected;
 
-  /// Whether the dialog saying the Flipper went is on screen.
+  /// Whether the dialog saying the Flipper went is on screen, or waits for a
+  /// page above this one to be closed.
   bool _toldDisconnected = false;
 
   @override
@@ -266,15 +267,29 @@ class _KeyDictPageState extends State<KeyDictPage>
   /// be left behind with the tool. A sheet, menu or dialog open over the list
   /// is closed first, so that nothing begun before the drop is confirmed
   /// after it.
+  ///
+  /// A page above this one is not this page's to close: a file opened from
+  /// another app goes over whatever is open, and may hold text that is not
+  /// saved. All of this waits until the user closes it. If the Flipper is back
+  /// by then, nothing is said, and a sheet left open under that page stays.
   void _tellDisconnected() {
     if (_toldDisconnected) return;
-    final route = ModalRoute.of(context);
-    // A page on its way out has nobody to tell.
-    if (route != null && !closeAbove(Navigator.of(context), route)) return;
     _toldDisconnected = true;
     unawaited(
       guarded('[KeyDict] say the Flipper went', () async {
         try {
+          while (isUnderPage(context)) {
+            await topRoute(Navigator.of(context)).popped;
+            // With a sheet of its own open, this page counts as covered until
+            // the next frame: only that turns its tickers on again.
+            await WidgetsBinding.instance.endOfFrame;
+            if (!mounted || _controller.connected) return;
+          }
+          final route = ModalRoute.of(context);
+          // A page on its way out has nobody to tell.
+          if (route != null && !closeAbove(Navigator.of(context), route)) {
+            return;
+          }
           await showDialog<void>(
             context: context,
             builder: (_) => _DisconnectedDialog(controller: _controller),
@@ -1548,7 +1563,7 @@ class _SaveIndicator extends StatelessWidget {
   }
 }
 
-/// Says the Flipper went, and closes itself once it is back, if it is on top.
+/// Says the Flipper went, and closes itself once it is back.
 class _DisconnectedDialog extends StatefulWidget {
   const _DisconnectedDialog({required this.controller});
 
@@ -1563,6 +1578,9 @@ class _DisconnectedDialogState extends State<_DisconnectedDialog> {
   void initState() {
     super.initState();
     widget.controller.addListener(_onChanged);
+    // In the background no frame is drawn, and the Flipper can be back before
+    // this dialog is built.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onChanged());
   }
 
   @override
@@ -1573,10 +1591,14 @@ class _DisconnectedDialogState extends State<_DisconnectedDialog> {
 
   void _onChanged() {
     if (!mounted || !widget.controller.connected) return;
-    widget.controller.removeListener(_onChanged);
-    // Only from the top: anything opened over it is not this dialog's to
-    // close, and then it waits for the user like any other.
-    if (isTopRoute(context)) Navigator.of(context).pop();
+    final route = ModalRoute.of(context);
+    if (route == null || !route.isActive) return;
+    if (route.isCurrent) {
+      Navigator.of(context).pop();
+    } else {
+      // What was opened over it is not this dialog's to close.
+      Navigator.of(context).removeRoute(route);
+    }
   }
 
   @override

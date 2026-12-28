@@ -23,5 +23,6 @@
 - Apps: **Apps in a folder within a folder are no longer shown as not on the device** (by @mishamyte | PR #809 | Closes #807)
 - Fixed: **An app just installed from All-the-plugins is no longer offered as an update again** (by @mishamyte | PR #809 | Closes #808)
 - Apps: **The app lists can show only the apps that need an update or do not fit the firmware** (by @mishamyte | PR #793 | Closes #785)
+- Key Dictionaries: **On Android, a lost connection no longer closes a file that was opened over a dictionary** (by @mishamyte | PR #804 | Closes #800)
 - Pixel Draw: **The manifest editor says what it could not use, and stays open when that is everything** (by @mishamyte | PR #803 | Closes #799)
 - Apps: **The update check follows the catalog mode, so no app is marked by mistake or left out** (by @mishamyte | PR #802 | Closes #801)

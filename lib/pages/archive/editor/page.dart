@@ -10,7 +10,7 @@ import 'package:qunleashed/components/appbar.dart';
 import 'package:re_editor/re_editor.dart';
 
 import '../../../components/dialogs/confirm.dart';
-import '../../../components/navigation.dart' show isTopRoute;
+import '../../../components/navigation.dart' show isTopRoute, topRoute;
 import '../../../components/notification.dart';
 import '../../../components/path.dart';
 import '../../../services/guarded.dart';
@@ -222,11 +222,7 @@ class _TextEditorPageState extends State<TextEditorPage> {
       confirmLabel: l10n.keyDictsLeave,
       cancelLabel: l10n.keyDictsStay,
     );
-    // Closes nothing: the first route it is given is the one on top.
-    Navigator.of(context).popUntil((route) {
-      _question = route;
-      return true;
-    });
+    _question = topRoute(Navigator.of(context));
     if (await answer && mounted) _close();
   }
 
