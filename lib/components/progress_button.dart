@@ -25,9 +25,7 @@ class ProgressButton extends StatefulWidget {
   static const double defaultHorizontalPadding = 8;
   static const double defaultVerticalPadding = 6;
 
-  static const TextStyle defaultTextStyle = TextStyle(
-    fontFamily: kPixelFontFamily,
-    fontFamilyFallback: kPixelFontFallback,
+  static final TextStyle defaultTextStyle = kPixelTextStyle.copyWith(
     fontSize: 40,
     letterSpacing: 0,
     color: Colors.white,

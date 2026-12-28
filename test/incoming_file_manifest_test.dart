@@ -144,6 +144,13 @@ void main() {
     );
   });
 
+  test('both sides stop at the same size', () {
+    final limit = RegExp(
+      r'MAX_BYTES = (\d+)L \* 1024 \* 1024',
+    ).firstMatch(File('${_kotlin}IncomingFileChannel.kt').readAsStringSync());
+    expect(int.parse(limit![1]!) * 1024 * 1024, maxIncomingBytes);
+  });
+
   test('both sides use the same words', () {
     final kotlin = File('${_kotlin}IncomingFileChannel.kt').readAsStringSync();
     expect(kotlin, contains('NAME = "${IncomingFiles.channelName}"'));
@@ -151,7 +158,7 @@ void main() {
       'take',
       'arrived',
       'name',
-      'path',
+      'copy',
       'error',
       'tooLarge',
       'maxBytes',

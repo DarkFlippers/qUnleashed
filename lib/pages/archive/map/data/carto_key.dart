@@ -1,5 +1,5 @@
-/// Basemap key for [kCartoTileHost], injected at build time from a CI secret
-/// (`--dart-define=QU_CARTO_KEY=...`). It is never stored in the repository.
+/// Basemap key for [kCartoTileHost], compiled in from a CI secret by
+/// `derive_version.sh`. It is never stored in the repository.
 const String _buildKey = String.fromEnvironment('QU_CARTO_KEY');
 
 const String kCartoTileHost = 'basemaps.cartocdn.com';

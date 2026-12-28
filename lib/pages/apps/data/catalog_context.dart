@@ -16,6 +16,7 @@ import '../../../services/logging.dart';
 import 'catalog_api.dart';
 import 'catalog_mode.dart';
 import 'models/card.dart';
+import 'until.dart';
 
 const String kAppsRoot = '/ext/apps';
 const String kManifestsRoot = '/ext/apps_manifests';
@@ -65,8 +66,11 @@ class CatalogContext {
   bool _builderAvailable = false;
 
   bool _modeResolving = false;
-  bool get isResolving => _modeResolving;
   String? resolvedForDeviceId;
+
+  /// Counts how often the firmware was forgotten, which is once or more for
+  /// each link that ended.
+  int _resets = 0;
 
   bool get apiFallbackEnabled => mode.value == CatalogMode.nearestApi;
 
@@ -101,6 +105,17 @@ class CatalogContext {
 
   (int, int)? get targetSdk => parseApi(_deviceApi);
 
+  /// Completes once [mode] is known, and works it out if nobody is doing so.
+  ///
+  /// A dropped link counts as known too, so ask [isReady] afterwards. And it is
+  /// not the same as waiting for one [resolveMode]: a pass whose Flipper was
+  /// swapped leaves the mode open and hands over to the next one.
+  Future<void> settled() async {
+    if (mode.value != CatalogMode.resolving) return;
+    unawaited(guarded('[AppsBackend] resolve mode', resolveMode));
+    await until(mode, () => mode.value != CatalogMode.resolving);
+  }
+
   Future<void> resolveMode({bool force = false}) async {
     if (_modeResolving) return;
     if (!force &&
@@ -111,10 +126,14 @@ class CatalogContext {
     _modeResolving = true;
     if (force) mode.value = CatalogMode.resolving;
     final token = client.deviceToken;
+    // The link this began with. One that came since has a firmware to read, and
+    // does not make the token stale when it is to the same Flipper.
+    final link = isReady ? _resets : null;
+    bool outdated() => token.isStale || (isReady && _resets != link);
     try {
       await loadPreference();
       await ensureDeviceFilters();
-      if (token.isStale) return;
+      if (outdated()) return;
 
       var offline = false;
       try {
@@ -127,7 +146,7 @@ class CatalogContext {
         LogService.warn('[AppsBackend] fetchSdks failed: $e');
         offline = true;
       }
-      if (token.isStale) return;
+      if (outdated()) return;
       _catalogOffline = offline;
 
       final target = _deviceTarget;
@@ -155,7 +174,7 @@ class CatalogContext {
       final builderAvailable = needsBuilder
           ? await AssemblerController.instance.builderAvailable()
           : false;
-      if (token.isStale) return;
+      if (outdated()) return;
       _builderAvailable = builderAvailable;
       final next = resolveCatalogMode(
         verdict: res.verdict,
@@ -200,12 +219,12 @@ class CatalogContext {
       _useManagerOnly();
     } finally {
       _modeResolving = false;
-      if (token.isStale) {
-        // The device changed under this resolution, so what it worked out
-        // describes the Flipper that was attached when it started and the one
-        // attached now has nothing resolved for it. Nobody else will start
-        // that: the connection handler that moved the scope saw this pass
-        // still running and stood down. The hand-off belongs here.
+      if (outdated()) {
+        // The device or its link changed under this resolution, so what it
+        // worked out describes the Flipper that was attached when it started
+        // and the one attached now has nothing resolved for it. Nobody else
+        // will start that: the connection handler saw this pass still running
+        // and stood down. The hand-off belongs here.
         mode.value = CatalogMode.resolving;
         unawaited(
           guarded(
@@ -213,7 +232,9 @@ class CatalogContext {
             () => resolveMode(force: true),
           ),
         );
-      } else if (mode.value != CatalogMode.resolving) {
+      } else if (isReady && mode.value != CatalogMode.resolving) {
+        // Without a link the scope still names the last Flipper, and the
+        // connection handler would take it for done once that one is back.
         resolvedForDeviceId = client.scopedDeviceId;
       }
     }
@@ -258,6 +279,7 @@ class CatalogContext {
   }
 
   void resetDeviceState() {
+    _resets++;
     api.target = null;
     api.api = null;
     api.unfiltered = false;

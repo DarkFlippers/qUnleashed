@@ -163,10 +163,9 @@ const Map<String, int> kBudget = {
   // `_reportBulkDelete` - once per walk, and only when an absent directory
   // actually moved local keys to deleted.
   //
-  // The sibling clause in the same change is not here, because it has a
-  // statement to make: `_verifyScope` sets `ok = true` so the reconcile runs
-  // on the empty listing the absent directory implies.
-  'pages/archive': 3,
+  // Then 2: the `mkdir` tells a folder that already exists from one that could
+  // not be made (#725).
+  'pages/archive': 2,
   // Was 2, and now empty. The temp directory was tens to hundreds of
   // megabytes of extracted firmware left in the system temp folder for good,
   // once per install whose cleanup failed; and the `mkdir` made "it is

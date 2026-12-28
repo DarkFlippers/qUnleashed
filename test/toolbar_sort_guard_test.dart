@@ -14,10 +14,8 @@
 // test on the comparator still green: the ordering would be right and
 // unreachable.
 //
-// Pumping those pages instead is not available: `AppsManagerPage` reaches
-// `AppsBackend.instance` and primes a device and an update registry in
-// `initState`, and the install page wants the ATP catalog. That is the trade
-// this file makes.
+// Pumping the pages would say more about the ones there are and nothing about
+// the next one. That is the trade this file makes.
 //
 // **What it cannot see:**
 //

@@ -312,7 +312,10 @@ it, and it is also the only library whose engine is compiled once per
 instruction set with the winner picked at runtime on every x86 platform rather
 than only on Windows.
 
-Desktop: `linux/`, `macos/`, `windows/` and `web/` directories exist.
+Desktop: `linux/`, `macos/`, `windows/` and `web/` directories exist. A file
+opened from outside the app is to be an `OriginalFile` on the first three
+(`lib/services/incoming_file/`): the user's own file, which Save writes to and
+nothing deletes (#774). No runner passes one yet.
 
 ## 11. Tests
 

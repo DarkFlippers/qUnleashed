@@ -6,12 +6,14 @@
 // It asserts the outcome rather than the rule, because an ignore rule is silent
 // against `git add -f`, against a file that existed before the rule, and
 // against a name nobody anticipated.
+//
+// The last test is about what a copy of the template does to a build.
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'ratchet.dart';
+import 'source_files.dart';
 
 void main() {
   const template = 'dart-defines.local.example.json';
@@ -87,6 +89,32 @@ void main() {
           'The committed template has a value in it. Every secret key must be '
           'an empty string, so that copying the file cannot carry somebody '
           "else's credential into a build.",
+    );
+  });
+
+  // An empty define is still a define, so it replaces a `defaultValue`. Whoever
+  // copied the template and filled in one key lost the build server's address
+  // that way. #797.
+  test('no empty key in the template replaces a default', () {
+    final decoded =
+        jsonDecode(File(template).readAsStringSync()) as Map<String, dynamic>;
+    final withDefault = {
+      for (final path in dartFilesUnderLib())
+        for (final match in RegExp(
+          r"""fromEnvironment\(\s*['"](\w+)['"],\s*defaultValue:""",
+        ).allMatches(File(path).readAsStringSync()))
+          match.group(1)!,
+    };
+
+    // The channel has one, so a pattern that finds nothing is a broken pattern.
+    expect(withDefault, contains('QU_CHANNEL'));
+    expect(
+      withDefault.where((key) => decoded[key] == ''),
+      isEmpty,
+      reason:
+          'A local build made with the template gets an empty value for these '
+          'and not the default. Read the define without a defaultValue, and '
+          'take the default when it is empty.',
     );
   });
 }

@@ -78,8 +78,8 @@ fi
 # Read the expected names off the definitions rather than restating them, so an
 # entry point added to either lib is covered the day it is added.
 #
-# Read in a loop rather than with `mapfile`: this is the only script here that
-# runs on macOS, where /usr/bin/bash is still 3.2 and has no such builtin.
+# Read in a loop rather than with `mapfile`: this runs on macOS, whose /bin/bash
+# is still 3.2 and has no such builtin.
 SYMBOLS=()
 while IFS= read -r symbol; do
   SYMBOLS+=("$symbol")
@@ -129,8 +129,15 @@ while IFS= read -r candidate; do
   IMAGES+=("$candidate")
 done < <(find "$BUNDLE" -path '*.framework/*' -type f -print 2>/dev/null)
 
+# Read before the loop and not in its header, where a failure is ignored: with no
+# architecture the loop compares nothing and the guard would pass.
+if ! archs="$("$LIPO" -archs "$BINARY")" || [[ -z "$archs" ]]; then
+  echo "::error::Could not read the architectures of $BINARY, so no entry point was checked." >&2
+  exit 1
+fi
+
 missing=()
-for arch in $("$LIPO" -archs "$BINARY"); do
+for arch in $archs; do
   # -g external, -U defined only: exactly what dlsym can resolve. An image
   # without this slice, or that is not Mach-O at all, contributes nothing.
   exported=""

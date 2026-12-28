@@ -4,8 +4,9 @@ import 'package:diffutil_dart/diffutil.dart';
 import 'package:flutter/foundation.dart';
 import 'package:re_editor/re_editor.dart';
 
-/// Keeps the last saved snapshot of the file and tells which lines differ from
-/// it, so the gutter can mark them.
+/// Keeps a snapshot of the text, as it was at the start or at the last
+/// [markSaved], and tells which lines differ from it, so the gutter can mark
+/// them.
 ///
 /// The lines are diffed against the snapshot, so only the lines that were
 /// really edited, added or split are marked, whatever the edit was.
@@ -15,8 +16,11 @@ class EditorDocument extends ChangeNotifier {
   List<String> _saved;
   CodeLines? _lines;
   List<bool> _marks = const [];
+  bool _modified = false;
 
-  bool get isModified => _marks.contains(true);
+  /// Whether the lines differ from the snapshot. The marks alone cannot tell: a
+  /// deleted line leaves no line to mark.
+  bool get isModified => _modified;
 
   bool isLineModified(int index) =>
       index >= 0 && index < _marks.length && _marks[index];
@@ -25,12 +29,14 @@ class EditorDocument extends ChangeNotifier {
     if (identical(_lines, lines)) return;
     _lines = lines;
     _marks = _diff(_saved, _linesOf(lines));
+    _modified = _marks.length != _saved.length || _marks.contains(true);
     notifyListeners();
   }
 
   void markSaved(CodeLines lines) {
     _saved = _linesOf(lines);
     _lines = lines;
+    _modified = false;
     if (_marks.isEmpty) return;
     _marks = const [];
     notifyListeners();

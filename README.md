@@ -79,7 +79,7 @@ qUnleashed keeps the familiar companion-app workflows from the original Flipper 
 
 - **BLE and USB on every platform that allows it.** qUnleashed connects to Flipper Zero over BLE on all supported platforms, and over a USB serial cable on **Android, Windows, macOS and Linux** (iOS is BLE-only — Apple does not expose USB serial to apps). Both transports drive the same app surface: device info, archive sync, file manager, apps, remote control and CLI.
 - **Multiple devices.** The app remembers known Flippers, keeps warm sessions for them, switches between devices instantly and reconnects automatically (a plugged-in USB device takes priority over the last BLE one).
-- **Reliable background link.** On Android a foreground service keeps the BLE connection alive while the app is in the background.
+- **Reliable background link.** On Android a foreground service keeps the BLE connection alive while the app is in the background, and waits up to half an hour for a Flipper that went out of range.
 
 ### Firmware
 
@@ -97,7 +97,7 @@ qUnleashed keeps the familiar companion-app workflows from the original Flipper 
 ### Archive
 
 - **Local-first per-device archive** with synced, remote-only, local-only and deleted states, favorites, restore actions and local/remote deletion.
-- **Categories.** Sub-GHz, Wardriving (including autosaves), RFID 125, NFC, Infrared, iButton, Bad USB and JavaScript files.
+- **Categories.** Sub-GHz, Wardriving (autosaves and your own folders), RFID 125, NFC, Infrared, iButton, Bad USB and JavaScript files.
 - **Launch from the app.** Saved keys can be emulated/launched on the connected Flipper straight from the archive — NFC, RFID and iButton via RPC emulation, Sub-GHz, Infrared, Bad USB and JavaScript via the matching Flipper app.
 - **Editing and sharing.** Built-in text editor with Flipper file-format syntax highlighting, plus sharing of remote files.
 - **File Manager.** Browse both `/ext` and `/int`, hidden-file visibility, folder creation, rename, delete, download, upload and direct text editing.

@@ -155,8 +155,7 @@ class _AboutPageState extends State<AboutPage>
                     children: [
                       TextSpan(
                         text: 'FOR ',
-                        style: TextStyle(
-                          fontFamily: kPixelFontFamily,
+                        style: kPixelTextStyle.copyWith(
                           fontSize: titleSize * 0.38,
                           color: Colors.white,
                           height: 1.0,
@@ -164,8 +163,7 @@ class _AboutPageState extends State<AboutPage>
                       ),
                       TextSpan(
                         text: 'FLIPPER ZERO',
-                        style: TextStyle(
-                          fontFamily: kPixelFontFamily,
+                        style: kPixelTextStyle.copyWith(
                           fontSize: titleSize * 0.38,
                           color: const Color(0xFFFF9700),
                           height: 1.0,

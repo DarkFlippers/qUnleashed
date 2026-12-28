@@ -37,7 +37,7 @@ enum FlipperWork {
 ///
 /// One per [FlipperClient] ([FlipperClientActivity.activity]), so the work is
 /// counted where it starts without a new parameter on every class that
-/// starts it: each holds the client already; `AppsBackend` and
+/// starts it: each holds the client already; `AppsBackend.instance` and
 /// `FliblerProjectController` are singletons, built where no caller could
 /// hand them anything; and `FirmwareInstaller.install` is static, called
 /// from a widget a new parameter would have to be threaded through. The app

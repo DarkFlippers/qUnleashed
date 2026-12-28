@@ -3,6 +3,8 @@ import 'dart:io' as io;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../../components/path.dart';
+import '../../components/picked_file.dart' show readPickedFile;
 import '../guarded.dart';
 import '../logging.dart';
 
@@ -30,8 +32,8 @@ class IncomingFiles extends ChangeNotifier {
     final raw = await _channel.invokeMapMethod<String, Object?>('take');
     if (raw == null) return null;
     final name = raw['name'] as String?;
-    final path = raw['path'] as String?;
-    if (path != null) return ReadableFile(name: name, copy: io.File(path));
+    final copy = raw['copy'] as String?;
+    if (copy != null) return CopiedFile(name: name, path: copy);
     if (raw['error'] == 'tooLarge') {
       return UnreadableFile(name: name, maxBytes: raw['maxBytes'] as int?);
     }
@@ -42,27 +44,67 @@ class IncomingFiles extends ChangeNotifier {
   }
 }
 
-/// Deletes a [ReadableFile.copy] and the folder it is in. Never rejects: what
-/// stays behind goes the next time the app is started.
-Future<void> discardCopy(io.File copy) =>
-    guarded('[IncomingFile] deleting a copy', () async {
-      final folder = copy.parent;
-      if (await folder.exists()) await folder.delete(recursive: true);
-    });
+/// The largest file that is opened: the editor holds it in memory, and the
+/// largest Flipper files are raw Sub-GHz captures of a few megabytes.
+/// `IncomingFileChannel.kt` stops copying at the same size.
+const int maxIncomingBytes = 32 * 1024 * 1024;
 
 sealed class IncomingFile {
   const IncomingFile({required this.name});
 
-  /// What the app that sent it calls it: any text at all, or null.
+  /// What the file is called. From another app that is any text at all, or
+  /// null.
   final String? name;
 }
 
-/// One that is in the app's cache now.
-class ReadableFile extends IncomingFile {
-  const ReadableFile({required super.name, required this.copy});
+/// A file that can be opened. A copy is this app's to delete and an original is
+/// not, so each has a [release] of its own, and the code that opens a file does
+/// not have to know.
+sealed class OpenableFile extends IncomingFile {
+  const OpenableFile({required super.name, required this.path});
 
-  /// Alone in a folder of its own. Whoever opens it calls [discardCopy].
-  final io.File copy;
+  /// What the editor reads, and writes on Save. The folder it is in can be the
+  /// user's, with anything in it, so nothing else is written or deleted there.
+  final String path;
+
+  /// What is in it. Throws a `PickedFileTooLarge` for more than
+  /// [maxIncomingBytes].
+  Future<Uint8List> read() => readPickedFile(path, limit: maxIncomingBytes);
+
+  /// Whoever opened the file calls this when nothing needs it any more. Never
+  /// rejects.
+  Future<void> release();
+}
+
+/// A copy of another app's file, in this app's cache.
+class CopiedFile extends OpenableFile {
+  /// Only [IncomingFiles.take] makes one, because what [path] names is deleted.
+  @visibleForTesting
+  const CopiedFile({required super.name, required super.path});
+
+  /// Deletes the copy and the folder it is alone in. When that fails, the
+  /// Android side does it the next time the app is started.
+  @override
+  Future<void> release() => guarded('[IncomingFile] deleting a copy', () async {
+    final copy = io.File(path);
+    if (!await copy.exists()) return;
+    await copy.delete();
+    // Not `recursive`: a folder that holds more is not one of ours.
+    await copy.parent.delete();
+  });
+}
+
+/// The user's own file, opened where it is, as on a computer. Save writes to
+/// it, and nothing deletes it. `openIncomingFile` opens it.
+class OriginalFile extends OpenableFile {
+  /// [path] must be absolute. It can come from a second start of the app, whose
+  /// working directory need not be this one's.
+  OriginalFile(String path)
+    : assert(io.File(path).isAbsolute),
+      super(name: basename(path.replaceAll(r'\', '/')), path: path);
+
+  @override
+  Future<void> release() async {}
 }
 
 class UnreadableFile extends IncomingFile {

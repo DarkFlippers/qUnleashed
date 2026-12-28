@@ -3412,6 +3412,21 @@
     "description": "Shown when the search or filter hid every app."
   },
 
+  "appsFilterNeedsUpdate": "Needs an update",
+  "@appsFilterNeedsUpdate": {
+    "description": "Entry of the filter sheet in the apps manager and in All-the-plugins: shows only the apps on the Flipper that an update is offered for."
+  },
+
+  "appsFilterNotForFirmware": "Not for this firmware",
+  "@appsFilterNotForFirmware": {
+    "description": "Entry of the filter sheet in the apps manager: shows only the apps that were built for another firmware or another Flipper model, so they do not run on the connected one."
+  },
+
+  "appsUpdatesNotChecked": "Updates have not been checked",
+  "@appsUpdatesNotChecked": {
+    "description": "Shown in place of the list in the apps manager and in All-the-plugins when only the apps that need an update are to be shown, and the check for updates failed or could not be made."
+  },
+
   "appIdInstalled": "{appId} · installed",
   "@appIdInstalled": {
     "description": "Subtitle of an app row that is already on the Flipper. {appId} is the technical app id.",
@@ -7263,6 +7278,11 @@
     "description": "Toast shown when saving failed."
   },
 
+  "editorLeaveMessage": "Your changes since the last save will be lost.",
+  "@editorLeaveMessage": {
+    "description": "Text of the dialog shown when the user goes back from the file editor with changes that are not saved. Its title is keyDictsLeaveTitle, its buttons are keyDictsLeave and keyDictsStay."
+  },
+
   "editorRun": "Run",
   "@editorRun": {
     "description": "Button that runs the edited script on the Flipper."
@@ -8530,11 +8550,20 @@
   },
   "paintManifestInvalid": "No animations found in the manifest",
   "@paintManifestInvalid": {
-    "description": "Shown when hand-edited manifest text holds no animation block."
+    "description": "The reason after 'Save failed: ' when hand-edited manifest text holds no animation block."
   },
   "paintManifestNameless": "{count, plural, one{One block named no animation and was skipped} other{{count} blocks named no animation and were skipped}}",
   "@paintManifestNameless": {
-    "description": "Shown after applying hand-edited manifest text that held one or more paragraphs of settings with no Name: line. Those settings belong to no animation and are dropped.",
+    "description": "Shown for hand-edited manifest text that held one or more paragraphs of settings with no Name: line. Those settings belong to no animation and are dropped. After 'Save failed: ' when there was nothing else to apply, without it when the rest of the text was applied. paintManifestUnknown can follow on the next line.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "paintManifestUnknown": "{count, plural, one{One animation from the manifest is not in the app and was skipped} other{{count} animations from the manifest are not in the app and were skipped}}",
+  "@paintManifestUnknown": {
+    "description": "Shown for hand-edited manifest text that names animations the app does not have, because of a typo or because they were never imported. After 'Save failed: ' when there was nothing else to apply, without it when the rest of the text was applied. When paintManifestNameless is shown too, this is a line of its own below it.",
     "placeholders": {
       "count": {
         "type": "int"
@@ -10199,7 +10228,7 @@
   },
   "keyDictsLeaveTitle": "Leave without saving?",
   "@keyDictsLeaveTitle": {
-    "description": "Title of the dialog shown when leaving the tool after a save to the Flipper failed."
+    "description": "Title of the dialog shown when the user leaves a page with changes that are not saved: the Key Dictionaries tool, after a save to the Flipper failed, or the file editor."
   },
   "keyDictsLeaveMessage": "Your changes since the last save are not on the Flipper.",
   "@keyDictsLeaveMessage": {

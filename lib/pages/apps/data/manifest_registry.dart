@@ -33,6 +33,10 @@ class ManifestRegistry extends ChangeNotifier {
 
   bool _loaded = false;
 
+  /// Whether [all] is the whole list of the Flipper that is connected. It is
+  /// not while a read is under way, nor after one that missed something.
+  bool get loaded => _loaded;
+
   bool get _isReady => client.isRpcReady;
 
   AppManifest? byUid(String uid) => uid.isEmpty ? null : _byUid[uid];
@@ -58,16 +62,13 @@ class ManifestRegistry extends ChangeNotifier {
   Future<void> _refresh({required bool force}) async {
     final token = client.deviceToken;
     _loading = true;
+    _loaded = false;
     notifyListeners();
     try {
       if (_byAlias.isEmpty) await _loadCache();
       if (token.isStale) return;
 
-      final list = await client.storageList(
-        ListRequest(path: kManifestsRoot, includeMd5: true),
-        timeout: const Duration(seconds: 20),
-        priority: FlipperRequestPriority.background,
-      );
+      final list = await _listManifests();
       if (token.isStale) return;
 
       final prevManifests = Map<String, AppManifest>.from(_byAlias);
@@ -78,7 +79,9 @@ class ManifestRegistry extends ChangeNotifier {
 
       var reused = 0;
       var read = 0;
-      for (final item in list.items) {
+      var missed = 0;
+      Object? firstRefusal;
+      for (final item in list) {
         for (final f in item.file) {
           if (f.type != File_FileType.FILE) continue;
           if (!f.name.endsWith('.fim')) continue;
@@ -94,7 +97,16 @@ class ManifestRegistry extends ChangeNotifier {
             manifest = prevManifests[alias];
             reused++;
           } else {
-            manifest = await _readManifest('$kManifestsRoot/${f.name}');
+            final path = '$kManifestsRoot/${f.name}';
+            try {
+              manifest = await _readManifest(path);
+            } catch (e) {
+              // One per manifest, with the path in the text, so a disconnect
+              // mid-refresh would write an entry per installed app.
+              LogService.info('[Manifests] read "$path" failed: $e');
+              missed++;
+              firstRefusal ??= e;
+            }
             if (token.isStale) return;
             read++;
           }
@@ -105,18 +117,24 @@ class ManifestRegistry extends ChangeNotifier {
           notifyListeners();
         }
       }
-      _loaded = true;
-      _failed = false;
+      // Losing the link mid-refresh ends here too: each read after that throws
+      // on its own, and none of them ends the loop.
+      _failed = missed > 0;
+      _loaded = !_failed;
       LogService.info(
         '[Manifests] ${_byAlias.length} installed (reused $reused, read $read)',
       );
+      if (missed > 0) {
+        LogService.warn(
+          '[Manifests] $missed of $read not read, the first: $firstRefusal',
+        );
+      }
       await _saveCache();
     } catch (e) {
-      // _loaded is not cleared here, so after one good refresh a later
-      // failure leaves it true. The maps are cleared inside the try, so what
-      // survives is the previous list if storageList threw and a partial one
-      // if anything below it did. On a cold start with no cache it read as
-      // an ordinary empty catalogue - which is what [failed] is for.
+      // The maps are cleared inside the try, so what survives is the previous
+      // list if the listing threw and a partial one if anything below it did.
+      // On a cold start with no cache it read as an ordinary empty catalogue -
+      // which is what [failed] is for.
       _failed = true;
       LogService.warn('[Manifests] refresh failed: $e');
     } finally {
@@ -157,20 +175,30 @@ class ManifestRegistry extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<AppManifest?> _readManifest(String path) async {
+  /// What is in [kManifestsRoot]. The first install makes that folder, so a
+  /// Flipper that never had one has no manifests rather than unreadable ones.
+  Future<List<ListResponse>> _listManifests() async {
     try {
-      final bytes = await client.storageReadChunked(
-        path,
+      final list = await client.storageList(
+        ListRequest(path: kManifestsRoot, includeMd5: true),
         timeout: const Duration(seconds: 20),
+        priority: FlipperRequestPriority.background,
       );
-      if (bytes.isEmpty) return null;
-      return AppManifest.tryParse(utf8.decode(bytes, allowMalformed: true));
-    } catch (e) {
-      // One per manifest in the refresh loop, with the path in the text, so
-      // a disconnect mid-refresh would write an entry per installed app.
-      LogService.info('[Manifests] read "$path" failed: $e');
-      return null;
+      return list.items;
+    } on FlipperRpcStorageNotExistException {
+      return const [];
     }
+  }
+
+  /// The manifest at [path], or null when the file is not one. Throws when the
+  /// Flipper did not hand the file over.
+  Future<AppManifest?> _readManifest(String path) async {
+    final bytes = await client.storageReadChunked(
+      path,
+      timeout: const Duration(seconds: 20),
+    );
+    if (bytes.isEmpty) return null;
+    return AppManifest.tryParse(utf8.decode(bytes, allowMalformed: true));
   }
 
   /// Reads the on-disk catalogue, for a test that wants that path alone.
