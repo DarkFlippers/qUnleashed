@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
 import 'package:flutter/material.dart';
 
@@ -7,6 +9,7 @@ import '../pages/devices/device_scope.dart';
 import '../pages/option/app_update_scope.dart';
 import '../pages/option/diagnostics_scope.dart';
 import '../services/app_update/controller.dart';
+import '../services/guarded.dart';
 import '../services/incoming_file/service.dart';
 import '../services/localization/controller.dart';
 import '../services/location/position_feed.dart';
@@ -133,7 +136,7 @@ class _QUnleashedAppState extends State<QUnleashedApp> {
       // Moved up with the controller. Only reached when the app itself goes,
       // which on a phone is never - but it belongs wherever the controller
       // is, and it was in `AppShell.dispose` for the same reason.
-      _device.client.disconnectAll();
+      unawaited(guarded('[App] disconnecting', _device.client.disconnectAll));
     }
     super.dispose();
   }

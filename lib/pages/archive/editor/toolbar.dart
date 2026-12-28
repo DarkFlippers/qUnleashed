@@ -96,7 +96,7 @@ class EditorSelectionToolbarController implements SelectionToolbarController {
             ContextMenuButtonItem(
               type: ContextMenuButtonType.paste,
               onPressed: () {
-                controller.paste();
+                editorPaste(context, controller);
                 hide(context);
               },
             ),

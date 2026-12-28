@@ -481,6 +481,31 @@ void main() {
 
       await _closeEditor(tester);
     });
+
+    // It used to end the save half way: the button went on spinning and the
+    // file could not be saved again. #224
+    testWidgets('says why when sending the file throws, and saves again', (
+      tester,
+    ) async {
+      final file = _tempFile('fail.txt', 'x');
+      var refuse = true;
+      await _pumpEditor(
+        tester,
+        TextEditorPage(
+          localPath: file.path,
+          onSave: (_) async => refuse ? throw StateError('link lost') : true,
+        ),
+      );
+
+      await _save(tester);
+      expect(find.textContaining('link lost'), findsOneWidget);
+
+      refuse = false;
+      await _save(tester);
+      expect(find.text('Saved'), findsOneWidget);
+
+      await _closeEditor(tester);
+    });
   });
 
   group('closing', () {

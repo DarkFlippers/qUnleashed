@@ -22,7 +22,7 @@ Future<void> openUrl(
   if (uri == null) return;
 
   if (!_inAppSupported) {
-    await _launchExternal(uri);
+    await openExternally(uri);
     return;
   }
 
@@ -52,13 +52,15 @@ bool get _inAppSupported {
 Future<void> _launchInApp(Uri uri) async {
   try {
     final ok = await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
-    if (!ok) await _launchExternal(uri);
+    if (!ok) await openExternally(uri);
   } catch (_) {
-    await _launchExternal(uri);
+    await openExternally(uri);
   }
 }
 
-Future<void> _launchExternal(Uri uri) async {
+/// Opens [uri] in whatever the system has for it, without asking where. A link
+/// nothing opens is logged; it does not throw.
+Future<void> openExternally(Uri uri) async {
   try {
     // False rather than a throw is how some platforms say nothing opened the
     // link: Windows when no program is registered for its scheme, macOS and
@@ -117,7 +119,7 @@ class _OpenUrlMenu extends StatelessWidget {
             ),
             onTap: () {
               Navigator.of(context).pop();
-              _launchExternal(uri);
+              openExternally(uri);
             },
           ),
           const SizedBox(height: 6),

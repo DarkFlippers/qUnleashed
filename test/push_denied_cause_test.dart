@@ -29,6 +29,8 @@ import 'package:qunleashed/services/permissions/scope.dart';
 import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'kept_lines.dart';
+import 'unopenable_prefs.dart';
 import 'view_size.dart';
 
 /// The page under a scope, as `MaterialApp.builder` provides one.
@@ -60,6 +62,18 @@ void main() {
     await tester.pumpWidget(_wrap(center));
     await tester.pumpAndSettle();
   }
+
+  // The switches are drawn before the read, so nothing waits for it. #224
+  testWidgets('settings that cannot be opened are named in the log', (
+    tester,
+  ) async {
+    recordKeptLines();
+    useUnopenablePrefs();
+
+    await pumpPage(tester, PermissionCenter());
+
+    expect(keptAbout('[Settings/Push] load settings'), hasLength(1));
+  });
 
   testWidgets('with no denial on record the build sentence is shown', (
     tester,

@@ -398,9 +398,9 @@ Future<void> hexCut(BuildContext context, HexDocument document) async {
 }
 
 Future<void> hexPaste(BuildContext context, HexDocument document) async {
-  final data = await Clipboard.getData(Clipboard.kTextPlain);
-  final text = data?.text;
-  if (text == null || text.isEmpty) {
+  final text = await readClipboardText(context, '[HexEditor]');
+  if (text == null) return;
+  if (text.isEmpty) {
     if (!context.mounted) return;
     context.showNotification(
       l10n.hexClipboardEmpty,

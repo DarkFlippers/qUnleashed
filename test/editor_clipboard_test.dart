@@ -56,6 +56,8 @@ Future<void> _pump(WidgetTester tester, String text) async {
   await tester.pump();
 }
 
+final _busy = PlatformException(code: 'error', message: 'busy');
+
 Never _refuse() => throw PlatformException(code: 'error', message: 'too large');
 
 /// Presses Ctrl and [key] with the editor focused.
@@ -195,6 +197,78 @@ void main() {
     await _control(tester, LogicalKeyboardKey.keyC);
 
     expect(find.text(l10nGlobal.commonCopyFailed('too large')), findsOneWidget);
+    await _end(tester);
+  });
+
+  group('Paste in the text editor', () {
+    testWidgets('takes the place of what is selected', (tester) async {
+      mockClipboard(tester, text: 'two');
+      await _pump(tester, 'one');
+      _editing.selectAll();
+
+      await _control(tester, LogicalKeyboardKey.keyV);
+
+      expect(_editing.text, 'two');
+      await _end(tester);
+    });
+
+    testWidgets('says why when the clipboard cannot be read', (tester) async {
+      mockClipboard(tester, refuse: _busy);
+      await _pump(tester, 'one');
+      _editing.selectAll();
+
+      await _control(tester, LogicalKeyboardKey.keyV);
+
+      expect(_editing.text, 'one');
+      expect(find.text(l10nGlobal.cliPasteFailed('busy')), findsOneWidget);
+      expect(keptLines.single, contains('[TextEditor] reading the clipboard'));
+      await _end(tester);
+    });
+
+    testWidgets('leaves the selection when there is nothing to paste', (
+      tester,
+    ) async {
+      mockClipboard(tester);
+      await _pump(tester, 'one');
+      _editing.selectAll();
+
+      await _control(tester, LogicalKeyboardKey.keyV);
+
+      expect(_editing.text, 'one');
+      expect(keptLines, isEmpty);
+      await _end(tester);
+    });
+  });
+
+  testWidgets('Paste in the hex editor says why when it was refused', (
+    tester,
+  ) async {
+    mockClipboard(tester, refuse: _busy);
+    await _pump(tester, '');
+    final document = HexDocument(Uint8List.fromList([1, 2]));
+    addTearDown(document.dispose);
+
+    await hexPaste(_context, document);
+    await tester.pump();
+
+    expect(document.length, 2);
+    expect(find.text(l10nGlobal.cliPasteFailed('busy')), findsOneWidget);
+    await _end(tester);
+  });
+
+  testWidgets('Paste in the hex editor says when there is nothing', (
+    tester,
+  ) async {
+    mockClipboard(tester);
+    await _pump(tester, '');
+    final document = HexDocument(Uint8List.fromList([1, 2]))..select(0, 2);
+    addTearDown(document.dispose);
+
+    await hexPaste(_context, document);
+    await tester.pump();
+
+    expect(document.length, 2);
+    expect(find.text(l10nGlobal.hexClipboardEmpty), findsOneWidget);
     await _end(tester);
   });
 

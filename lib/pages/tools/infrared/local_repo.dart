@@ -786,7 +786,7 @@ class IrLibLocalRepo {
 
       send.send(_UnpackResult(tally, totalFiles));
     } finally {
-      input.close();
+      input.closeSync();
     }
   }
 }

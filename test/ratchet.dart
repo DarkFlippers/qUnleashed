@@ -18,7 +18,8 @@
 // *rise*, once, as ADR 0013 §5's re-ruling lands.
 //
 // The guards have an empty budget everywhere and no legacy to drain -
-// `picker`, `picker_bytes`, `toolbar_sort`, `selection` and `sentry_import`.
+// `picker`, `picker_bytes`, `toolbar_sort`, `selection`, `dropped_future` and
+// `sentry_import`.
 // All but the last went in with their own final site already moved, so zero
 // was both the count and the target. `sentry_import` never had a site to move:
 // the dependency arrived with the folder allowed to hold it.

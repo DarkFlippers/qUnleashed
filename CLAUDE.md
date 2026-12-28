@@ -90,7 +90,9 @@ Legacy, kept deliberately, not to be imitated:
   `test/unawaited_budget_test.dart` ratchets the count per area. What is left is
   either already handled a level down - `_chain` in the remote session is
   `guarded`, several callees catch their own - or `openRoute`, whose only throw
-  is synchronous. #23
+  is synchronous. #23. Dropping one with no `unawaited` at all - `_load();` in
+  `initState`, `onTap: _save` - is fine only when it cannot fail, and
+  `test/dropped_future_guard_test.dart` tells which can. #224
 
 ## BLE and transport invariants
 

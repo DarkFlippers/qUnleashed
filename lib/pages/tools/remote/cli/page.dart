@@ -608,20 +608,7 @@ class _CliPageState extends State<CliPage> {
   void _paste() => unawaited(guarded('[CLI] paste', _pasteFromClipboard));
 
   Future<void> _pasteFromClipboard() async {
-    final ClipboardData? data;
-    try {
-      data = await Clipboard.getData(Clipboard.kTextPlain);
-    } on PlatformException catch (e) {
-      LogService.caught('[CLI] paste failed: $e');
-      if (mounted) {
-        context.showNotification(
-          l10n.cliPasteFailed(failureReason(e)),
-          type: QNotificationType.error,
-        );
-      }
-      return;
-    }
-    final text = data?.text;
+    final text = await readClipboardText(context, '[CLI]');
     if (!mounted || text == null || text.isEmpty) return;
     // Through the terminal rather than straight to the channel, so it goes
     // the way a typed key does: readiness, line endings, the selection.
