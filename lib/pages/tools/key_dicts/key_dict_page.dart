@@ -280,7 +280,8 @@ class _KeyDictPageState extends State<KeyDictPage>
         try {
           while (isUnderPage(context)) {
             await topRoute(Navigator.of(context)).popped;
-            // This page counts as covered until the next frame.
+            // With a sheet of its own open, this page counts as covered until
+            // the next frame: only that turns its tickers on again.
             await WidgetsBinding.instance.endOfFrame;
             if (!mounted || _controller.connected) return;
           }
@@ -1590,7 +1591,6 @@ class _DisconnectedDialogState extends State<_DisconnectedDialog> {
 
   void _onChanged() {
     if (!mounted || !widget.controller.connected) return;
-    widget.controller.removeListener(_onChanged);
     final route = ModalRoute.of(context);
     if (route == null || !route.isActive) return;
     if (route.isCurrent) {

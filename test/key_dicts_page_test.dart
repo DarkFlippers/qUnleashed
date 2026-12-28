@@ -1922,19 +1922,22 @@ void main() {
       expect(find.text('Flipper disconnected'), findsNothing);
     });
 
-    testWidgets('closed once the Flipper is back, leaves nothing to say', (
-      tester,
-    ) async {
+    testWidgets('closed once the Flipper is back, leaves nothing to say, and '
+        'an open sheet as it was', (tester) async {
       final client = _LinkClient();
       final device = FakeKeyDictDevice({_mfc.user: '$_a\n'});
       await _pump(tester, device, client: client);
       await _open(tester, 'MIFARE Classic');
+      await _openAdd(tester);
       await openAbove(tester, other('page'));
       await _setLink(tester, device, client, connected: false);
       await _setLink(tester, device, client, connected: true);
 
       await _back(tester);
       expect(find.text('Flipper disconnected'), findsNothing);
+      // A sheet on its way out is still there for a moment.
+      await tester.pumpAndSettle();
+      expect(find.text('Add a key'), findsOneWidget);
       expect(find.text('User · 1'), findsOneWidget);
 
       // And the next time it is said again.
