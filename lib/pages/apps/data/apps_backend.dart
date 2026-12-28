@@ -133,8 +133,9 @@ class AppsBackend {
       device.handleConnect();
       engine.handleConnect();
     }
-    if (catalog.resolvedForDeviceId != client.scopedDeviceId &&
-        !catalog.isResolving) {
+    // Also while an older pass still runs: it hands over to a new one, and the
+    // mode is not known until that ends.
+    if (catalog.resolvedForDeviceId != client.scopedDeviceId) {
       catalog.mode.value = CatalogMode.resolving;
       unawaited(
         guarded(
