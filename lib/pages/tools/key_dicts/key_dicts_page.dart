@@ -288,7 +288,9 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
     // while the saves are waited for.
     final route = ModalRoute.of(context);
     void close() {
-      if (route != null && closeAbove(navigator, route)) navigator.pop();
+      if (route != null && closePopupsAbove(navigator, route) == route) {
+        navigator.pop();
+      }
     }
 
     if (_leaving) {
@@ -305,6 +307,9 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
     // started while this one waited: a question asked now would stand over
     // whatever is left. An open dialog is the one that decides.
     if (!mounted || !(route?.isActive ?? false) || _asking) return;
+    // Nor once the user went on to another page: the tool stays under it.
+    final top = topRoute(navigator);
+    if (top != route && top is PageRoute) return;
     if (_anyFailed && !await _confirmLeave()) return;
     close();
   }

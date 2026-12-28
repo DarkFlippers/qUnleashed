@@ -149,7 +149,8 @@ class _KeyDictPageState extends State<KeyDictPage>
       _controller.save == KeyDictSave.failed &&
       _controller.saveFailure != KeyDictFailure.disconnected;
 
-  /// Whether the dialog saying the Flipper went is on screen.
+  /// Whether the dialog saying the Flipper went is on screen, or waits for a
+  /// page above this one to be closed.
   bool _toldDisconnected = false;
 
   @override
@@ -266,15 +267,25 @@ class _KeyDictPageState extends State<KeyDictPage>
   /// be left behind with the tool. A sheet, menu or dialog open over the list
   /// is closed first, so that nothing begun before the drop is confirmed
   /// after it.
+  ///
+  /// Under another page it waits for the user to close that one, and says
+  /// nothing if the Flipper is back by then.
   void _tellDisconnected() {
     if (_toldDisconnected) return;
+    final navigator = Navigator.of(context);
     final route = ModalRoute.of(context);
-    // A page on its way out has nobody to tell.
-    if (route != null && !closeAbove(Navigator.of(context), route)) return;
     _toldDisconnected = true;
     unawaited(
       guarded('[KeyDict] say the Flipper went', () async {
         try {
+          while (route != null) {
+            final top = closePopupsAbove(navigator, route);
+            // A page on its way out has nobody to tell.
+            if (top == null) return;
+            if (top == route) break;
+            await top.popped;
+            if (!mounted || _controller.connected) return;
+          }
           await showDialog<void>(
             context: context,
             builder: (_) => _DisconnectedDialog(controller: _controller),

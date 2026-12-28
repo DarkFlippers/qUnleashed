@@ -169,14 +169,35 @@ Future<T?> openRoute<T>(
 bool isTopRoute(BuildContext context) =>
     ModalRoute.isCurrentOf(context) ?? true;
 
-/// Closes every route above [route], so that it is on top. False, closing
-/// nothing, once [route] is no longer active - on its way out or gone - for
-/// `popUntil` looking for a route that is not there closes every route under
-/// it, the app's first page included.
-bool closeAbove(NavigatorState navigator, Route<dynamic> route) {
-  if (!route.isActive) return false;
-  navigator.popUntil((r) => r == route);
-  return true;
+/// The route on top of [navigator].
+Route<dynamic> topRoute(NavigatorState navigator) {
+  late Route<dynamic> top;
+  // Closes nothing: the first route it is given is the one on top.
+  navigator.popUntil((route) {
+    top = route;
+    return true;
+  });
+  return top;
+}
+
+/// Closes the sheets, menus and dialogs above [route], and stops at a page.
+/// A page there is not [route]'s to close: a file opened from another app goes
+/// over whatever is open, and may hold text that is not saved.
+///
+/// Returns where it stopped: at [route] once that is on top, or at the page
+/// above it. Null, closing nothing, once [route] is no longer active - on its
+/// way out or gone - for the pages under it are not its own either.
+Route<dynamic>? closePopupsAbove(
+  NavigatorState navigator,
+  Route<dynamic> route,
+) {
+  if (!route.isActive) return null;
+  late Route<dynamic> top;
+  navigator.popUntil((r) {
+    top = r;
+    return r == route || r is PageRoute;
+  });
+  return top;
 }
 
 /// Pushes a page built by [builder], unless something is already above
