@@ -41,6 +41,8 @@ class _FakeClient implements FlipperClient {
 
   bool connected = true;
 
+  String name = 'TestFlipper';
+
   /// The listing after which the device "disappears", by path. This is how a
   /// walk is cut short part-way, which is the difference between "these apps
   /// are gone" and "I did not get to look". Keyed on the path rather than a
@@ -163,7 +165,7 @@ class _FakeClient implements FlipperClient {
   }
 
   @override
-  Future<String> awaitName() async => 'TestFlipper';
+  Future<String> awaitName() async => name;
 
   @override
   String? getName() => null;
@@ -556,14 +558,30 @@ void main() {
       expect(client.downloaded, [path]);
     });
 
-    // The card does not tell one from the other.
-    test('is in one folder whatever the case of its letters', () async {
+    // The card does not tell one from the other, and whether this disk does
+    // depends on the system.
+    test('has one copy whatever the case of its folder', () async {
       installed();
       saved('gpio/vgm');
 
       await source.scan();
 
-      expect(copies(), contains('gpio/vgm/air.fap'));
+      expect(copies().single.toLowerCase(), 'gpio/vgm/air.fap');
+      expect(client.downloaded, isEmpty);
+    });
+
+    // Here the walk saw the one in the first folder, and not that there is
+    // another one further down.
+    test('a walk cut short leaves every copy where it is', () async {
+      installed();
+      client.tree['$kAppsRoot/GPIO'] = [dir('VGM'), fap('air.fap')];
+      client.dropAfterListing = '$kAppsRoot/GPIO';
+      saved('GPIO', 'the other');
+      saved('GPIO/VGM');
+
+      await source.scan();
+
+      expect(copies(), unorderedEquals(['GPIO/air.fap', 'GPIO/VGM/air.fap']));
     });
 
     test('is restored from the first folder to its own', () async {
@@ -596,8 +614,45 @@ void main() {
       expect(copies(), isEmpty);
     });
 
+    // The list is still the one of the first Flipper then.
+    test('deletes and restores nothing of another Flipper', () async {
+      final other = Directory.systemTemp.createTempSync('apps_other');
+      addTearDown(() => other.deleteSync(recursive: true));
+      DeviceSource.backupDirectory = (name) async =>
+          name == 'Other' ? other : backup;
+      installed();
+      await source.scan();
+      final app = source.apps.single;
+      expect(copies(), hasLength(1), reason: 'premise');
+
+      client.name = 'Other';
+      expect(await source.restore(app), isFalse);
+      await source.uninstallFromDevice(app);
+
+      expect(engine.restored, isEmpty);
+      expect(copies(), ['GPIO/VGM/air.fap']);
+    });
+
+    // The manifest names the folder the catalog put it in, so the file the
+    // user has is a second app on the card.
+    test('a file installed elsewhere leaves its copy', () async {
+      installed();
+      await source.scan();
+
+      await source.adoptInstalled(
+        alias: 'air',
+        devicePath: '$kAppsRoot/Tools/air.fap',
+        fapBytes: utf8.encode('from a file'),
+      );
+
+      expect(copies(), unorderedEquals(['GPIO/VGM/air.fap', 'Tools/air.fap']));
+      expect(copyIn('GPIO/VGM').readAsStringSync(), 'the app');
+    });
+
     test('an install leaves one copy, in its own folder', () async {
       saved('GPIO', 'an old build');
+      installed();
+      await source.manifests.refresh();
 
       await source.adoptInstalled(
         alias: 'air',

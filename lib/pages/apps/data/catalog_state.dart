@@ -29,20 +29,9 @@ CatalogAppState catalogAppState({
   if (installed != null &&
       offered != null &&
       targetSdk != null &&
-      _fit(offered, targetSdk) > _fit(installed, targetSdk)) {
+      apiFit(offered, targetSdk) > apiFit(installed, targetSdk)) {
     return CatalogAppState.update;
   }
 
   return CatalogAppState.open;
 }
-
-/// How well an app built for [api] fits a firmware with the API [target].
-///
-/// The firmware refuses an app for another major version and no other. One for
-/// a newer minor version loads, unless it needs a function that came with it.
-int _fit((int major, int minor) api, (int major, int minor) target) =>
-    api.$1 != target.$1
-    ? 0
-    : api.$2 > target.$2
-    ? 1
-    : 2;

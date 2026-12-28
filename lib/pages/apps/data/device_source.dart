@@ -161,6 +161,26 @@ class DeviceSource extends ChangeNotifier {
     return path == null ? null : io.File(path);
   }
 
+  /// The copies in [mirror], each with the alias of its app.
+  static Stream<({String alias, io.File file})> _copiesIn(
+    io.Directory mirror,
+  ) async* {
+    await for (final e in mirror.list(recursive: true, followLinks: false)) {
+      if (e is! io.File || !e.path.endsWith('.fap')) continue;
+      final alias = aliasFromFapPath(
+        e.path.substring(e.path.lastIndexOf(io.Platform.pathSeparator) + 1),
+      );
+      if (alias.isNotEmpty) yield (alias: alias, file: e);
+    }
+  }
+
+  /// Asks the disk when the two paths differ: where it has no case, `nfc` here
+  /// and `NFC` on the card are one folder, and deleting the file in the one
+  /// would delete it in the other.
+  static Future<bool> _isSameFile(io.File a, io.File b) async =>
+      a.path == b.path ||
+      await a.exists() && await io.FileSystemEntity.identical(a.path, b.path);
+
   /// Moves every copy of an app in [homes] that is not in one of its places to
   /// the first of them, or deletes it when there is one there already.
   ///
@@ -171,29 +191,28 @@ class DeviceSource extends ChangeNotifier {
   /// [homes] stays, because it may be all there is left of it.
   Future<void> _settleCopies(
     io.Directory mirror,
-    Map<String, List<io.File>> homes,
+    List<({String alias, io.File file})> homes,
   ) async {
-    // Without regard to case, which the card has none of either: a folder
-    // that is `nfc` there and `NFC` here is one folder.
-    final places = {
-      for (final files in homes.values)
-        for (final file in files) file.path.toLowerCase(),
-    };
+    final places = <String, List<io.File>>{};
+    for (final home in homes) {
+      (places[home.alias] ??= []).add(home.file);
+    }
     try {
       if (!await mirror.exists()) return;
-      final copies = await mirror
-          .list(recursive: true, followLinks: false)
-          .toList();
-      for (final copy in copies) {
-        if (copy is! io.File || !copy.path.endsWith('.fap')) continue;
-        final name = copy.path.split(io.Platform.pathSeparator).last;
-        final home = homes[aliasFromFapPath(name)]?.first;
-        if (home == null || places.contains(copy.path.toLowerCase())) continue;
+      for (final (:alias, :file) in await _copiesIn(mirror).toList()) {
+        final all = places[alias];
+        if (all == null) continue;
+        var inPlace = false;
+        for (final place in all) {
+          inPlace = inPlace || await _isSameFile(place, file);
+        }
+        if (inPlace) continue;
+        final home = all.first;
         if (await home.exists()) {
-          await copy.delete();
+          await file.delete();
         } else {
           await home.parent.create(recursive: true);
-          await copy.rename(home.path);
+          await file.rename(home.path);
         }
       }
     } on io.FileSystemException catch (_) {
@@ -244,13 +263,8 @@ class DeviceSource extends ChangeNotifier {
         final dir = await _backupDir(name);
         if (await dir.exists()) {
           final sep = io.Platform.pathSeparator;
-          await for (final e in dir.list(recursive: true, followLinks: false)) {
-            if (e is! io.File) continue;
-            final base = e.path.substring(e.path.lastIndexOf(sep) + 1);
-            if (!base.endsWith('.fap')) continue;
-            final alias = base.substring(0, base.length - 4);
-            if (alias.isEmpty) continue;
-            final parent = e.parent.path;
+          await for (final (:alias, :file) in _copiesIn(dir)) {
+            final parent = file.parent.path;
             // Empty for a copy in the mirror's root, which is of an app in the
             // apps root.
             final folder = parent == dir.path
@@ -259,7 +273,7 @@ class DeviceSource extends ChangeNotifier {
             int size = 0;
             int stamp = 0;
             try {
-              final stat = await e.stat();
+              final stat = await file.stat();
               size = stat.size;
               stamp = stat.modified.millisecondsSinceEpoch;
             } catch (_) {
@@ -268,7 +282,7 @@ class DeviceSource extends ChangeNotifier {
             map[alias] = (
               size: size,
               folder: folder,
-              path: e.path,
+              path: file.path,
               stamp: stamp,
             );
           }
@@ -368,24 +382,29 @@ class DeviceSource extends ChangeNotifier {
       final name = await _deviceName();
       if (name == null) return;
       final dir = await _backupDir(name);
-      final homes = <String, List<io.File>>{};
-      for (final d in deviceApps) {
-        final file = _copyIn(dir, d.folder, d.alias);
-        if (file != null) (homes[d.alias] ??= []).add(file);
-      }
+      final homes = [
+        for (final d in deviceApps)
+          if (_copyIn(dir, d.folder, d.alias) case final file?)
+            (alias: d.alias, file: file, app: d),
+      ];
       // One pass and not two: a parse between them would not find a file that
       // has moved, and would keep that app as one that cannot be read.
       await _serial(() async {
-        await _settleCopies(dir, homes);
+        // As above: a folder that was not reached has apps in it too, and the
+        // copy of one of them is not left over.
+        if (walk.complete) {
+          await _settleCopies(dir, [
+            for (final h in homes) (alias: h.alias, file: h.file),
+          ]);
+        }
         await _readLocalMirror();
       });
+      await _parseLocalFaps();
 
-      for (final d in deviceApps) {
+      for (final (alias: _, file: local, app: d) in homes) {
         if (!isReady || token.isStale) break;
         _syncingItem = d.alias;
         notifyListeners();
-        final local = _copyIn(dir, d.folder, d.alias);
-        if (local == null) continue;
         final needs =
             !await local.exists() ||
             !await _localMatchesRemote(local, d.md5, d.devicePath);
@@ -424,10 +443,10 @@ class DeviceSource extends ChangeNotifier {
             _downloading = false;
             _fileProgress = 0;
           }
+          await _loadLocalApps();
+          await _parseLocalFaps();
         }
         _syncDone++;
-        await _loadLocalApps();
-        await _parseLocalFaps();
         notifyListeners();
       }
       _warmManifestIcons();
@@ -450,30 +469,6 @@ class DeviceSource extends ChangeNotifier {
     // with the root itself, where a .fap is installed too, and grows as the
     // walk finds more.
     final folders = [''];
-
-    void collect(FlipperRpcBatch<ListResponse> listing, String folder) {
-      final dir = folder.isEmpty ? kAppsRoot : '$kAppsRoot/$folder';
-      for (final item in listing.items) {
-        for (final f in item.file) {
-          if (f.type == File_FileType.DIR && f.name.isNotEmpty) {
-            folders.add(folder.isEmpty ? f.name : '$folder/${f.name}');
-            continue;
-          }
-          if (f.type != File_FileType.FILE) continue;
-          if (!f.name.endsWith('.fap')) continue;
-          final alias = aliasFromFapPath(f.name);
-          if (alias.isEmpty) continue;
-          out.add((
-            alias: alias,
-            folder: folder,
-            devicePath: '$dir/${f.name}',
-            md5: f.md5sum,
-            size: f.size,
-          ));
-        }
-      }
-    }
-
     for (var i = 0; i < folders.length; i++) {
       final folder = folders[i];
       if (i > 0) {
@@ -483,14 +478,29 @@ class DeviceSource extends ChangeNotifier {
         _syncingItem = folder;
         notifyListeners();
       }
-      collect(
-        await client.storageList(
-          ListRequest(path: folder.isEmpty ? kAppsRoot : '$kAppsRoot/$folder'),
-          timeout: const Duration(seconds: 20),
-          priority: FlipperRequestPriority.background,
-        ),
-        folder,
+      final dir = folder.isEmpty ? kAppsRoot : '$kAppsRoot/$folder';
+      final listing = await client.storageList(
+        ListRequest(path: dir),
+        timeout: const Duration(seconds: 20),
+        priority: FlipperRequestPriority.background,
       );
+      for (final f in listing.items.expand((item) => item.file)) {
+        if (f.name.isEmpty) continue;
+        if (f.type == File_FileType.DIR) {
+          folders.add(folder.isEmpty ? f.name : '$folder/${f.name}');
+          continue;
+        }
+        if (!f.name.endsWith('.fap')) continue;
+        final alias = aliasFromFapPath(f.name);
+        if (alias.isEmpty) continue;
+        out.add((
+          alias: alias,
+          folder: folder,
+          devicePath: '$dir/${f.name}',
+          md5: f.md5sum,
+          size: f.size,
+        ));
+      }
     }
     return (apps: out, complete: true);
   }
@@ -526,16 +536,19 @@ class DeviceSource extends ChangeNotifier {
 
   Future<void> launch(InstalledApp app) => engine.launchPath(app.path);
 
-  /// The copy of [app] where the mirror was found to have it, which need not be
-  /// under the folder [app] has on the device: see [_settleCopies].
-  io.File? _copyOf(InstalledApp app) {
-    final path = _local[app.alias]?.path ?? '';
-    return path.isEmpty ? null : io.File(path);
+  /// The copy of [app] in the mirror of the Flipper there is now.
+  ///
+  /// Not the path in [_local], which can still be about the one before: a
+  /// Flipper that connects after another is not announced as a new device.
+  Future<io.File?> _copyOf(InstalledApp app) async {
+    final name = await _deviceName();
+    if (name == null) return null;
+    return _copyIn(await _backupDir(name), app.folder, app.alias);
   }
 
   Future<bool> restore(InstalledApp app) async {
     final token = client.deviceToken;
-    final file = _copyOf(app);
+    final file = await _copyOf(app);
     if (file == null || !await file.exists()) return false;
     final bytes = await file.readAsBytes();
     final ok = await engine.restore(
@@ -568,9 +581,12 @@ class DeviceSource extends ChangeNotifier {
         final dir = await _backupDir(name);
         final file = _copyIn(dir, folder, alias);
         if (file != null) {
-          await _settleCopies(dir, {
-            alias: [file],
-          });
+          // Not for a file the user installed, which has no manifest: the same
+          // app in another folder is still on the card then, and so is its copy
+          // here.
+          if (manifests.byAlias(alias)?.path == devicePath) {
+            await _settleCopies(dir, [(alias: alias, file: file)]);
+          }
           await file.parent.create(recursive: true);
           await file.writeAsBytes(fapBytes, flush: true);
           localPath = file.path;
@@ -608,7 +624,7 @@ class DeviceSource extends ChangeNotifier {
   Future<void> deleteLocal(InstalledApp app) async {
     final token = client.deviceToken;
     try {
-      final file = _copyOf(app);
+      final file = await _copyOf(app);
       if (file != null && await file.exists()) await file.delete();
     } catch (_) {}
     if (token.isStale) return;
