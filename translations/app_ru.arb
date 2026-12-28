@@ -7127,11 +7127,20 @@
   },
   "paintManifestInvalid": "В манифесте не найдено анимаций",
   "@paintManifestInvalid": {
-    "description": "Shown when hand-edited manifest text holds no animation block."
+    "description": "The reason after 'Save failed: ' when hand-edited manifest text holds no animation block."
   },
   "paintManifestNameless": "{count, plural, one{{count} блок не указал анимацию и был пропущен} few{{count} блока не указали анимацию и были пропущены} many{{count} блоков не указали анимацию и были пропущены} other{{count} блока не указали анимацию и были пропущены}}",
   "@paintManifestNameless": {
-    "description": "Shown after applying hand-edited manifest text that held one or more paragraphs of settings with no Name: line. Those settings belong to no animation and are dropped.",
+    "description": "Shown for hand-edited manifest text that held one or more paragraphs of settings with no Name: line. Those settings belong to no animation and are dropped. After 'Save failed: ' when there was nothing else to apply, without it when the rest of the text was applied. paintManifestUnknown can follow on the next line.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "paintManifestUnknown": "{count, plural, one{{count} анимации из манифеста нет в приложении, она пропущена} few{{count} анимаций из манифеста нет в приложении, они пропущены} many{{count} анимаций из манифеста нет в приложении, они пропущены} other{{count} анимации из манифеста нет в приложении, они пропущены}}",
+  "@paintManifestUnknown": {
+    "description": "Shown for hand-edited manifest text that names animations the app does not have, because of a typo or because they were never imported. After 'Save failed: ' when there was nothing else to apply, without it when the rest of the text was applied. When paintManifestNameless is shown too, this is a line of its own below it.",
     "placeholders": {
       "count": {
         "type": "int"
