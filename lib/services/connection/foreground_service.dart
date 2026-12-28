@@ -38,8 +38,9 @@ import 'link_service.dart';
 /// link back, and after that [LinkService] waits for the Flipper to come in
 /// range; a service stopped in between cannot be started again from there, and
 /// Android freezes the process about a minute later, with the wait in it
-/// (#805). So it stays for as long as [LinkService.awaits] the Flipper that was
-/// lost, saying so and with a button that ends the wait.
+/// (#805). So it stays while [LinkService.awaits] the Flipper that was lost,
+/// saying so and with a button that ends the wait - for [waitLimit], because it
+/// keeps the CPU awake all that time.
 ///
 /// Android-only. A no-op on every other platform (desktop processes are not
 /// throttled; iOS background BLE uses CoreBluetooth state restoration instead).
@@ -54,6 +55,14 @@ class BleForegroundService with WidgetsBindingObserver {
   @visibleForTesting
   factory BleForegroundService.forTest() =>
       BleForegroundService._(isAndroid: true);
+
+  /// How long the service stays for a lost Flipper with the app in the
+  /// background. Opening the app starts it over.
+  ///
+  /// The wait in [LinkService] is not ended with it: Android freezes the app
+  /// soon after, and the wait goes on once the user opens it.
+  @visibleForTesting
+  static const Duration waitLimit = Duration(minutes: 30);
 
   static const int _serviceId = 2002;
   static const String _channelId = 'ble_connection';
@@ -70,6 +79,10 @@ class BleForegroundService with WidgetsBindingObserver {
   // Whether the app is currently in the foreground. The FGS can only be started
   // while this is true.
   bool _foreground = true;
+  // Runs while [_device] is lost and the app is in the background.
+  Timer? _waitTimer;
+  // It ran out, and neither of the two has changed since.
+  bool _waitedOut = false;
   // What the notification says now, so that only a change is sent.
   _Notice? _shown;
   // Mirrors the actual foreground service running state so we never issue a
@@ -143,6 +156,8 @@ class BleForegroundService with WidgetsBindingObserver {
     _sub = null;
     _links.removeListener(_decide);
     FlutterForegroundTask.removeTaskDataCallback(_onButton);
+    _waitTimer?.cancel();
+    _waitTimer = null;
     _wantRunning = false;
     _sync();
   }
@@ -152,8 +167,9 @@ class BleForegroundService with WidgetsBindingObserver {
     final wasForeground = _foreground;
     _foreground = state == AppLifecycleState.resumed;
     // Returning to the foreground is the only moment a deferred start can
-    // actually go through ("как только возвращаюсь в графику").
-    if (_foreground && !wasForeground) _sync();
+    // actually go through ("как только возвращаюсь в графику"). Leaving it is
+    // when the time for the wait starts to count.
+    if (_foreground != wasForeground) _decide();
   }
 
   void _onState(FlipperConnectionState state) {
@@ -174,10 +190,29 @@ class BleForegroundService with WidgetsBindingObserver {
     // front: a link that ends there can leave another one up behind it.
     final linked = _client.sessions.any((s) => s.connected || s.connecting);
     final device = _device;
-    _wantRunning = linked || (device != null && _links.awaits(device));
+    final awaited = device != null && _links.awaits(device);
     // Nothing is getting it back, so a wait that starts later is not for it.
-    if (!_wantRunning) _device = null;
+    if (!linked && !awaited) _device = null;
+    _timeWait();
+    _wantRunning = linked || (awaited && !_waitedOut);
     _sync();
+  }
+
+  // From the drop or from leaving the app, whichever came last. Not from each
+  // new wait: a Flipper at the edge of the range is dialled again and again,
+  // and would keep the phone awake for as long as it lies there.
+  void _timeWait() {
+    if (_foreground || !_isLost) {
+      _waitTimer?.cancel();
+      _waitTimer = null;
+      _waitedOut = false;
+      return;
+    }
+    _waitTimer ??= Timer(waitLimit, () {
+      _waitedOut = true;
+      LogService.info('[ForegroundService] waited long enough');
+      _decide();
+    });
   }
 
   // Whether [_device] is one to get back. Not while its link goes on behind

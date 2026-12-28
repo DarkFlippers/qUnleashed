@@ -706,6 +706,157 @@ void main() {
     });
   });
 
+  // On the fake clock of `testWidgets`, so everything that starts a timer is
+  // made in the case itself.
+  group('the time it stays for a lost Flipper', () {
+    const limit = BleForegroundService.waitLimit;
+    const almost = Duration(minutes: 29);
+    late FakeForegroundTask phone;
+    late BleForegroundService service;
+
+    void app(AppLifecycleState state) =>
+        service.didChangeAppLifecycleState(state);
+
+    /// Connected and in the background, and then lost for good.
+    Future<void> lost(WidgetTester tester) async {
+      phone = FakeForegroundTask();
+      final real = FlutterForegroundTaskPlatform.instance;
+      FlutterForegroundTaskPlatform.instance = phone;
+      addTearDown(() => FlutterForegroundTaskPlatform.instance = real);
+      addTearDown(FlutterForegroundTask.resetStatic);
+      const location = MethodChannel('flutter.baseflow.com/geolocator');
+      messenger.setMockMethodCallHandler(location, (_) async => 0);
+      addTearDown(() => messenger.setMockMethodCallHandler(location, null));
+
+      links = LinkService.forTest(client);
+      links.start(client);
+      service = BleForegroundService.forTest();
+      await service.start(
+        client,
+        permissions: PermissionCenter(),
+        links: links,
+      );
+      client.up(flipper);
+      await tester.pump(const Duration(seconds: 1));
+      app(AppLifecycleState.paused);
+      client.dropped(flipper);
+      await tester.pump(const Duration(seconds: 1));
+      client.gone();
+      await tester.pump(const Duration(seconds: 1));
+      expect(client.waits.single.open, isTrue, reason: 'premise');
+      expect(phone.running, isTrue, reason: 'premise');
+    }
+
+    /// Lets everything run out, so that no timer is left for the test binding
+    /// to complain about.
+    Future<void> end(WidgetTester tester) async {
+      service.stop();
+      links.dispose();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    // The wait itself is left on, for when the user opens the app.
+    testWidgets('is half an hour', (tester) async {
+      await lost(tester);
+
+      await tester.pump(almost);
+      expect(phone.running, isTrue);
+      await tester.pump(const Duration(minutes: 1));
+
+      expect(phone.running, isFalse);
+      expect(client.waits.single.open, isTrue);
+      await end(tester);
+    });
+
+    testWidgets('does not count with the app open', (tester) async {
+      await lost(tester);
+      app(AppLifecycleState.resumed);
+
+      await tester.pump(limit * 2);
+
+      expect(phone.running, isTrue);
+      await end(tester);
+    });
+
+    testWidgets('starts over when the app was opened', (tester) async {
+      await lost(tester);
+      await tester.pump(almost);
+
+      app(AppLifecycleState.resumed);
+      app(AppLifecycleState.paused);
+      await tester.pump(almost);
+      expect(phone.running, isTrue);
+      await tester.pump(const Duration(minutes: 1));
+
+      expect(phone.running, isFalse);
+      await end(tester);
+    });
+
+    testWidgets('starts over when the app is opened after it', (tester) async {
+      await lost(tester);
+      await tester.pump(limit);
+      expect(phone.running, isFalse, reason: 'premise');
+
+      app(AppLifecycleState.resumed);
+      await tester.pump(const Duration(seconds: 1));
+      expect(phone.running, isTrue);
+      expect(phone.title, 'Waiting for Flipper…');
+      app(AppLifecycleState.paused);
+      await tester.pump(almost);
+      expect(phone.running, isTrue);
+      await tester.pump(const Duration(minutes: 1));
+
+      expect(phone.running, isFalse);
+      await end(tester);
+    });
+
+    testWidgets('is over with the link back', (tester) async {
+      await lost(tester);
+      await tester.pump(almost);
+
+      client.up(flipper);
+      await tester.pump(limit * 2);
+      expect(phone.running, isTrue);
+      client.gone();
+      await tester.pump(almost);
+
+      expect(phone.running, isTrue, reason: 'half an hour for this loss too');
+      await end(tester);
+    });
+
+    testWidgets('does not start over with each dial that fails', (
+      tester,
+    ) async {
+      await lost(tester);
+      await tester.pump(almost);
+
+      client.dialling(flipper);
+      await tester.pump(const Duration(seconds: 5));
+      client.gone();
+      await tester.pump(const Duration(minutes: 1));
+
+      expect(phone.running, isFalse);
+      await end(tester);
+    });
+
+    // It would take the link that is being made down with it.
+    testWidgets('does not end a dial under way', (tester) async {
+      await lost(tester);
+      await tester.pump(almost);
+
+      client.dialling(flipper);
+      await tester.pump(const Duration(minutes: 2));
+      expect(phone.running, isTrue);
+      client.up(flipper);
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(phone.running, isTrue);
+      expect(phone.starts, 1);
+      expect(phone.title, 'Connected to b1');
+      await end(tester);
+    });
+  });
+
   group('the "Connection Lost" notification', () {
     const channel = MethodChannel('dexterous.com/flutter/local_notifications');
     late List<MethodCall> calls;
