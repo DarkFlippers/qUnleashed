@@ -252,6 +252,14 @@ void main() {
         tester.widget<CodeEditor>(find.byType(CodeEditor)).toolbarController,
         isA<EditorSelectionToolbarController>(),
       );
+      // Nor would it notice the keys going back to a cut that does not wait
+      // for the copy (#224).
+      expect(
+        tester
+            .widget<CodeEditor>(find.byType(CodeEditor))
+            .shortcutOverrideActions,
+        containsPair(CodeShortcutCutIntent, anything),
+      );
 
       await _closeEditor(tester);
     });

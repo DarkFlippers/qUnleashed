@@ -14,6 +14,8 @@ import 'package:qunleashed/pages/flibler/project/page.dart';
 import 'package:qunleashed/services/flipper_activity.dart';
 
 import 'firmware_fixture.dart';
+import 'kept_lines.dart';
+import 'unopenable_prefs.dart';
 import 'view_size.dart';
 
 /// A Flipper whose task queue holds every task until [release] completes.
@@ -174,6 +176,24 @@ void main() {
 
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getStringList('flibler_recent_sources'), hasLength(1));
+  });
+
+  // A settings file full of zeros, which a power cut leaves on Windows, was
+  // reported as a crash each time the page opened. #224
+  testWidgets('the project page opens when the settings cannot be read', (
+    tester,
+  ) async {
+    useUnopenablePrefs();
+    recordKeptLines();
+    sizeView(tester, const Size(900, 1400));
+    final (device, _) = mountedDevice();
+
+    await tester.pumpWidget(wrapWithDevice(const FliblerProjectPage(), device));
+    await tester.pumpAndSettle();
+
+    expect(find.text('BUILD'), findsOneWidget);
+    expect(keptAbout('recent projects unreadable'), hasLength(1));
+    await closeDevice(tester, device);
   });
 
   // Embedded plugins are built before the app that carries them, and were taken

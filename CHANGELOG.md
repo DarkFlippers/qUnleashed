@@ -27,3 +27,4 @@
 - Pixel Draw: **The manifest editor says what it could not use, and stays open when that is everything** (by @mishamyte | PR #803 | Closes #799)
 - Archive: **On Android, the emulate page, the map and the infrared settings no longer close a file opened over them** (by @mishamyte | PR #812 | Closes #811)
 - Apps: **The update check follows the catalog mode, so no app is marked by mistake or left out** (by @mishamyte | PR #802 | Closes #801)
+- Editor: **Cut no longer loses text that is too long for the clipboard** (by @mishamyte | PR #814)
