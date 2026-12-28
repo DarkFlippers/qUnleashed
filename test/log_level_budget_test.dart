@@ -21,7 +21,7 @@
 //
 //  * A one-line wrapper - `void _log(m) => LogService.info(m)` called from a
 //    catch. Undetectable without following the call graph.
-//    lib/pages/devices/firmware/installer.dart:25 is one, and #119 is the
+//    lib/pages/devices/firmware/installer.dart:33 is one, and #119 is the
 //    failure that goes through it.
 //  * `finally { LogService.info(...) }`, the same failure in the block next
 //    door. Counting it would change what the number means, so it does not.
