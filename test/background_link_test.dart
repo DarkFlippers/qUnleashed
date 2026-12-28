@@ -44,6 +44,9 @@ class FakeForegroundTask extends FlutterForegroundTaskPlatform {
   /// When set, an update fails with it.
   Object? updateThrows;
 
+  /// When set, an update is not answered before the case completes it.
+  Completer<void>? holdsUpdate;
+
   /// When set, the notification prompt stays open until the case answers it.
   Completer<NotificationPermission>? prompt;
 
@@ -102,6 +105,7 @@ class FakeForegroundTask extends FlutterForegroundTaskPlatform {
     Function? callback,
   }) async {
     updates++;
+    await holdsUpdate?.future;
     if (updateThrows case final error?) throw error;
     _show(notificationTitle, notificationText, notificationButtons, callback);
   }
@@ -181,6 +185,18 @@ void main() {
     late FakeForegroundTask phone;
     late BleForegroundService service;
 
+    /// A new service in place of the one there is, as a new process has.
+    Future<void> startAnew({LinkService? from}) async {
+      service.stop();
+      service = BleForegroundService.forTest();
+      await service.start(
+        client,
+        permissions: PermissionCenter(),
+        links: from ?? links,
+      );
+      await pumpEventQueue();
+    }
+
     setUp(() async {
       phone = FakeForegroundTask();
       final real = FlutterForegroundTaskPlatform.instance;
@@ -195,24 +211,8 @@ void main() {
       addTearDown(links.dispose);
       service = BleForegroundService.forTest();
       addTearDown(() => service.stop());
-      await service.start(
-        client,
-        permissions: PermissionCenter(),
-        links: links,
-      );
+      await startAnew();
     });
-
-    /// A new service in place of the one from `setUp`, as a new process has.
-    Future<void> startAnew({LinkService? from}) async {
-      service.stop();
-      service = BleForegroundService.forTest();
-      await service.start(
-        client,
-        permissions: PermissionCenter(),
-        links: from ?? links,
-      );
-      await pumpEventQueue();
-    }
 
     /// Connected, and then the app sent to the background.
     Future<void> connectedInBackground([FlipperDevice? device]) async {
@@ -236,6 +236,7 @@ void main() {
 
       expect(phone.title, 'Connected to b1');
       expect(phone.buttons, isEmpty);
+      expect(phone.updates, 0, reason: 'it was started with all of this');
       expect(
         phone.icon?.metaDataName,
         NotificationCenter.androidIconMetaData,
@@ -434,6 +435,24 @@ void main() {
       expect(client.waits, hasLength(2));
     });
 
+    // flipperlib goes ahead with the connect when the wait does not let go.
+    test('waits again when the dial fails before the old wait ends', () async {
+      await lostInBackground();
+      final old = client.waits.single..letsGoSlowly = true;
+
+      unawaited(old.cancel());
+      client.dialling(flipper);
+      await pumpEventQueue();
+      client.gone(reason: null);
+      await settle();
+      old.answer(false);
+      await pumpEventQueue();
+
+      expect(client.waits, hasLength(2));
+      expect(client.waits.last.open, isTrue);
+      expect(phone.running, isTrue);
+    });
+
     test('waits for a Flipper a widget connected after a Disconnect', () async {
       await KnownDevicesStore.instance.remember(flipper);
       await links.disconnectDevice(flipper, id: 'b1', link: FlipperLink.ble);
@@ -542,6 +561,36 @@ void main() {
       expect(phone.text, 'Lost connection to b1');
     });
 
+    test('names the Flipper it lost with another one still up', () async {
+      await connectedInBackground();
+
+      client.gone();
+      client.sessions = [held(ble('b2'), active: false)];
+      await pumpEventQueue();
+
+      expect(phone.title, 'Waiting for Flipper…');
+      expect(phone.text, 'Lost connection to b1');
+    });
+
+    // Android would not let it start again.
+    test('is not stopped for a link that is back by then', () async {
+      await DeviceSettings.instance.setAutoConnectBle(false);
+      await connectedInBackground();
+      final update = phone.holdsUpdate = Completer();
+      client.dropped(flipper);
+      await pumpEventQueue();
+      client.gone();
+      await settle();
+
+      client.up(flipper);
+      await settle();
+      update.complete();
+      await pumpEventQueue();
+
+      expect(phone.running, isTrue);
+      expect(phone.starts, 1);
+    });
+
     test('stays for a link behind the one that ended', () async {
       await connectedInBackground(usb('A'));
 
@@ -599,7 +648,7 @@ void main() {
 
       await startAnew();
       expect(phone.running, isTrue);
-      expect(phone.title, 'Connected to Flipper Zero');
+      expect(phone.title, 'Connected to b1');
       client.dropped(flipper);
       await pumpEventQueue();
       phone.press();
@@ -710,8 +759,10 @@ void main() {
     ) async {
       await connected(tester);
 
+      // Longer than flipperlib leaves between the two, so that each of them
+      // has to hold it back.
       client.dropped(flipper);
-      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(seconds: 5));
       client.dialling(flipper);
       await tester.pump(const Duration(seconds: 80));
       client.up(flipper);

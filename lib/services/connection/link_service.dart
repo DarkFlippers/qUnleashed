@@ -486,17 +486,17 @@ class LinkService extends ChangeNotifier {
       ? null
       : _known.lastDevice;
 
-  /// The Flipper this service connects by itself once it comes in range, or
-  /// null when it would not, or has stopped trying.
+  /// Whether this service connects [device] by itself once it comes in range,
+  /// and has not stopped trying.
   ///
   /// About the time with no link: it does not ask whether there is one. And
   /// for the whole of that time, where [LinkEntry.waiting] has gaps - before
   /// the wait starts, while the Flipper it found is dialled, and until the
   /// next one starts when that dial fails. `BleForegroundService` keeps the
-  /// app running on this, and a null in one of those gaps would stop it for
+  /// app running on this, and a no in one of those gaps would stop it for
   /// good.
-  KnownDevice? get awaited =>
-      _client == null || _waitEnded ? null : _remembered;
+  bool awaits(FlipperDevice device) =>
+      _client != null && !_waitEnded && (_remembered?.matches(device) ?? false);
 
   /// Whether the wait is on for a Flipper that cannot be heard now, because
   /// Bluetooth is off or this app may not use it.
@@ -1158,6 +1158,8 @@ class LinkService extends ChangeNotifier {
       );
     }
 
+    if (sessions.any((s) => s.connected || s.connecting)) _waitEnded = false;
+
     notifyListeners();
     _scheduleReconcile();
   }
@@ -1231,7 +1233,6 @@ class LinkService extends ChangeNotifier {
     if (_userDisconnectedKey == key) _userDisconnectedKey = null;
     _clearAutoFailure(key);
     _waitStopped = false;
-    _waitEnded = false;
     _refusedDials = 0;
   }
 
@@ -1341,8 +1342,6 @@ class LinkService extends ChangeNotifier {
     // waited for the radio and its queue: a reconcile in between would arm
     // the wait the dial just stopped, a pending connect beside it.
     final last = _remembered;
-    // For a link nobody asked this service for: [_askedFor] has the others.
-    if (held) _waitEnded = false;
     if (held ||
         _activity.containsValue(LinkActivity.connecting) ||
         last == null) {
@@ -1366,7 +1365,12 @@ class LinkService extends ChangeNotifier {
   /// debounce - nothing is bursting, and the Flipper has just come back into
   /// fast advertising for the dial to find.
   void _armWait(KnownDevice target) {
-    if (_bleWait?.id == target.id) return;
+    // One a connect called off can still be on its way out when that connect
+    // has failed already, and then nobody would be waiting.
+    final running = _bleWait;
+    if (running != null && running.id == target.id && !running.isCancelled) {
+      return;
+    }
     _stopWaiting();
     final wait = _c.waitForBleAddress(target.id);
     _bleWait = wait;
@@ -1382,17 +1386,17 @@ class LinkService extends ChangeNotifier {
         // Stopped or replaced meanwhile, by something that has already put
         // the row back.
         if (!identical(_bleWait, wait)) return;
-        // One called off by a connect is not over: that connect makes a
-        // session, whose end asks for the reconcile that waits again. A
-        // home-screen widget's comes this way, past [_byHand]. Before the
-        // next line, which tells the listeners.
+        // Not found is a wait flipperlib ended. It is over when there is no
+        // adapter, when the client stopped reconnecting a link that kept
+        // dropping, and when the wait itself failed, which flipperlib reports
+        // as an error. It is not when a connect to this Flipper called it off,
+        // as a home-screen widget's does: that makes a session, whose end asks
+        // for the reconcile that waits again. Neither is a reason to start
+        // another one here.
+        //
+        // Before the next line, which tells the listeners.
         _waitEnded = !found && !wait.isCancelled;
         _stopWaiting();
-        // Not found is a wait flipperlib ended: a connect to this Flipper
-        // called it off, there is no adapter, the client stopped reconnecting
-        // a link that kept dropping, or the wait itself failed, which
-        // flipperlib reports as an error. None is a reason to start another
-        // one now; the next reconcile decides.
         if (!found) return;
         // The wait is its own number and not part of the connect's span:
         // `device.connect.auto` times the dial from here, which is the part

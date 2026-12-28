@@ -38,8 +38,8 @@ import 'link_service.dart';
 /// link back, and after that [LinkService] waits for the Flipper to come in
 /// range; a service stopped in between cannot be started again from there, and
 /// Android freezes the process about a minute later, with the wait in it
-/// (#805). So it stays for as long as [LinkService.awaited] is the Flipper
-/// that was lost, saying so and with a button that ends the wait.
+/// (#805). So it stays for as long as [LinkService.awaits] the Flipper that was
+/// lost, saying so and with a button that ends the wait.
 ///
 /// Android-only. A no-op on every other platform (desktop processes are not
 /// throttled; iOS background BLE uses CoreBluetooth state restoration instead).
@@ -67,8 +67,6 @@ class BleForegroundService with WidgetsBindingObserver {
   // The desired state: a session live or being (re)established, or the wait
   // for the one that was lost.
   bool _wantRunning = false;
-  // [_device]'s, or while there is none, that of the Flipper being dialled.
-  String _deviceName = 'Flipper Zero';
   // Whether the app is currently in the foreground. The FGS can only be started
   // while this is true.
   bool _foreground = true;
@@ -125,6 +123,8 @@ class BleForegroundService with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _sub = client.connectionStream.listen(_onState);
     links.addListener(_decide);
+    FlutterForegroundTask.initCommunicationPort();
+    FlutterForegroundTask.addTaskDataCallback(_onButton);
     // A fresh isolate may find a service left over from a previous process
     // (task removal restarts it sticky). Adopt its actual running state so the
     // reconcile below stops it unless a live session backs it — the
@@ -157,11 +157,7 @@ class BleForegroundService with WidgetsBindingObserver {
   }
 
   void _onState(FlipperConnectionState state) {
-    final device = state.device;
-    if (device != null && (state.connected || _device == null)) {
-      if (device.name.isNotEmpty) _deviceName = device.name;
-    }
-    if (state.connected) _device = device;
+    if (state.connected) _device = state.device;
     _decide();
   }
 
@@ -178,9 +174,7 @@ class BleForegroundService with WidgetsBindingObserver {
     // front: a link that ends there can leave another one up behind it.
     final linked = _client.sessions.any((s) => s.connected || s.connecting);
     final device = _device;
-    final awaited =
-        device != null && (_links.awaited?.matches(device) ?? false);
-    _wantRunning = linked || awaited;
+    _wantRunning = linked || (device != null && _links.awaits(device));
     // Nothing is getting it back, so a wait that starts later is not for it.
     if (!_wantRunning) _device = null;
     _sync();
@@ -191,12 +185,13 @@ class BleForegroundService with WidgetsBindingObserver {
   bool get _isLost {
     final device = _device;
     return device != null &&
-        !_client.sessions.any(
-          (s) =>
-              s.connected &&
-              s.device.id == device.id &&
-              s.device.link == device.link,
-        );
+        !_client.isDeviceConnected(device.id, link: device.link);
+  }
+
+  // [_device]'s, or while there is none, that of the Flipper being dialled.
+  String get _deviceName {
+    final name = (_device ?? _client.connectingDevice)?.name ?? '';
+    return name.isEmpty ? 'Flipper Zero' : name;
   }
 
   // The button on the notification, by way of [_ButtonHandler]. Nothing when
@@ -247,8 +242,6 @@ class BleForegroundService with WidgetsBindingObserver {
   void _ensureInitialized() {
     if (_initialized) return;
     _initialized = true;
-    FlutterForegroundTask.initCommunicationPort();
-    FlutterForegroundTask.addTaskDataCallback(_onButton);
     FlutterForegroundTask.init(
       androidNotificationOptions: AndroidNotificationOptions(
         channelId: _channelId,
@@ -431,8 +424,6 @@ class BleForegroundService with WidgetsBindingObserver {
   Future<void> _updateNotification() async {
     final notice = _notice;
     if (!_serviceRunning || notice == _shown) return;
-    // For a service taken over in [start], which this has not started.
-    _ensureInitialized();
     final result = await FlutterForegroundTask.updateService(
       notificationTitle: notice.title,
       notificationText: notice.text,

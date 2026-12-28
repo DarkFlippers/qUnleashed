@@ -116,6 +116,14 @@ mixin LinkFeedFake implements FlipperClient {
   FlipperDevice? get connectingDevice => null;
 
   @override
+  bool isDeviceConnected(String id, {FlipperLink? link}) => sessions.any(
+    (s) =>
+        s.connected &&
+        s.device.id == id &&
+        (link == null || s.device.link == link),
+  );
+
+  @override
   bool isFlipperDevice(FlipperDevice device) => true;
 
   @override
