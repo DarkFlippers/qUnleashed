@@ -154,7 +154,7 @@ void main() {
     });
   });
 
-  group('text that names nothing', () {
+  group('text that names nothing here', () {
     // Distinct from "nothing was selected": a manifest with no blocks at all
     // is a paste that went wrong, and clearing the pack over it would lose
     // the user's selection to a mistake.
@@ -165,6 +165,18 @@ void main() {
 
       expect(result.applied, 0);
       expect(entryOf('A').selected, isTrue);
+    });
+
+    test('leaves the pack alone when it names only other animations', () {
+      manager.seedItems([item('A', selected: true, weight: 3)]);
+
+      final result = manager.applyManifest(
+        manifestOf([ManifestEntry(name: 'Gone')]),
+      );
+
+      expect(result.applied, 0);
+      expect(entryOf('A').selected, isTrue);
+      expect(entryOf('A').weight, 3);
     });
 
     test('still reports a paragraph that named no animation', () {

@@ -269,7 +269,8 @@ class ProjectManagerController extends ChangeNotifier {
   );
 
   /// Applies hand-edited manifest text: every animation listed there joins the
-  /// pack with the settings from the text, everything else leaves it.
+  /// pack with the settings from the text, everything else leaves it. Text
+  /// that lists none of the animations here changes nothing.
   ///
   /// Reports how many of the listed animations exist locally, and how many
   /// paragraphs of the text belonged to no animation at all - those are
@@ -277,7 +278,7 @@ class ProjectManagerController extends ChangeNotifier {
   ManifestApplied applyManifest(String text) {
     final read = DolphinManifest.parse(text);
     final parsed = read.entries;
-    if (parsed.isEmpty) {
+    if (!_items.any((item) => parsed.containsKey(item.entry.name))) {
       return ManifestApplied(applied: 0, nameless: read.nameless);
     }
     var applied = 0;
