@@ -365,7 +365,7 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
     }
     final savedPath = target.localPath;
     if (_openedInPickMode) {
-      Navigator.of(context).maybePop(true);
+      closeOwnRoute(context);
       return;
     }
     setState(() {

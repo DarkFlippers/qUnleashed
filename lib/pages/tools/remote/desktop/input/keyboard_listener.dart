@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../../components/navigation.dart';
 import '../models/models.dart';
 
 const Duration _kRepeatGap = Duration(milliseconds: 60);
@@ -91,7 +92,9 @@ class _RemoteKeyboardListenerState extends State<RemoteKeyboardListener> {
   @override
   Widget build(BuildContext context) {
     return Focus(
-      autofocus: true,
+      // Remote control can come up under a file from another app, which must
+      // not lose the keyboard while it is typed in.
+      autofocus: isTopRoute(context),
       onKeyEvent: (_, event) => _onKey(event),
       child: widget.child,
     );

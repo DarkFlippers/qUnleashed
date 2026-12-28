@@ -23,9 +23,6 @@ class _Client extends FakeAppClient {
 
   final bool connecting;
   final sizes = <String, int>{};
-
-  /// Holds the answer to `appExit` until completed, when set: a slow stop.
-  Completer<void>? exitHeld;
   final _events = StreamController<FlipperConnectionState>.broadcast();
 
   @override
@@ -58,7 +55,6 @@ class _Client extends FakeAppClient {
     bool interleavable = false,
     bool pipelined = true,
   }) async {
-    if (request.hasAppExitRequest()) await exitHeld?.future;
     if (request.hasStorageStatRequest()) {
       final path = request.storageStatRequest.path;
       calls.add('storageStat($path)');
@@ -324,7 +320,7 @@ void main() {
         'ends', () async {
       final device = FlipperReaderKeyDevice(client);
       await device.startEmulation('/ext/nfc/x.nfc', onLive: (_) {});
-      client.exitHeld = Completer();
+      client.exitGate = Completer();
       // As after the link went: nobody waits for this stop.
       final stopping = device.stopEmulation();
       await pumpEventQueue();
@@ -335,7 +331,7 @@ void main() {
       );
       await pumpEventQueue();
 
-      client.exitHeld!.complete();
+      client.exitGate!.complete();
       await stopping;
       await starting;
       client.push('Sec 0 key A ok\n');

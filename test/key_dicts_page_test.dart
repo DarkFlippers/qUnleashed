@@ -35,6 +35,7 @@ import 'documents_root_fakes.dart' show useTempRoot;
 import 'firmware_fixture.dart' show closeDevice, mountedDevice, wrapWithDevice;
 import 'hex_input_helpers.dart';
 import 'key_dict_fakes.dart';
+import 'open_above.dart';
 import 'replay_frame.dart';
 import 'view_size.dart';
 
@@ -1810,22 +1811,6 @@ void main() {
   });
 
   group('a page above the tool', () {
-    /// Opens [page] the way a file from another app is opened: over whatever
-    /// is on screen. Gives it the time [slide] to come in.
-    Future<void> openAbove(
-      WidgetTester tester,
-      Widget page, {
-      Duration slide = const Duration(seconds: 1),
-    }) async {
-      unawaited(
-        tester
-            .state<NavigatorState>(find.byType(Navigator))
-            .push(MaterialPageRoute<void>(builder: (_) => page)),
-      );
-      await tester.pump();
-      await tester.pump(slide);
-    }
-
     Widget other(String name) => Scaffold(appBar: AppBar(title: Text(name)));
 
     /// Has the page called [name] ask something. The list gets the answer.

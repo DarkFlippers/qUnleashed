@@ -7,6 +7,7 @@ import '../../../services/permissions/permission.dart';
 import '../../../services/permissions/scope.dart';
 import '../../../theme/theme.dart';
 import '../../../components/dialogs/storage_permission.dart';
+import '../../../components/navigation.dart';
 import '../../../components/notice.dart';
 import '../../../components/notification.dart';
 import '../../../components/permission_notice.dart';
@@ -144,7 +145,7 @@ class _IrLibSettingsDialogState extends State<IrLibSettingsDialog> {
     final ok = await _persistFields();
     if (!mounted) return;
     setState(() => _saving = false);
-    if (ok) Navigator.of(context).pop();
+    if (ok) closeOwnRoute(context);
   }
 
   @override

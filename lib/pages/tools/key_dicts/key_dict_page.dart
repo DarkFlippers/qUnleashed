@@ -1590,15 +1590,7 @@ class _DisconnectedDialogState extends State<_DisconnectedDialog> {
   }
 
   void _onChanged() {
-    if (!mounted || !widget.controller.connected) return;
-    final route = ModalRoute.of(context);
-    if (route == null || !route.isActive) return;
-    if (route.isCurrent) {
-      Navigator.of(context).pop();
-    } else {
-      // What was opened over it is not this dialog's to close.
-      Navigator.of(context).removeRoute(route);
-    }
+    if (mounted && widget.controller.connected) closeOwnRoute(context);
   }
 
   @override
