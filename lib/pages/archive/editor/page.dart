@@ -17,6 +17,7 @@ import '../../../services/guarded.dart';
 import '../../../services/logging.dart';
 import '../../../services/storage/overwrite.dart';
 import '../../../theme/theme.dart';
+import 'clipboard.dart';
 import 'document.dart';
 import 'find_panel.dart';
 import 'hex/binary.dart';
@@ -512,6 +513,7 @@ class _TextEditorPageState extends State<TextEditorPage> {
           foreground: colors.onAccent,
         ),
         toolbarController: toolbar,
+        shortcutOverrideActions: editorClipboardActions(context, _controller),
       ),
     );
   }

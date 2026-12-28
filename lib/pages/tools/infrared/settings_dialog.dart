@@ -88,7 +88,8 @@ class _IrLibSettingsDialogState extends State<IrLibSettingsDialog> {
     }
     setState(() => _urlError = null);
     final cur = widget.controller.settings;
-    if (cur.owner == ref.owner &&
+    if (widget.controller.settingsKept &&
+        cur.owner == ref.owner &&
         cur.repo == ref.repo &&
         cur.branch == ref.branch &&
         cur.githubToken == _tokenCtrl.text.trim()) {
@@ -102,6 +103,15 @@ class _IrLibSettingsDialogState extends State<IrLibSettingsDialog> {
         githubToken: _tokenCtrl.text.trim(),
       ),
     );
+    if (!widget.controller.settingsKept && mounted) {
+      context.showNotification(
+        context.l10n.fmFailedBecause(
+          context.l10n.editorSaveFailed,
+          widget.controller.lastFailure ?? '',
+        ),
+        type: QNotificationType.error,
+      );
+    }
     return true;
   }
 

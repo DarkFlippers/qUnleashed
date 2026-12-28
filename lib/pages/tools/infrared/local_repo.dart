@@ -325,9 +325,8 @@ class IrLibLocalRepo {
   /// answers exists() on the resources folder in shared storage and then
   /// refuses the listing with errno 1. It used to leave `_recoverInterrupted`
   /// as a throw, which `guarded` reported as a failed ambient service
-  /// (QUNLEASHED-J) - and which `IrLibController.initialize`, awaiting the same
-  /// memoised pass with no catch of its own, let break the IR page for the rest
-  /// of the session.
+  /// (QUNLEASHED-J) - and which broke the IR page for the rest of the session,
+  /// whose controller awaited the same memoised pass with no catch of its own.
   ///
   /// Only here, and only this exception. `_deleteAll` needs the throw for the
   /// reason [_supersededTrees] gives, and ENOTDIR - `irlib` left as a file by a
@@ -450,12 +449,21 @@ class IrLibLocalRepo {
   /// page until the user answers — so "startup already did it" is not something
   /// a page opening can assume. Anyone who needs the answer awaits the same
   /// future rather than starting a second pass.
+  ///
+  /// A pass that failed or could not look is not kept: the permission refused
+  /// at launch may have been given since, and the next one to ask tries again.
   static Future<io.Directory?> recoverStranded() =>
       _startupPass ??= _recoverStranded();
   static Future<io.Directory?>? _startupPass;
 
-  static Future<io.Directory?> _recoverStranded() async =>
-      recoverInterrupted(await IrLibLocalRepo().resolveRoot());
+  static Future<io.Directory?> _recoverStranded() async {
+    try {
+      return await recoverInterrupted(await IrLibLocalRepo().resolveRoot());
+    } catch (_) {
+      _startupPass = null;
+      rethrow;
+    }
+  }
 
   /// Where an interrupted refresh left the library when it could not be put
   /// back, or null when there is nothing to report.
@@ -491,11 +499,14 @@ class IrLibLocalRepo {
     // Nothing can be repaired or swept without the listing, and the record has
     // to survive: clearing it would take the notice off the settings dialog
     // while the tree it names is still the only copy of the library on disk.
-    // The startup pass is memoised and runs before anything else, so there the
-    // record is still null and the two readings coincide; what this protects is
-    // the download() route, which reaches here again with a strand already on
-    // the dialog.
-    if (superseded == null) return _stranded.value;
+    // The first pass runs before anything else, so there the record is still
+    // null and the two readings coincide; what this protects is the passes
+    // after it, download()'s and the next page's, which reach here with a
+    // strand already on the dialog.
+    if (superseded == null) {
+      _startupPass = null;
+      return _stranded.value;
+    }
 
     // The newest is the one the interrupted swap set aside; anything older is
     // a background delete that never finished.

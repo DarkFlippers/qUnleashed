@@ -26,19 +26,44 @@ import 'notification.dart';
 /// Not in `share.dart`, which is a leaf over `dart:io` and `pasteboard`:
 /// putting this beside it would make every caller of `copyFileToClipboard`
 /// drag in the notification overlay and the localization table.
-Future<void> copyTextToClipboard(
+///
+/// Tells whether it went, for a caller that takes the text away afterwards.
+Future<bool> copyTextToClipboard(
   BuildContext context,
   String text, {
   String? message,
   String Function(String reason)? failedMessage,
   QNotificationType type = QNotificationType.good,
 }) async {
+  final copied = await tryCopy(
+    context,
+    '${text.length} characters',
+    () => Clipboard.setData(ClipboardData(text: text)),
+    failedMessage: failedMessage,
+  );
+  if (copied && context.mounted) {
+    context.showNotification(message ?? context.l10n.commonCopied, type: type);
+  }
+  return copied;
+}
+
+/// Runs [copy], which puts something on the clipboard, and says why when that
+/// failed. Tells whether it went.
+///
+/// Says nothing when it did: for the text editor, where the system's own copy
+/// is silent too. [what] is for the log, after "copying".
+Future<bool> tryCopy(
+  BuildContext context,
+  String what,
+  Future<void> Function() copy, {
+  String Function(String reason)? failedMessage,
+}) async {
   try {
-    await Clipboard.setData(ClipboardData(text: text));
+    await copy();
+    return true;
   } catch (e, st) {
     LogService.caught(
-      '[Clipboard] copying ${text.length} characters failed: '
-      '${LogService.describe(e, st)}',
+      '[Clipboard] copying $what failed: ${LogService.describe(e, st)}',
     );
     if (context.mounted) {
       final reason = failureReason(e);
@@ -47,8 +72,6 @@ Future<void> copyTextToClipboard(
         type: QNotificationType.error,
       );
     }
-    return;
+    return false;
   }
-  if (!context.mounted) return;
-  context.showNotification(message ?? context.l10n.commonCopied, type: type);
 }

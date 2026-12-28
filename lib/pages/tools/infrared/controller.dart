@@ -8,7 +8,9 @@ import 'package:flutter/foundation.dart';
 
 import '../../../services/progress_throttle.dart';
 import '../../../services/archive/storage.dart';
+import '../../../services/guarded.dart';
 import '../../../components/archive/category.dart';
+import '../../../components/notification.dart' show failureReason;
 import 'api.dart';
 import 'local_repo.dart';
 import 'models.dart';
@@ -106,21 +108,37 @@ class IrLibController extends ChangeNotifier {
   Future<void> initialize() async {
     _deviceName = _client.getName() ?? '';
     _settings = await _settingsStorage.load();
-    final root = await _localRepo.resolveRoot();
-    // Before asking, not after. The launch pass is unawaited, so without this
-    // the answer can be read while the library is still sitting under the name
-    // an interrupted swap gave it — and this result is latched for the life of
-    // the controller, so losing that race offers DOWNLOAD for the whole
-    // session over a library that is on disk. Memoised, so this awaits the
-    // pass already running rather than starting a second one.
-    await IrLibLocalRepo.recoverStranded();
-    _localAvailable = await _localRepo.exists();
-    if (_settings.localPath != root.path) {
-      _settings = _settings.copyWith(localPath: root.path);
-      await _settingsStorage.save(_settings);
-    }
+    await _findLocalLibrary();
     _rebuildApi();
     await openPath('');
+  }
+
+  /// Looks for the library on this device.
+  ///
+  /// Never throws: a folder that cannot be reached is a library that is not
+  /// there, and the one online can still be listed. #224
+  Future<void> _findLocalLibrary() async {
+    try {
+      final root = await _localRepo.resolveRoot();
+      // Before asking, not after: an interrupted swap may have left the
+      // library under another name, and this answer holds for as long as the
+      // page is open. A repair that fails does not stop the question - a
+      // library that needed none is still there.
+      await guarded(
+        '[IRLib] repairing the library',
+        IrLibLocalRepo.recoverStranded,
+      );
+      _localAvailable = await _localRepo.exists();
+      // Not written down: it is resolved again each time the page opens, and a
+      // write here is one more thing that can keep the library off the page.
+      _settings = _settings.copyWith(localPath: root.path);
+    } catch (e, st) {
+      _localAvailable = false;
+      LogService.warn(
+        '[IRLib] could not look for a library here: '
+        '${LogService.describe(e, st)}',
+      );
+    }
   }
 
   Future<bool> downloadLocalRepo() async {
@@ -143,7 +161,6 @@ class IrLibController extends ChangeNotifier {
         },
       );
       _settings = _settings.copyWith(localPath: dir.path);
-      await _settingsStorage.save(_settings);
       _localAvailable = true;
       _rebuildApi();
       _path = '';
@@ -183,10 +200,25 @@ class IrLibController extends ChangeNotifier {
     }
   }
 
+  /// Whether [settings] are what the next start will find.
+  bool get settingsKept => _settingsKept;
+  bool _settingsKept = true;
+
+  /// Opens the library as [next] says, even when that cannot be written down:
+  /// then [settingsKept] is false and [lastFailure] says why. #224
   Future<void> updateSettings(IrLibSettings next) async {
     _settings = next;
-    await _settingsStorage.save(next);
-    _localAvailable = await _localRepo.exists();
+    try {
+      await _settingsStorage.save(next);
+      _settingsKept = true;
+    } catch (e, st) {
+      _settingsKept = false;
+      _lastFailure = failureReason(e);
+      LogService.warn(
+        '[IRLib] the settings were not saved: ${LogService.describe(e, st)}',
+      );
+    }
+    await _findLocalLibrary();
     _rebuildApi();
     _path = '';
     _searchQuery = '';

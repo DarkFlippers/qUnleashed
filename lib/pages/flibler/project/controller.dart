@@ -11,6 +11,7 @@ import 'package:flipperlib/flipperlib.dart' hide File;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../services/logging.dart';
 import '../../../services/settings/persist.dart';
 import '../../../services/storage/picker_memory.dart';
 
@@ -201,10 +202,17 @@ class FliblerProjectController extends ChangeNotifier {
     _buildFailure = null;
   }
 
+  /// Never throws: the page asks for the list when it opens and has nothing to
+  /// say about a failure. Without it the page works, only shorter. #224
   Future<void> loadRecent() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getStringList(kFliblerRecentPrefsKey) ?? const [];
-    _recent = [for (final entry in raw) ?FliblerRecentSource.decode(entry)];
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getStringList(kFliblerRecentPrefsKey) ?? const [];
+      _recent = [for (final entry in raw) ?FliblerRecentSource.decode(entry)];
+    } catch (e) {
+      LogService.warn('[Flibler] recent projects unreadable: $e');
+      return;
+    }
     notifyListeners();
   }
 

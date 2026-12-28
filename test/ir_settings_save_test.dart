@@ -16,8 +16,28 @@ class _SlowLibrary extends IrLibController {
 
   final listed = Completer<void>();
 
+  /// How often the settings were handed over.
+  int saves = 0;
+
+  IrLibSettings current = IrLibSettings();
+
   @override
-  Future<void> updateSettings(IrLibSettings next) => listed.future;
+  IrLibSettings get settings => current;
+
+  String? failure;
+
+  @override
+  String? get lastFailure => failure;
+
+  @override
+  bool get settingsKept => failure == null;
+
+  @override
+  Future<void> updateSettings(IrLibSettings next) {
+    saves++;
+    current = next;
+    return listed.future;
+  }
 }
 
 /// Save loads the library with the new settings, and the dialog closes once
@@ -47,6 +67,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(IrLibSettingsDialog), findsNothing);
     expect(find.text('library'), findsOneWidget);
+  });
+
+  // It is in use for now, so there is nothing to stay open for. #224
+  testWidgets('closes and says so when the setting was not kept', (
+    tester,
+  ) async {
+    await save(tester);
+
+    library.failure = 'disk full';
+    library.listed.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(IrLibSettingsDialog), findsNothing);
+    expect(find.textContaining('disk full'), findsOneWidget);
+
+    // Saving the same again is how a user tries once more.
+    unawaited(
+      IrLibSettingsDialog.show(tester.element(find.text('library')), library),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(library.saves, 2);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('leaves a file alone that was opened over it meanwhile', (

@@ -22,6 +22,7 @@ import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/logging.dart';
 import 'package:qunleashed/theme/theme.dart';
 
+import 'clipboard_fakes.dart';
 import 'kept_lines.dart';
 
 /// A button that copies, so the helper runs with a real `BuildContext`.
@@ -47,30 +48,6 @@ Widget wrap(String text, {String Function(String reason)? failedMessage}) =>
         ),
       ),
     );
-
-/// Answers `Clipboard.setData` with [refuse], or records what went through.
-///
-/// Returns the holder for the copied text so the success case can read it.
-List<String> mockClipboard(WidgetTester tester, {Object? refuse}) {
-  final copied = <String>[];
-  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-    SystemChannels.platform,
-    (call) async {
-      if (call.method == 'Clipboard.setData') {
-        if (refuse != null) throw refuse;
-        copied.add((call.arguments as Map)['text'] as String);
-      }
-      return null;
-    },
-  );
-  addTearDown(
-    () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      null,
-    ),
-  );
-  return copied;
-}
 
 void main() {
   testWidgets('a refused clipboard says so instead of going quiet', (
