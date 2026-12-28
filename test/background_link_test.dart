@@ -729,7 +729,6 @@ void main() {
       addTearDown(() => messenger.setMockMethodCallHandler(location, null));
 
       links = LinkService.forTest(client);
-      links.start(client);
       service = BleForegroundService.forTest();
       await service.start(
         client,
