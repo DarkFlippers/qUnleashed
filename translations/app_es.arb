@@ -1971,6 +1971,18 @@
   "@connectTapToSwitch": {
     "description": "Subtitle of a connected device that is not the active one."
   },
+  "usbOfferTitle": "Este Flipper también está conectado por cable",
+  "@usbOfferTitle": {
+    "description": "Heading of a notice on the Device page: the app talks to the Flipper over Bluetooth, and the same Flipper is plugged in with a USB cable too."
+  },
+  "usbOfferBody": "La aplicación sigue usando Bluetooth. Por USB, los archivos y las actualizaciones se transfieren varias veces más rápido.",
+  "@usbOfferBody": {
+    "description": "Body of the notice under usbOfferTitle. An update is a firmware update of the Flipper."
+  },
+  "usbOfferSwitch": "Cambiar a USB",
+  "@usbOfferSwitch": {
+    "description": "Button on the notice under usbOfferTitle: the app goes over from Bluetooth to the USB cable."
+  },
   "connectForget": "Olvidar",
   "@connectForget": {
     "description": "Button that removes a device from the remembered list."
@@ -2088,6 +2100,14 @@
   "firmwareErrorChecksum": "La suma de comprobación del archivo del firmware no coincide, la descarga está dañada — inténtelo de nuevo",
   "@firmwareErrorChecksum": {
     "description": "Error shown when the downloaded firmware archive is damaged."
+  },
+  "firmwareErrorNoAnswer": "El Flipper dejó de responder. Reinícielo manteniendo pulsados LEFT y BACK e inténtelo de nuevo",
+  "@firmwareErrorNoAnswer": {
+    "description": "Error shown when a firmware install ends because the Flipper is connected and does not answer. Follows \"Firmware update failed: \". LEFT and BACK are the Flipper's buttons, held together they restart it; keep them as printed in Flipper's own documentation. No full stop at the end, like its neighbours."
+  },
+  "firmwareErrorLinkLost": "Se perdió la conexión con el Flipper. Conéctelo e inténtelo de nuevo: los archivos ya enviados se conservan",
+  "@firmwareErrorLinkLost": {
+    "description": "Error shown when a firmware install ends because the Bluetooth or USB connection to the Flipper was lost and did not come back. Follows \"Firmware update failed: \". No full stop at the end, like its neighbours."
   },
   "firmwareErrorFileNotFound": "Archivo no encontrado: {path}",
   "@firmwareErrorFileNotFound": {
@@ -2351,6 +2371,38 @@
   "@fwuReinstallConfirm": {
     "description": "Button that confirms installing the same firmware build again."
   },
+  "fwuBluetoothTitle": "¿Instalar por Bluetooth?",
+  "@fwuBluetoothTitle": {
+    "description": "Title of the question shown before a firmware install while the Flipper is connected over Bluetooth."
+  },
+  "fwuBluetoothOrCableMessage": "Un cable USB es varias veces más rápido. Para usarlo, conecte el Flipper ahora. Por Bluetooth, mantenga el Flipper cerca hasta que termine el envío.",
+  "@fwuBluetoothOrCableMessage": {
+    "description": "Body of the question under fwuBluetoothTitle, on platforms where the Flipper can be connected with a USB cable. The button beside Cancel installs over Bluetooth. When the Flipper is plugged in while this is open, it changes to fwuBluetoothOrUsbTitle and fwuBluetoothOrUsbMessage."
+  },
+  "fwuBluetoothMessage": "El envío tarda un rato. Mantenga el Flipper cerca hasta que termine.",
+  "@fwuBluetoothMessage": {
+    "description": "Body of the question under fwuBluetoothTitle on iPhone and iPad, where Bluetooth is the only connection to the Flipper, so no cable is mentioned."
+  },
+  "fwuBluetoothOrUsbTitle": "¿Instalar por USB o por Bluetooth?",
+  "@fwuBluetoothOrUsbTitle": {
+    "description": "Title of the question shown before a firmware install while the app talks to the Flipper over Bluetooth and the same Flipper is plugged in with a USB cable too. Answered with fwuOverUsb or fwuOverBluetooth."
+  },
+  "fwuBluetoothOrUsbMessage": "Este Flipper también está conectado por cable, y el USB es varias veces más rápido. Por Bluetooth, mantenga el Flipper cerca hasta que termine el envío.",
+  "@fwuBluetoothOrUsbMessage": {
+    "description": "Body of the question under fwuBluetoothOrUsbTitle."
+  },
+  "fwuOverBluetooth": "Bluetooth",
+  "@fwuOverBluetooth": {
+    "description": "Button under fwuBluetoothOrUsbTitle: install the firmware over Bluetooth. Keep it to one short word, three buttons share the row."
+  },
+  "fwuOverUsb": "USB",
+  "@fwuOverUsb": {
+    "description": "Button under fwuBluetoothOrUsbTitle: switch to the USB cable and install the firmware over it. Keep it to one short word, three buttons share the row."
+  },
+  "fwuUsbNotConnected": "No se pudo conectar por USB. No se instaló nada.",
+  "@fwuUsbNotConnected": {
+    "description": "Notice after fwuOverUsb was picked, when the USB connection ended or was called off before the install could start."
+  },
   "fwuAlreadyOnFlipper": "Ya está en su Flipper, no hay nada que enviar",
   "@fwuAlreadyOnFlipper": {
     "description": "Notice shown when every file of the firmware being installed is already on the Flipper's SD card with the same contents, so the update starts without uploading anything."
@@ -2402,6 +2454,10 @@
         "type": "int"
       }
     }
+  },
+  "fwuDescAlreadyInstalling": "Ya se está instalando un firmware en este Flipper",
+  "@fwuDescAlreadyInstalling": {
+    "description": "Under a disabled install button, and as a notice after a press. The install that is running may be of another firmware, or over the Flipper's other connection: Bluetooth or USB."
   },
   "fwuDescStartingUpdater": "Iniciando el actualizador en el dispositivo…",
   "@fwuDescStartingUpdater": {
@@ -2755,6 +2811,18 @@
   "appsNothingMatches": "No hay coincidencias",
   "@appsNothingMatches": {
     "description": "Shown when the search or filter hid every app."
+  },
+  "appsFilterNeedsUpdate": "Necesitan actualización",
+  "@appsFilterNeedsUpdate": {
+    "description": "Entry of the filter sheet in the apps manager and in All-the-plugins: shows only the apps on the Flipper that an update is offered for."
+  },
+  "appsFilterNotForFirmware": "No son para este firmware",
+  "@appsFilterNotForFirmware": {
+    "description": "Entry of the filter sheet in the apps manager: shows only the apps that were built for another firmware or another Flipper model, so they do not run on the connected one."
+  },
+  "appsUpdatesNotChecked": "No se han comprobado las actualizaciones",
+  "@appsUpdatesNotChecked": {
+    "description": "Shown in place of the list in the apps manager and in All-the-plugins when only the apps that need an update are to be shown, and the check for updates failed or could not be made."
   },
   "appIdInstalled": "{appId} · instalada",
   "@appIdInstalled": {
@@ -5995,6 +6063,10 @@
   "@editorSaveFailed": {
     "description": "Toast shown when saving failed."
   },
+  "editorLeaveMessage": "Se perderán sus cambios desde el último guardado.",
+  "@editorLeaveMessage": {
+    "description": "Text of the dialog shown when the user goes back from the file editor with changes that are not saved. Its title is keyDictsLeaveTitle, its buttons are keyDictsLeave and keyDictsStay."
+  },
   "editorRun": "Ejecutar",
   "@editorRun": {
     "description": "Button that runs the edited script on the Flipper."
@@ -7055,11 +7127,20 @@
   },
   "paintManifestInvalid": "No se encontró ninguna animación en el manifiesto",
   "@paintManifestInvalid": {
-    "description": "Shown when hand-edited manifest text holds no animation block."
+    "description": "The reason after 'Save failed: ' when hand-edited manifest text holds no animation block."
   },
   "paintManifestNameless": "{count, plural, one{Un bloque no nombraba ninguna animación y se omitió} other{{count} bloques no nombraban ninguna animación y se omitieron}}",
   "@paintManifestNameless": {
-    "description": "Shown after applying hand-edited manifest text that held one or more paragraphs of settings with no Name: line. Those settings belong to no animation and are dropped.",
+    "description": "Shown for hand-edited manifest text that held one or more paragraphs of settings with no Name: line. Those settings belong to no animation and are dropped. After 'Save failed: ' when there was nothing else to apply, without it when the rest of the text was applied. paintManifestUnknown can follow on the next line.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "paintManifestUnknown": "{count, plural, one{Una animación del manifiesto no está en la aplicación y se omitió} other{{count} animaciones del manifiesto no están en la aplicación y se omitieron}}",
+  "@paintManifestUnknown": {
+    "description": "Shown for hand-edited manifest text that names animations the app does not have, because of a typo or because they were never imported. After 'Save failed: ' when there was nothing else to apply, without it when the rest of the text was applied. When paintManifestNameless is shown too, this is a line of its own below it.",
     "placeholders": {
       "count": {
         "type": "int"
@@ -8689,7 +8770,7 @@
   },
   "keyDictsLeaveTitle": "¿Salir sin guardar?",
   "@keyDictsLeaveTitle": {
-    "description": "Title of the dialog shown when leaving the tool after a save to the Flipper failed."
+    "description": "Title of the dialog shown when the user leaves a page with changes that are not saved: the Key Dictionaries tool, after a save to the Flipper failed, or the file editor."
   },
   "keyDictsLeaveMessage": "Sus cambios desde el último guardado no están en el Flipper.",
   "@keyDictsLeaveMessage": {

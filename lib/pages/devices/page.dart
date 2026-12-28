@@ -18,6 +18,7 @@ import 'widgets/cards/device_actions_row.dart';
 import 'widgets/cards/device_info_card.dart';
 import 'widgets/cards/network_card.dart';
 import 'widgets/cards/storage_card.dart';
+import 'widgets/cards/usb_offer.dart';
 import 'widgets/firmware_card.dart';
 import 'widgets/full_info_sheet.dart';
 import 'widgets/page_header.dart';
@@ -118,11 +119,13 @@ class DeviceTab extends StatelessWidget {
                           // third Flipper being plugged in, where the page
                           // otherwise looks entirely connected. #120.
                           AutoConnectHintCard(links: LinkService.instance),
+                          UsbOfferCard(links: LinkService.instance),
                           // Always in tree — preserves carousel state across
                           // connect/disconnect without rebuilding.
                           FirmwareCard(
                             deviceVersion: ctrl.firmwareVersion,
                             deviceInfo: ctrl.info,
+                            links: LinkService.instance,
                           ),
                           AnimatedSwitcher(
                             duration: const Duration(milliseconds: 220),

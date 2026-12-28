@@ -25,8 +25,11 @@ header shows the resolved mode as a badge, and `managerOnly` also disables the
 catalog button in the apps manager.
 
 The API sent to the server is always one the catalog knows; the device API is
-kept for local checks (installed apps and updates compare major strictly and
-require device minor ≥ app minor).
+kept for local checks. The firmware refuses an app for another major version
+only, so an installed app counts as built for another firmware by its major. The
+same version of an app is an update when the build on offer fits the firmware
+better: a minor no newer than the device's before a newer one, and that before
+another major (`catalogAppState`).
 
 ## Flibler build server status codes
 

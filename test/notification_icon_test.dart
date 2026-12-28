@@ -68,12 +68,9 @@ void main() {
     );
   });
 
-  // Read as text: the service starts only where `Platform.isAndroid`, which no
-  // test can make true.
-  test('the background link names it too', () {
+  // That the service passes this name on is `background_link_test.dart`'s, which
+  // has a fake Android to start it on.
+  test('the background link knows the manifest name', () {
     expect(NotificationCenter.androidIconMetaData, _metaData);
-    SourceCode('lib/services/connection/foreground_service.dart')
-        .function('Future<void> _startService()')
-        .at('metaDataName: NotificationCenter.androidIconMetaData');
   });
 }

@@ -158,6 +158,18 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   // sampled transaction over it is discarded.
   options.tracesSampleRate = 1.0;
 
+  // §8. Sentry refuses a transaction of about a thousand spans whole, and at
+  // the SDK's own 1000 a large folder upload gets there, with a span for each
+  // file. Past the limit a span is not made; `_traceBatch` notes the totals.
+  // #771
+  options.maxSpans = 500;
+
+  // §8. How many reports Android, iOS and macOS keep on disk until they are
+  // sent; past it the oldest is deleted. Errors share it with logs and
+  // transactions, so at the SDK's own 30 any thirty reports made without a
+  // network after an error deleted the error. #771
+  options.maxCacheItems = 100;
+
   // §1's replay, and §8's answer for it: a replay for every error, and no
   // session recording at all. The two rates are what `isEnabled` reads, so
   // leaving `onErrorSampleRate` at zero is also how the switch turns the

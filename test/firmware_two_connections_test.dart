@@ -11,6 +11,7 @@ import 'package:qunleashed/pages/devices/firmware/directory.dart';
 import 'package:qunleashed/pages/devices/firmware/update_state.dart';
 import 'package:qunleashed/pages/devices/firmware/update_tracker.dart';
 import 'package:qunleashed/pages/devices/widgets/firmware_update_button.dart';
+import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 
 import 'firmware_fixture.dart';
@@ -77,6 +78,7 @@ void main() {
           selectedChannelId: channel,
           selectedVariant: UnleashedVariant.extraPacks,
           client: client,
+          links: LinkService.instance,
           install:
               ({required source, required client, required onState}) async {
                 installs++;

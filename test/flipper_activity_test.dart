@@ -20,6 +20,26 @@ void main() {
     expect(activity.running, isEmpty);
   });
 
+  // Work can start while a page is being built, when a listening widget must
+  // not be told.
+  test('says that work started and ended, but not at once', () async {
+    final heard = <List<FlipperWork>>[];
+    activity.addListener(() => heard.add(activity.running));
+    final hold = Completer<void>();
+    final running = activity.run(FlipperWork.fileTransfer, () => hold.future);
+    expect(heard, isEmpty);
+    await pumpEventQueue();
+    expect(heard, [
+      [FlipperWork.fileTransfer],
+    ]);
+
+    hold.complete();
+    await running;
+    await pumpEventQueue();
+    expect(heard, hasLength(2));
+    expect(heard.last, isEmpty);
+  });
+
   test('work that fails has ended too, and still throws', () async {
     await expectLater(
       activity.run(FlipperWork.appInstall, () async => throw StateError('x')),

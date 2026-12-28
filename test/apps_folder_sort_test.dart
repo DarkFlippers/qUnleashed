@@ -8,19 +8,12 @@
 // taking its header - the only way to reach the sort - with it, which left
 // every phone in portrait with #122's original complaint.
 //
-// The third, a plain `compareTo` splitting a folder's subtree, is **not
-// reachable with this table's data**: an apps folder is one segment, because
-// the device walk is one level only and the install table's folder is a
-// catalog field, and for a string with no `/` `folderSortKey` only
-// lowercases. The cases below that feed a nested folder say what the shared
-// key guarantees if that ever changes; they are not a bug report. The point
-// of routing through the shared helpers is that this table stops holding a
-// second answer to a settled question.
+// The third is a plain `compareTo` splitting a folder's subtree. Most of
+// All-the-plugins is in a folder within a folder, and the shared key keeps
+// those together.
 //
-// No *comparator* test can say the user is able to reach any of this, and
-// pumping the manager page is not on - it reaches `AppsBackend.instance` and
-// primes a device and an update registry in `initState` - which is why
-// `AppsSortState.control` exists to be read on its own, and why
+// No *comparator* test can say the user is able to reach any of this, which is
+// why `AppsSortState.control` exists to be read on its own, and why
 // `toolbar_sort_guard_test.dart` holds the call sites.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

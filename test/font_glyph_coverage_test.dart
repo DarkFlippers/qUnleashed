@@ -1,6 +1,6 @@
-// Every character the UI can print in Born2bSportyV3 has a glyph with ink in it.
+// Every character the UI can print in the pixel font has a glyph with ink in it.
 //
-// Born2bSportyV3 is the face on every `ProgressButton` and on the about page.
+// Born2bSportyV3 is the face on every `ProgressButton` and a few other places.
 // It is a pixel font, and a pixel font covers whatever its author drew and
 // nothing else. When a string reaches it with a character it has not got,
 // Flutter does not fail and does not warn: it substitutes the system face for
@@ -10,16 +10,19 @@
 //
 // That is the whole reason this file exists. Nothing else in the toolchain can
 // see it. `flutter analyze` has no opinion about glyphs, a widget test renders
-// in Ahem and never loads a pubspec font at all, and the fallback is by
+// in Flutter's test font unless it loads one itself, and the fallback is by
 // design, so there is no error to assert on. The only moment the problem is
 // visible is when a human reads a screenshot in a language they speak.
 //
-// Four things are checked:
+// Five things are checked, and `test/korean_pixel_font_test.dart` checks how the
+// two fonts fit together in one label:
 //
-//  1. The font the app asks for is the font this file validates. `fontFamily`
+//  1. The fonts the app asks for are the fonts this file validates. `fontFamily`
 //     is a string the compiler never checks, and a family Flutter cannot
 //     resolve falls back silently and wholesale - a worse version of the same
-//     bug, the whole label rather than one character.
+//     bug, the whole label rather than one character. Nothing but
+//     `kPixelTextStyle` may name the first one, because that style carries the
+//     second.
 //  2. The committed .ttf still maps what `font/src` says it maps. The font is
 //     built from that text, and `python font/build.py --check` in CI is what
 //     proves the bytes; this is the part of it a Dart test can see.
@@ -27,15 +30,17 @@
 //     Mapped-but-blank is worse than missing: a missing glyph gets the system
 //     face, a blank one gets nothing at all.
 //  4. Every character of every ARB file - and of its uppercasing, since
-//     `firmware_update_button.dart` uppercases its labels - is in the font,
-//     unless a script in `kFallbackAllowed` names it.
+//     `firmware_update_button.dart` uppercases its labels - is in the font or
+//     in its Korean companion, unless a script in `kFallbackAllowed` names it.
+//  5. The licence of the Korean font is listed in pubspec.yaml, which is what
+//     puts its text into the builds.
 //
 // Check 4 is a denylist on purpose. It was an allowlist of claimed ranges
 // first, which reads the same way round and is not: a codepoint nobody had
 // thought of was skipped in silence, so `№`, `₴` and `ʼ` - all absent from the
-// font, all plausible in a Ukrainian or Russian string - would have shipped
-// the original bug with this file green. Now anything unlisted fails, and the
-// exemption has to be argued for in a diff.
+// font then, all plausible in a Ukrainian or Russian string - would have
+// shipped the original bug with this file green. Now anything unlisted fails,
+// and the exemption has to be argued for in a diff.
 //
 // What it still cannot see, and what covers each instead:
 //
@@ -44,18 +49,19 @@
 //    it reviewable is that the shapes are text in `font/src`, so a redraw is
 //    a readable diff rather than a change of 55 KB of binary.
 //  * Strings that are not in an ARB file. `recover_page.dart` puts a literal
-//    `'…'` on a `ProgressButton`, and runtime values - a Flipper filename, a
-//    device name - can hold any codepoint at all. `ProgressButton` carries a
-//    `fontFamilyFallback` for that, which cannot be asserted here.
-//  * The other bundled face, GravityBold8, which has no Cyrillic. Every string
-//    set in it is a hardcoded English word on the about page.
+//    `'…'` on a `ProgressButton`, and a label that showed a Flipper filename or
+//    a device name could hold any codepoint at all. That is what the platform
+//    faces at the end of `kPixelTextStyle`'s fallbacks are for.
+//  * The third bundled face, GravityBold8, which has no Cyrillic. Every string
+//    set in it is a hardcoded English word.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/components/pixel_font.dart';
 
-import 'ratchet.dart';
+import 'source_files.dart';
 
 /// `fontFamily: 'Something'`. A regex rather than the analyzer, unlike the
 /// budget ratchets: the thing being checked is a string literal, so parsing
@@ -63,32 +69,23 @@ import 'ratchet.dart';
 /// renamed once between analyzer versions.
 final RegExp _fontFamilyLiteral = RegExp("""fontFamily:\\s*['"]([^'"]+)['"]""");
 
-const String kFamily = 'Born2bSportyV3';
+final String kFamily = kPixelTextStyle.fontFamily!;
 const String kFontPath = 'assets/font/born2b-sporty-v3.ttf';
+const String kKoreanFontPath = 'assets/font/galmuri11-bold-korean.ttf';
 const String kSourcePath = 'font/src/born2b-sporty-v3.pixelfont';
 
-/// Scripts the pixel font deliberately does not cover, so a character in one
-/// falls back rather than failing this file.
+/// Scripts the pixel fonts deliberately do not cover, so a character in one
+/// falls back to a platform face rather than failing this file.
 ///
 /// Han alone is 20,992 codepoints; nobody is drawing those on a six by nine
-/// grid. Korean arrived from Crowdin as the first of these that an ARB file
-/// actually uses, and the decision that was waiting on it - which face
-/// `ProgressButton` takes for a script the pixel font has not got - was
-/// already made: it carries `kPixelFontFallback`, so a Korean label renders
-/// whole in the platform face rather than one character at a time. Failing
-/// this test would not have helped make that call. The list only ever
+/// grid. No ARB file uses any of these today. A script leaves the list by being
+/// drawn, or by getting a font of its own as Korean did, and the list only ever
 /// shrinks.
 const List<(int, int, String)> kFallbackAllowed = [
   (0x3000, 0x303F, 'CJK punctuation'),
   (0x3040, 0x30FF, 'kana'),
-  // The letters Korean names its alphabet's span with: `sortAlphabetical` is
-  // `ㄱ-ㅎ` there, where English has `A-Z`. Drawing these two and nothing
-  // else would split the faces inside one label, since the syllables they
-  // compose are exempt in the `Hangul` entry further down.
-  (0x3130, 0x318F, 'Hangul compatibility jamo'),
   (0x3400, 0x4DBF, 'Han extension A'),
   (0x4E00, 0x9FFF, 'Han'),
-  (0xAC00, 0xD7A3, 'Hangul'),
   (0xF900, 0xFAFF, 'Han compatibility'),
   (0x0590, 0x05FF, 'Hebrew'),
   (0x0600, 0x06FF, 'Arabic'),
@@ -98,7 +95,7 @@ const List<(int, int, String)> kFallbackAllowed = [
 
 /// Codepoints with no ink by definition. A blank glyph is a defect everywhere
 /// else, so these are named rather than inferred.
-const Set<int> kBlankByDesign = {0x0020, 0x00A0};
+const Set<int> kBlankByDesign = {0x0020, 0x00A0, 0x202F};
 
 /// The letters this face exists to provide, as characters rather than numbers
 /// so a reader can see what is at stake.
@@ -114,16 +111,23 @@ const Map<String, String> kMustBeDrawn = {
   'Macedonian': 'ЅѕЃѓЌќ',
   'Macedonian and Bulgarian': 'ЀѐЍѝ',
   'Romanian': 'ȘșȚț',
-  'punctuation': '–—…•→−✓“”‘’ʼ',
+  'German': 'ẞ',
+  'punctuation': '–—…•→−✓“”‘’ʼ„‚№\u2011',
 };
 
 void main() {
   late final _Font font;
+  late final _Font korean;
 
   setUpAll(() {
-    final file = File(kFontPath);
-    expect(file.existsSync(), isTrue, reason: '$kFontPath is missing');
-    font = _Font.parse(file.readAsBytesSync());
+    _Font read(String path) {
+      final file = File(path);
+      expect(file.existsSync(), isTrue, reason: '$path is missing');
+      return _Font.parse(file.readAsBytesSync());
+    }
+
+    font = read(kFontPath);
+    korean = read(kKoreanFontPath);
     // A cmap this small would mean the parser found something it did not
     // understand and reported almost nothing, which would make every
     // assertion below pass by asking nothing.
@@ -136,20 +140,27 @@ void main() {
     );
   });
 
-  test('the app asks for the font this file validates', () {
+  test('the app asks for the fonts this file validates', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(
-      pubspec,
-      contains('- family: $kFamily'),
-      reason: 'pubspec.yaml does not declare $kFamily',
-    );
-    expect(
-      pubspec,
-      contains('- asset: $kFontPath'),
-      reason:
-          'pubspec.yaml declares $kFamily but not against $kFontPath, so '
-          'this file is validating a font the app does not load',
-    );
+    // The Korean font has to be the first fallback: a platform face ahead of it
+    // would print the Korean labels, and the check of the ARB files below would
+    // not notice.
+    for (final (family, path) in [
+      (kFamily, kFontPath),
+      (kPixelTextStyle.fontFamilyFallback!.first, kKoreanFontPath),
+    ]) {
+      expect(
+        pubspec,
+        matches(
+          '- family: ${RegExp.escape(family)}\\n'
+          r'\s*fonts:\n\s*- asset: '
+          '${RegExp.escape(path)}\\n',
+        ),
+        reason:
+            'pubspec.yaml does not declare $family as $path, so this file is '
+            'validating a font the app does not load',
+      );
+    }
 
     final declared = RegExp(
       r'^\s*- family: (\S+)',
@@ -159,6 +170,7 @@ void main() {
     const platformFamilies = {'monospace', 'serif', 'sans-serif'};
 
     final unknown = <String>[];
+    final bare = <String>[];
     var seen = 0;
     for (final path in dartFilesUnderLib()) {
       for (final match in _fontFamilyLiteral.allMatches(
@@ -166,6 +178,9 @@ void main() {
       )) {
         seen++;
         final family = match.group(1)!;
+        if (family == kFamily && !path.endsWith('components/pixel_font.dart')) {
+          bare.add(path);
+        }
         if (declared.contains(family) || platformFamilies.contains(family)) {
           continue;
         }
@@ -188,6 +203,22 @@ void main() {
           'renders the whole string in the default face.\n'
           '${unknown.join('\n')}',
     );
+    expect(
+      bare,
+      isEmpty,
+      reason:
+          'these name the pixel font by itself, which leaves Korean to the '
+          'platform; start from kPixelTextStyle',
+    );
+  });
+
+  test('the licence of the Korean font goes into every build', () {
+    expect(
+      File('pubspec.yaml').readAsStringSync(),
+      matches(r'\n  licenses:\n    - assets/font/galmuri11-OFL\.txt\n'),
+      reason: 'the licence asks for its text in every copy of the font',
+    );
+    expect(File('assets/font/galmuri11-OFL.txt').existsSync(), isTrue);
   });
 
   test('the committed font is the one the source describes', () {
@@ -205,7 +236,7 @@ void main() {
       mapped.length,
       greaterThan(400),
       reason:
-          'found only \${mapped.length} map lines in $kSourcePath; the '
+          'found only ${mapped.length} map lines in $kSourcePath; the '
           'format has changed and this check is reading nothing',
     );
     // `python font/build.py --check` is what proves the bytes match, and CI
@@ -292,6 +323,8 @@ void main() {
           examined.add(character);
           final glyph = font.cmap[character];
           if (glyph != null && font.hasInk(glyph)) continue;
+          final koreanGlyph = korean.cmap[character];
+          if (koreanGlyph != null && korean.hasInk(koreanGlyph)) continue;
           if (glyph != null && kBlankByDesign.contains(character)) continue;
           offenders
               .putIfAbsent(_name(character), () => <String>[])
@@ -315,13 +348,19 @@ void main() {
           'fixed for is not being checked',
     );
     expect(
+      examined.any((c) => c >= 0xAC00 && c <= 0xD7A3),
+      isTrue,
+      reason: 'no Korean was examined, so its font is not being checked',
+    );
+    expect(
       offenders,
       isEmpty,
       reason:
-          'These characters have no glyph with ink in $kFamily, so a '
+          'These characters have no glyph with ink in the pixel fonts, so a '
           'label containing one renders that character in the system face '
           'and the rest in the pixel face. Draw them in $kSourcePath and '
-          'rebuild, or add the script to kFallbackAllowed with a reason.\n'
+          'rebuild, or add the script to kFallbackAllowed with a reason. A '
+          'Korean one goes into the set font/korean.py builds from.\n'
           '${offenders.entries.map((e) => '  ${e.key}: ${e.value.take(3).join(', ')}').join('\n')}',
     );
   });
@@ -402,11 +441,8 @@ class _Font {
 
   /// The codepoint-to-glyph mapping, from the format 4 cmap subtable.
   ///
-  /// The font has three subtables - two format 4, and an 8 bit Macintosh
-  /// format 6 that could not carry an accented letter at all. Only format 4 is
-  /// read, and an unexpected format throws rather than returning a partial
-  /// mapping: a mapping with holes in it would make the ARB check above report
-  /// fewer offenders, which is a weaker assertion that still passes.
+  /// Both fonts have two subtables, both format 4. Only that format is read,
+  /// and an unexpected one throws rather than returning a partial mapping.
   static Map<int, int> _readCmap(ByteData data, int start) {
     final subtableCount = data.getUint16(start + 2);
     var best = -1;

@@ -30,10 +30,18 @@ class PaintItem {
 
 /// What applying hand-edited manifest text did.
 class ManifestApplied {
-  const ManifestApplied({required this.applied, required this.nameless});
+  const ManifestApplied({
+    required this.applied,
+    required this.unknown,
+    required this.nameless,
+  });
 
   /// Animations named in the text that exist locally and were selected.
   final int applied;
+
+  /// Names in the text that no local animation has: a typo, or an animation
+  /// that was never imported. Dropped.
+  final int unknown;
 
   /// Paragraphs that held settings but named no animation. Dropped.
   final int nameless;
@@ -269,18 +277,23 @@ class ProjectManagerController extends ChangeNotifier {
   );
 
   /// Applies hand-edited manifest text: every animation listed there joins the
-  /// pack with the settings from the text, everything else leaves it.
+  /// pack with the settings from the text, everything else leaves it. Text
+  /// that lists none of the animations here changes nothing.
   ///
-  /// Reports how many of the listed animations exist locally, and how many
-  /// paragraphs of the text belonged to no animation at all - those are
-  /// dropped, and a user who typed one wants telling.
+  /// Reports how many of the listed animations exist locally and how many do
+  /// not, and how many paragraphs of the text belonged to no animation at all.
+  /// The last two are dropped, and a user who typed one wants telling.
   ManifestApplied applyManifest(String text) {
     final read = DolphinManifest.parse(text);
     final parsed = read.entries;
-    if (parsed.isEmpty) {
-      return ManifestApplied(applied: 0, nameless: read.nameless);
-    }
-    var applied = 0;
+    final names = {for (final item in _items) item.entry.name};
+    final unknown = parsed.keys.where((name) => !names.contains(name)).length;
+    final result = ManifestApplied(
+      applied: parsed.length - unknown,
+      unknown: unknown,
+      nameless: read.nameless,
+    );
+    if (result.applied == 0) return result;
     for (final item in _items) {
       final edited = parsed[item.entry.name];
       if (edited == null) {
@@ -294,10 +307,9 @@ class ProjectManagerController extends ChangeNotifier {
         ..minLevel = edited.minLevel
         ..maxLevel = edited.maxLevel
         ..weight = edited.weight;
-      applied++;
     }
     _notify();
-    return ManifestApplied(applied: applied, nameless: read.nameless);
+    return result;
   }
 
   // ------------------------------------------------------------------ upload

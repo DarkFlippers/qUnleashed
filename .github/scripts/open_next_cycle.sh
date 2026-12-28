@@ -51,6 +51,7 @@ fi
 # became a version nobody meant, which 0014 calls out by name.
 major="$((10#${BASH_REMATCH[1]}))"
 minor="$((10#${BASH_REMATCH[2]}))"
+patch="$((10#${BASH_REMATCH[3]}))"
 next="$major.$((minor + 1)).0"
 
 for f in "$pubspec" "$changelog"; do
@@ -60,15 +61,10 @@ for f in "$pubspec" "$changelog"; do
   fi
 done
 
-# Read it the way derive_version.sh does, including the `q` on its own line -
-# BSD sed ends `q` at a `;` or a newline and `}` is neither.
-current="$(
-  sed -nE '/^version:/{
-    s/^version:[[:space:]]*([^+[:space:]]+).*$/\1/p
-    q
-  }' "$pubspec"
-)"
-if [[ "$current" != "$released" ]]; then
+# Against the normalized spelling of what was released, which is what the
+# reader prints.
+current="$("$HERE/pubspec_version.sh" "$pubspec")"
+if [[ "$current" != "$major.$minor.$patch" ]]; then
   echo "::error::pubspec.yaml says '$current', not the released '$released'. The cycle looks already open - refusing to bump a second time." >&2
   exit 1
 fi
@@ -79,8 +75,7 @@ tmp="$(mktemp "${TMPDIR:-/tmp}/pubspec-XXXXXX")"
 trap 'rm -f "$tmp"' EXIT
 # `-v v=`, not `-v next=`: `next` is an awk keyword and gawk refuses it as a
 # variable name outright. `!seen` is what keeps this to the FIRST `version:`
-# line, matching the reader above - without it every one is rewritten, which is
-# how a pubspec with a commented-out version would lose both.
+# line, matching pubspec_version.sh - without it every one is rewritten.
 awk -v v="$next" '
   !seen && /^version:/ { print "version: " v; seen = 1; next }
   { print }

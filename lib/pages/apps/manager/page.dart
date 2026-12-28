@@ -15,16 +15,26 @@ import '../../../components/notification.dart';
 import '../../../theme/theme.dart';
 import '../actions.dart';
 import '../data/apps_backend.dart';
+import '../data/catalog_mode.dart';
 import '../data/device_source.dart';
 import '../data/install_engine.dart';
 import '../../../components/codec/fap/details.dart';
 import '../../../components/fap_facts.dart';
+import '../data/models/card.dart';
 import '../data/models/installed_app.dart';
 import '../data/update_registry.dart';
 import '../icons/app_icon.dart';
 
 class AppsManagerPage extends StatefulWidget {
-  const AppsManagerPage({super.key, this.onOpenCatalog, this.onOpenPlugins});
+  const AppsManagerPage({
+    super.key,
+    this.onOpenCatalog,
+    this.onOpenPlugins,
+    this.backend,
+  });
+
+  /// Null is [AppsBackend.instance]; a test brings its own.
+  final AppsBackend? backend;
 
   final VoidCallback? onOpenCatalog;
   final VoidCallback? onOpenPlugins;
@@ -34,25 +44,26 @@ class AppsManagerPage extends StatefulWidget {
 }
 
 class _AppsManagerPageState extends State<AppsManagerPage> {
-  final AppsBackend _backend = AppsBackend.instance;
+  late final AppsBackend _backend = widget.backend ?? AppsBackend.instance;
   final TextEditingController _searchCtrl = TextEditingController();
   final AppsSortState _sort = AppsSortState();
 
   String _query = '';
   String? _folderFilter;
+  AppsStatus? _status;
 
   DeviceSource get _device => _backend.device;
   InstallEngine get _engine => _backend.engine;
   UpdateRegistry get _updates => _backend.updates;
 
-  /// Whether the list on screen is short because nothing could be read,
-  /// rather than because there is nothing to read. A scan still running is
-  /// neither.
+  /// Whether the list on screen is short because not all of it could be read,
+  /// rather than because there is no more. A scan still running is neither.
   bool get _readFailed => !_device.scanning && _backend.manifests.failed;
 
   @override
   void initState() {
     super.initState();
+    _backend.mode.addListener(_lookUpStatus);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         unawaited(guarded('[AppsManager] first load', _primeAll));
@@ -79,24 +90,52 @@ class _AppsManagerPageState extends State<AppsManagerPage> {
 
   @override
   void dispose() {
+    _backend.mode.removeListener(_lookUpStatus);
     _searchCtrl.dispose();
     super.dispose();
   }
 
-  bool get _filtering => _query.isNotEmpty || _folderFilter != null;
+  bool get _filtering =>
+      _query.isNotEmpty || _folderFilter != null || _status != null;
+
+  /// What the firmware would make of [app]. One whose file was never copied
+  /// here is judged by the API it was installed for, except a catalogue's app
+  /// where those are built from source: there the manifest names the API of the
+  /// catalogue's own build, and not of the one that was installed.
+  FapCompat _compat(InstalledApp app) => app.fapChecked
+      ? evaluateFap(
+          app.fap,
+          deviceApi: _backend.deviceApi,
+          deviceTarget: _backend.deviceTarget,
+        )
+      : evaluateApi(
+          app.manifest?.sdkApi,
+          deviceApi:
+              _backend.catalog.sourceBuildEnabled &&
+                  !app.uid.startsWith(kAtpUidPrefix)
+              ? null
+              : _backend.deviceApi,
+        );
+
+  bool _hasStatus(InstalledApp app, Set<String> updatable) => switch (_status) {
+    null => true,
+    AppsStatus.needsUpdate => updatable.contains(app.alias),
+    AppsStatus.notForFirmware => _compat(app).isForOtherFirmware,
+  };
 
   List<InstalledApp> _visible(List<InstalledApp> all) {
     final query = _query.toLowerCase();
+    final updatable = _updates.updatableAliases;
     final out = [
       for (final app in all)
-        if (_folderFilter == null || app.folder == _folderFilter)
+        if ((_folderFilter == null || app.folder == _folderFilter) &&
+            _hasStatus(app, updatable))
           if (query.isEmpty ||
               app.name.toLowerCase().contains(query) ||
               app.alias.toLowerCase().contains(query) ||
               app.folder.toLowerCase().contains(query))
             app,
     ];
-    final updatable = _updates.updatableAliases;
     out.sort((a, b) {
       final au = updatable.contains(a.alias);
       final bu = updatable.contains(b.alias);
@@ -114,6 +153,20 @@ class _AppsManagerPageState extends State<AppsManagerPage> {
   );
 
   void _onSort(String key) => setState(() => _sort.select(key));
+
+  void _onStatus(AppsStatus? status) {
+    setState(() => _status = status);
+    _lookUpStatus();
+  }
+
+  /// Finds out which apps [_status] fits: when it is chosen, and when a Flipper
+  /// connects while it is. The mode settles after each connection, and until it
+  /// has, the firmware and the catalogue to ask are not known.
+  void _lookUpStatus() {
+    if (_statusKnown || !_backend.isReady) return;
+    if (_backend.mode.value == CatalogMode.resolving) return;
+    unawaited(guarded('[AppsManager] look up a status', _primeAll));
+  }
 
   Future<void> _launch(InstalledApp app) =>
       launchApp(context, () => _device.launch(app), target: app.path);
@@ -377,6 +430,11 @@ class _AppsManagerPageState extends State<AppsManagerPage> {
                 query: _query,
                 filterVal: _folderFilter,
                 filterOpts: folders,
+                status: appsStatusControl(
+                  _status,
+                  offered: AppsStatus.values,
+                  onChanged: _onStatus,
+                ),
                 sort: _sort.control(_onSort),
                 catColor: header,
                 colors: colors,
@@ -440,24 +498,43 @@ class _AppsManagerPageState extends State<AppsManagerPage> {
       // `() async => unawaited(...)` settles immediately - so the spinner used
       // to vanish before the scan had begun. `guarded` completes when the task
       // does and never rejects, which is also what the indicator wants. #23
-      onRefresh: () => guarded('[AppsManager] pull to refresh', _device.prime),
+      onRefresh: () => guarded('[AppsManager] pull to refresh', _primeAll),
       rowBuilder: (app, cols) => _AppRow(
         key: ValueKey(app.path),
         app: app,
         cols: cols,
         header: header,
         updatable: updatable.contains(app.alias),
-        compat: app.fapChecked
-            ? evaluateFap(
-                app.fap,
-                deviceApi: _backend.deviceApi,
-                deviceTarget: _backend.deviceTarget,
-              )
-            : null,
+        compat: _compat(app),
         action: _engine.actions[app.alias],
         onTap: () => _showActions(app),
       ),
     );
+  }
+
+  /// Whether it is known which apps [_status] fits.
+  bool get _statusKnown => switch (_status) {
+    null => true,
+    AppsStatus.needsUpdate => _updates.checked,
+    AppsStatus.notForFirmware =>
+      _backend.deviceApi != null && _backend.manifests.loaded,
+  };
+
+  /// What to say in place of an empty list while that is not known, or null
+  /// when it is. "Nothing matches" would read as "everything is up to date".
+  String? _statusUnknown(BuildContext context) {
+    if (_statusKnown) return null;
+    if (!_backend.isReady) return context.l10n.managerConnectDevice;
+    final busy =
+        _device.priming ||
+        _updates.loading ||
+        _backend.manifests.loading ||
+        _backend.mode.value == CatalogMode.resolving;
+    if (busy) return context.l10n.appsChecking;
+    if (_readFailed) return context.l10n.appsLoadFailed;
+    return _status == AppsStatus.needsUpdate
+        ? context.l10n.appsUpdatesNotChecked
+        : context.l10n.fapCompatUnknown;
   }
 
   Widget _buildEmpty(BuildContext context, Color header) {
@@ -465,7 +542,7 @@ class _AppsManagerPageState extends State<AppsManagerPage> {
     return RefreshIndicator(
       color: header,
       displacement: 15,
-      onRefresh: () => guarded('[AppsManager] pull to refresh', _device.prime),
+      onRefresh: () => guarded('[AppsManager] pull to refresh', _primeAll),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
@@ -476,7 +553,7 @@ class _AppsManagerPageState extends State<AppsManagerPage> {
             child: ArchiveEmptyView(
               icon: _readFailed ? Icons.cloud_off : Icons.apps,
               title: _filtering
-                  ? context.l10n.appsNothingMatches
+                  ? _statusUnknown(context) ?? context.l10n.appsNothingMatches
                   : _readFailed
                   ? context.l10n.appsLoadFailed
                   : context.l10n.managerNoApps,
@@ -505,7 +582,7 @@ class _AppRow extends StatelessWidget {
   final List<SizedColumn> cols;
   final Color header;
   final bool updatable;
-  final FapCompat? compat;
+  final FapCompat compat;
   final AppAction? action;
   final VoidCallback onTap;
 
@@ -529,7 +606,7 @@ class _AppRow extends StatelessWidget {
         return AppsFolderCell(folder: app.folder);
       case 'version':
         final manifest = app.fap?.manifest;
-        final blocking = compat?.isBlocking ?? false;
+        final api = compat.appApi;
         return Column(
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -544,13 +621,13 @@ class _AppRow extends StatelessWidget {
                 fontWeight: updatable ? FontWeight.w700 : FontWeight.w400,
               ),
             ),
-            if (manifest != null)
+            if (api != null && api.isNotEmpty)
               Text(
-                manifest.api,
+                api,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: blocking ? colors.danger : colors.textMuted,
+                  color: compat.isBlocking ? colors.danger : colors.textMuted,
                   fontSize: 10,
                 ),
               ),

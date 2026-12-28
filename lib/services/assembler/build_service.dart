@@ -4,6 +4,7 @@ import 'package:archive/archive_io.dart';
 import 'package:dartufbt/dartufbt.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../components/path.dart';
 import '../localization/l10n.dart';
 import 'controller.dart';
 
@@ -143,24 +144,7 @@ class AssemblerBuildService {
       root.createSync(recursive: true);
 
       controller.logger.info('Unpacking source bundle for $alias');
-      final archive = ZipDecoder().decodeBytes(bundle);
-      final task = controller.logger.progress('', total: archive.length);
-      var done = 0;
-      for (final entry in archive) {
-        final path = _safePath(root, entry.name);
-        if (path != null) {
-          if (entry.isFile) {
-            final output = OutputFileStream(path);
-            entry.writeContent(output);
-            await output.close();
-          } else {
-            Directory(path).createSync(recursive: true);
-          }
-        }
-        task.update(current: ++done);
-        await Future<void>.delayed(Duration.zero);
-      }
-      task.finish();
+      await unpackBundle(bundle, root, controller.logger);
 
       final appDir = findAppDir(root);
       if (appDir == null) {
@@ -178,6 +162,34 @@ class AssemblerBuildService {
       controller.logger.info('Built ${fap.path}');
       return fap.readAsBytesSync();
     });
+  }
+
+  /// Unpacks the zip in [bundle] into [root], without the entries that
+  /// [resolveArchivePath] refuses.
+  @visibleForTesting
+  static Future<void> unpackBundle(
+    List<int> bundle,
+    Directory root,
+    UfbtLogger logger,
+  ) async {
+    final archive = ZipDecoder().decodeBytes(bundle);
+    final task = logger.progress('', total: archive.length);
+    var done = 0;
+    for (final entry in archive) {
+      final path = resolveArchivePath(root.path, entry.name);
+      if (path != null) {
+        if (entry.isFile) {
+          final output = OutputFileStream(path);
+          entry.writeContent(output);
+          await output.close();
+        } else {
+          Directory(path).createSync(recursive: true);
+        }
+      }
+      task.update(current: ++done);
+      await Future<void>.delayed(Duration.zero);
+    }
+    task.finish();
   }
 
   /// Builds the app the catalog calls [alias] from the manifest in [appDir],
@@ -230,13 +242,5 @@ class AssemblerBuildService {
       }
     }
     return null;
-  }
-
-  static String? _safePath(Directory root, String name) {
-    final parts = name.split(RegExp(r'[/\\]'));
-    if (parts.any((part) => part == '..' || part == '.')) return null;
-    final clean = parts.where((part) => part.isNotEmpty).toList();
-    if (clean.isEmpty) return null;
-    return [root.path, ...clean].join(Platform.pathSeparator);
   }
 }

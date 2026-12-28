@@ -2,7 +2,8 @@
 # Turns a trigger into a build identity, so no two jobs can disagree about what
 # a build is. ADR 0014 §4.
 #
-#   derive_version.sh                    # write to $GITHUB_ENV and $GITHUB_OUTPUT
+#   derive_version.sh                    # write to $GITHUB_ENV, $GITHUB_OUTPUT
+#                                        # and $RUNNER_TEMP/dart-defines.json
 #   derive_version.sh -- <tag>           # ... for an explicit tag
 #   derive_version.sh --print [--] <tag> # write "<name> <code>" to stdout instead
 #   derive_version.sh --print-channel …  # write "dev" or "release" instead
@@ -28,9 +29,9 @@
 # exists for the tests; jobs consume the values through the environment or the
 # step output, so nothing in the workflow depends on this script's stdout.
 #
-# QU_BUILD_SERVER_URL and QU_BUILD_SERVER_KEY are folded into the Flutter build
-# arguments only when both are set, since a URL without a key authenticates
-# nothing. QU_CARTO_KEY is independent.
+# QU_BUILD_SERVER_URL is compiled in only together with QU_BUILD_SERVER_KEY, since
+# a URL without a key authenticates nothing. A key without a URL is used with the
+# app's default address. QU_CARTO_KEY is independent.
 #
 # The three commits are resolved from git rather than passed in, so that one
 # step produces them for every build job instead of each job repeating a
@@ -123,48 +124,12 @@ fi
 # fixture repository of their own instead of this one's history.
 repo_root="${QU_REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 pubspec="${QU_PUBSPEC:-$repo_root/pubspec.yaml}"
-if [[ ! -f "$pubspec" ]]; then
-  echo "::error::No pubspec.yaml at $pubspec." >&2
-  exit 1
-fi
 
-# The name only. The build number is a counter now (§6) and does not live in
-# pubspec at all, so the `[^+]` is here to ignore a stale `+` left in the file
-# rather than to skip a number worth reading.
-# Quitting on the first match rather than `| head -n 1`: under `pipefail`, head
-# closing the pipe early makes sed die of SIGPIPE and the whole script exit 141
-# with nothing printed. Not reachable at pubspec's size, but it is a silent exit
-# waiting for a longer file.
-#
-# Two things about the shape, and the second one cost a dev build. The quit
-# has to hang off an address, because a block cannot attach to an `s`:
-# `s/…/…/{p;q}` is not valid sed. And the closing `}` needs a newline before
-# it, which POSIX states outright - "the <right-brace> shall be preceded by a
-# <newline> or <semicolon>" - and which BSD sed, the sed on the macOS runners,
-# enforces: `;q}` is `extra characters at the end of q command` there, because
-# `q` ends at a `;` or a newline and `}` is neither. GNU sed accepts the bare
-# `;q}`, so the non-conforming form passed every job that is not macOS.
-pubspec_version="$(
-  sed -nE '/^version:/{
-    s/^version:[[:space:]]*([^+[:space:]]+).*$/\1/p
-    q
-  }' "$pubspec"
-)"
-if [[ ! "$pubspec_version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
-  echo "::error::pubspec.yaml version must be major.minor.patch, not '$pubspec_version'." >&2
-  exit 1
-fi
+# The name only, normalized and checked to be major.minor.patch - or a failure
+# that has said why, which `set -e` makes this script's.
+version_name="$("$(dirname "${BASH_SOURCE[0]}")/pubspec_version.sh" "$pubspec")"
 
-# Normalized through base 10 at parse time so the name and the code see the same
-# number: a zero-padded component cannot be read as octal (`0.010.0` is 10, not
-# 8), and the name cannot drift from the code the way it used to (`0.08.09`
-# produced the name 0.08.09 against the code 8009).
-major=$((10#${BASH_REMATCH[1]}))
-minor=$((10#${BASH_REMATCH[2]}))
-patch=$((10#${BASH_REMATCH[3]}))
-version_name="${major}.${minor}.${patch}"
-
-if (( major == 0 && minor == 0 && patch == 0 )); then
+if [[ "$version_name" == 0.0.0 ]]; then
   echo "::error::pubspec.yaml version must be greater than 0.0.0." >&2
   exit 1
 fi
@@ -228,6 +193,8 @@ if ! published_tags="$(git -C "$repo_root" tag --list)"; then
   echo "::error::Could not read the tags, so the published-version guard cannot run. Use fetch-depth: 0." >&2
   exit 1
 fi
+# `|| exit`, because bash 3.2 reads a here-string through a temp file, and does
+# not stop when it cannot write one: the guard would be skipped.
 while IFS= read -r published; do
   [[ -z "$published" ]] && continue
   [[ "$published" == "$tag" ]] && continue
@@ -235,7 +202,7 @@ while IFS= read -r published; do
     echo "::error::Version $version_name has already been published as $published. Open the next cycle by bumping pubspec.yaml." >&2
     exit 1
   fi
-done <<< "$published_tags"
+done <<< "$published_tags" || exit
 
 # --- the build number is a counter, and means nothing else -------------------
 #
@@ -315,12 +282,22 @@ fi
 # `git -C` calls fail into empty strings, and the build then shipped with no
 # submodule commits and nothing said about it.
 commit="${QU_COMMIT-$(git -C "$repo_root" rev-parse HEAD 2>/dev/null || true)}"
-commit_flipperlib="${QU_COMMIT_FLIPPERLIB-$(
-  git -C "$repo_root/lib/modules/flipperlib" rev-parse HEAD 2>/dev/null || true
-)}"
-commit_dartufbt="${QU_COMMIT_DARTUFBT-$(
-  git -C "$repo_root/lib/modules/dartufbt" rev-parse HEAD 2>/dev/null || true
-)}"
+
+# Prints the commit submodule $1 is at, or nothing. One the job did not ask for is
+# an empty folder, where git would answer with the app's commit (#796). One that
+# is checked out but unreadable is a problem worth naming.
+#
+# `-e` because a submodule's .git is a file. `--git-dir` because git walks past a
+# .git folder that is no repository, and is at the app's again. `--verify` because
+# without it git prints the word HEAD when there is no commit.
+submodule_commit() {
+  local dir="$repo_root/lib/modules/$1"
+  if [[ ! -e "$dir/.git" ]]; then return; fi
+  git -C "$dir" --git-dir=.git rev-parse --verify HEAD \
+    || echo "::warning::lib/modules/$1 is checked out but its commit could not be read." >&2
+}
+commit_flipperlib="${QU_COMMIT_FLIPPERLIB-$(submodule_commit flipperlib)}"
+commit_dartufbt="${QU_COMMIT_DARTUFBT-$(submodule_commit dartufbt)}"
 
 # A build that cannot name its commit is useless to the thing this ADR is for,
 # and for a release it is worse than useless - §6's counter orders builds but
@@ -334,73 +311,86 @@ if [[ -z "$commit" ]]; then
   echo "::warning::No commit resolved. The build will not say which commit it is." >&2
 fi
 
-# A submodule that is checked out but unreadable is a different thing from one
-# the job did not ask for, and only the first is a problem worth naming.
-for module in flipperlib dartufbt; do
-  resolved="commit_$module"
-  if [[ -z "${!resolved}" && -d "$repo_root/lib/modules/$module/.git" ]]; then
-    echo "::warning::lib/modules/$module is checked out but its commit could not be read." >&2
-  fi
-done
+# The defines travel in a file and only its path in the argument string. The
+# build scripts split that string on whitespace, and on Windows it goes through
+# `flutter.bat`, so cmd reads it again: a `^` or a `%NAME%` in a secret reached
+# the app changed with the build green, and a `&` broke the build (#37). A value
+# in the file is only ever read as JSON.
+#
+# In RUNNER_TEMP because the file holds secrets: it is outside the workspace,
+# where every `upload-artifact` path here points, and the runner empties it after
+# the job. Not deleted sooner, since a job can build twice from it.
+if [[ -z "${RUNNER_TEMP:-}" ]]; then
+  echo "::error::RUNNER_TEMP is unset, so there is nowhere to write the defines." >&2
+  exit 1
+fi
+defines_file="$RUNNER_TEMP/dart-defines.json"
+if [[ "$defines_file" =~ [[:space:]] ]]; then
+  echo "::error::RUNNER_TEMP contains whitespace, which would split the build arguments: $RUNNER_TEMP" >&2
+  exit 1
+fi
 
-# The build scripts re-split QUNLEASHED_FLUTTER_BUILD_ARGS on whitespace, so a
-# secret carrying a newline or a space would silently drop every argument after
-# it - or add one. Failing here beats shipping a release missing a key. This
-# guards one producer of a string transport that cannot carry whitespace at all;
-# see the issue on replacing that transport.
-for name in QU_BUILD_SERVER_URL QU_BUILD_SERVER_KEY QU_CARTO_KEY \
-            QU_SENTRY_DSN QU_COMMIT QU_COMMIT_FLIPPERLIB \
-            QU_COMMIT_DARTUFBT QU_CHANNEL; do
-  if [[ "${!name:-}" =~ [[:space:]] ]]; then
-    echo "::error::$name contains whitespace, which would corrupt the build arguments." >&2
+defines=""
+# Adds define $1 with the value $2. When $2 is empty, which is how a missing secret
+# arrives, it adds nothing and prints $3, if there is one. That is a warning and not
+# an error, because a fork has no secrets and has to be able to build - the same
+# trade the symbol upload makes.
+#
+# Printable ASCII only, and no space at either end. Anything else - a line break,
+# a byte order mark, a no-break space - came along with a copy and paste, and the
+# app would ship with a key its server does not know. LC_ALL=C makes the range
+# mean ASCII on every runner.
+define() {
+  local value="$2" LC_ALL=C
+  if [[ -z "$value" ]]; then
+    if [[ -n "${3:-}" ]]; then echo "$3" >&2; fi
+    return
+  fi
+  if [[ "$value" == *[!\ -~]* || "$value" == " "* || "$value" == *" " ]]; then
+    echo "::error::$1 has a line break or another character that is not plain ASCII, or a space at one end. Save its secret again without it; docs/releasing.md says which secret that is." >&2
     exit 1
   fi
-done
+  # sed and not ${value//}: bash 3.2 and 5.x read some quoted and backslashed
+  # replacements differently.
+  value="$(printf '%s' "$value" | sed 's/[\\"]/\\&/g')"
+  defines+="${defines:+,}\"$1\":\"$value\""
+}
 
-args=(--build-name="$version_name" --build-number="$version_code")
-args+=(--dart-define=QU_CHANNEL="$channel")
-if [[ -n "${QU_BUILD_SERVER_URL:-}" && -n "${QU_BUILD_SERVER_KEY:-}" ]]; then
-  args+=(--dart-define=QU_BUILD_SERVER_URL="$QU_BUILD_SERVER_URL")
-  args+=(--dart-define=QU_BUILD_SERVER_KEY="$QU_BUILD_SERVER_KEY")
+define QU_CHANNEL "$channel"
+# Only a notice for the address, since the app has a default one.
+if [[ -n "${QU_BUILD_SERVER_KEY:-}" ]]; then
+  define QU_BUILD_SERVER_URL "${QU_BUILD_SERVER_URL:-}" \
+    "::notice::No build server address, so this $channel build uses the app's default one. If that is not meant, check the QU_BUILD_SERVER_URL secret."
 fi
-if [[ -n "${QU_CARTO_KEY:-}" ]]; then
-  args+=(--dart-define=QU_CARTO_KEY="$QU_CARTO_KEY")
-fi
+define QU_BUILD_SERVER_KEY "${QU_BUILD_SERVER_KEY:-}" \
+  "::warning::No build server key, so this $channel build cannot build apps on the server. Check the QU_BUILD_SERVER_KEY secret."
+define QU_CARTO_KEY "${QU_CARTO_KEY:-}" \
+  "::warning::No map key, so this $channel build asks for its CARTO tiles without one. Check the QU_CARTO_KEY secret."
 # A DSN identifies a project and authorises nothing but writing to it, so it is
 # a define like the rest. SENTRY_AUTH_TOKEN is not and must never be: a define
 # is compiled into the binary. The upload step reads that one from the
 # environment. ADR 0013.
 #
 # Say when it is missing, on the same grounds as the commit above: a misnamed
-# or rotated secret expands to the empty string, the define is dropped, and the
+# or deleted secret expands to the empty string, the define is dropped, and the
 # only symptom is one line in the shipped app's own log, on a user's machine.
 # That is how `secrets.QU_SENTRY_DSN` - a secret that never existed - shipped
 # five green builds that reported nothing.
 #
-# A warning and not an error, because a fork has no secrets and has to be able
-# to build - the same trade the symbol upload makes. Unconditional, because
-# `channel` is `dev` or `release` by the check above and nothing else reaches
-# here: this script is the CI path, and a `local` build is the one that never
-# runs it.
-if [[ -n "${QU_SENTRY_DSN:-}" ]]; then
-  args+=(--dart-define=QU_SENTRY_DSN="$QU_SENTRY_DSN")
-else
-  echo "::warning::No DSN, so this $channel build will report nothing. Check the SENTRY_DSN secret." >&2
-fi
-if [[ -n "$commit" ]]; then
-  args+=(--dart-define=QU_COMMIT="$commit")
-fi
-if [[ -n "$commit_flipperlib" ]]; then
-  args+=(--dart-define=QU_COMMIT_FLIPPERLIB="$commit_flipperlib")
-fi
-if [[ -n "$commit_dartufbt" ]]; then
-  args+=(--dart-define=QU_COMMIT_DARTUFBT="$commit_dartufbt")
-fi
+# Unconditional, because `channel` is `dev` or `release` by the check above and
+# nothing else reaches here: this script is the CI path, and a `local` build is
+# the one that never runs it.
+define QU_SENTRY_DSN "${QU_SENTRY_DSN:-}" \
+  "::warning::No DSN, so this $channel build will report nothing. Check the SENTRY_DSN secret."
+define QU_COMMIT "$commit"
+define QU_COMMIT_FLIPPERLIB "$commit_flipperlib"
+define QU_COMMIT_DARTUFBT "$commit_dartufbt"
+
+printf '{%s}\n' "$defines" > "$defines_file"
 
 # What the asset filenames are named after. Its own variable rather than an
-# overload of QUNLEASHED_VERSION_NAME, which stays numeric - the pubspec
-# fallback in each build script expects a numeric version, so anyone adding a
-# consumer would assume one.
+# overload of QUNLEASHED_VERSION_NAME, which stays numeric, because anyone
+# adding a consumer would assume it is.
 #
 # It exists because without the suffix a dev build and the release of the same
 # cycle produce byte-identical filenames - `qunleashed_0.15.0_android_universal
@@ -410,9 +400,8 @@ fi
 # downloaded filename was the one place left out. The build number goes in too,
 # so two dev builds of one cycle differ.
 #
-# Dots and dashes only, never a `+`: each build script's fallback matches
-# `[0-9A-Za-z._-]+` and android.sh truncates at the first `+`, so a plus would
-# read as a separator rather than as part of the name.
+# The suffix is one dash, a letter, then letters, digits and dots, and never a
+# `+`: `build/linux_package.sh` packages no other.
 if [[ "$channel" == dev ]]; then
   asset_version="$version_name-dev.$version_code"
 else
@@ -443,24 +432,27 @@ else
   sentry_release="qunleashed@$version_name-$channel+$version_code"
 fi
 
-{
-  echo "QUNLEASHED_VERSION_NAME=$version_name"
-  echo "QUNLEASHED_ASSET_VERSION=$asset_version"
-  echo "QUNLEASHED_VERSION_CODE=$version_code"
-  echo "QUNLEASHED_CHANNEL=$channel"
-  echo "SENTRY_RELEASE=$sentry_release"
-  echo "QUNLEASHED_FLUTTER_BUILD_ARGS=${args[*]}"
-} >> "$GITHUB_ENV"
+# One command and not a `{ … } >>` block: on macOS' bash 3.2 `set -e` does not
+# act on a block whose file cannot be opened, and the build would go on without
+# any of these.
+printf '%s\n' \
+  "QUNLEASHED_VERSION_NAME=$version_name" \
+  "QUNLEASHED_ASSET_VERSION=$asset_version" \
+  "QUNLEASHED_VERSION_CODE=$version_code" \
+  "QUNLEASHED_CHANNEL=$channel" \
+  "SENTRY_RELEASE=$sentry_release" \
+  "QUNLEASHED_FLUTTER_BUILD_ARGS=--build-name=$version_name --build-number=$version_code --dart-define-from-file=$defines_file" \
+  >> "$GITHUB_ENV"
 
 # Also published as a step output so a later job can reuse the version without
 # re-deriving it from its own checkout of this script.
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
-  {
-    echo "version_name=$version_name"
-    echo "version_code=$version_code"
-    echo "channel=$channel"
-    echo "sentry_release=$sentry_release"
-  } >> "$GITHUB_OUTPUT"
+  printf '%s\n' \
+    "version_name=$version_name" \
+    "version_code=$version_code" \
+    "channel=$channel" \
+    "sentry_release=$sentry_release" \
+    >> "$GITHUB_OUTPUT"
 fi
 
 echo "Version name: $version_name" >&2

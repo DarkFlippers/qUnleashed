@@ -109,7 +109,7 @@ class _EmulatePageState extends State<EmulatePage> {
     _closing = true;
     await _service.stop();
     if (!mounted) return;
-    Navigator.of(context).pop();
+    closeOwnRoute(context);
   }
 
   /// Whether the press this hold started reached the Flipper, so that the

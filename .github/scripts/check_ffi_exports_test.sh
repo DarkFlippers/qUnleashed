@@ -56,6 +56,7 @@ cat >"$STUBS/lipo" <<'EOF'
 #!/usr/bin/env bash
 # Only `-archs <file>` is used by the guard.
 echo "$STUB_ARCHS"
+exit "${STUB_LIPO_STATUS:-0}"
 EOF
 cat >"$STUBS/nm" <<'EOF'
 #!/usr/bin/env bash
@@ -123,6 +124,18 @@ else
   fail "a symbol dropped from one slice is red, naming the slice" "$out"
 fi
 
+# And the first slice counts as much as the last.
+export STUB_MAIN_arm64="$present"
+if out="$(run)"; then pass "a complete fat binary is green"; else fail "a complete fat binary is green" "$out"; fi
+export STUB_MAIN_x86_64="0000000000000000 T _qunleashed_alpha"
+if out="$(run)"; then
+  fail "a symbol dropped from the first slice is red" "$out"
+elif grep -q ' x86_64/qunleashed_beta$' <<<"$out"; then
+  pass "a symbol dropped from the first slice is red"
+else
+  fail "a symbol dropped from the first slice is red, naming it" "$out"
+fi
+
 # A substring must not satisfy the check: `_qunleashed_alpha_extra` is a
 # different symbol, and matching it would be the rubber stamp this guard exists
 # to avoid.
@@ -135,6 +148,20 @@ if out="$(run)"; then
 else
   pass "a longer symbol does not satisfy a shorter name"
 fi
+
+# With no architecture to look at the guard compares nothing, and it said
+# "present" for a bundle without a single symbol. A `lipo` that fails after
+# naming one is refused as well: the list may be short.
+export STUB_MAIN_arm64=""
+for broken in STUB_LIPO_STATUS=1 STUB_ARCHS=; do
+  if out="$(export "${broken?}"; run)"; then
+    fail "lipo with $broken is red" "$out"
+  elif grep -q "Could not read the architectures of $BIN" <<<"$out"; then
+    pass "lipo with $broken is red"
+  else
+    fail "lipo with $broken is red, saying why" "$out"
+  fi
+done
 
 # An empty derived list means the sed stopped matching. Reporting success there
 # would be worse than failing, because nothing downstream would ever notice.
@@ -183,7 +210,7 @@ else
   fail "the default CPP dir resolves to the repo's own sources" "$out"
 fi
 
-# The guard runs on macOS, whose /usr/bin/bash is 3.2. There is no 3.2 here to
+# The guard runs on macOS, whose /bin/bash is 3.2. There is no 3.2 here to
 # run it under, so this reads the script for the builtins that release died on
 # instead. A poor substitute for running it, and better than finding out from a
 # blocked release twice.

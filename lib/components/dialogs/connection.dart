@@ -68,9 +68,17 @@ Future<void> connectPickedDevice(
 /// Opens the link of a connection-list row, reporting a failed attempt with
 /// the shared error dialog. A remembered BLE device that stayed silent is not
 /// a failure: the row itself shows it as out of range.
-Future<void> connectLinkEntry(BuildContext context, LinkEntry entry) async {
+///
+/// Returns whether nothing was reported. That is not yet a link: a connect the
+/// user called off, or one whose link dropped midway, ends without an error.
+Future<bool> connectLinkEntry(
+  BuildContext context,
+  LinkService links,
+  LinkEntry entry,
+) async {
   try {
-    await LinkService.instance.connect(entry);
+    await links.connect(entry);
+    return true;
   } catch (e, st) {
     reportConnectFailure(
       e,
@@ -78,8 +86,10 @@ Future<void> connectLinkEntry(BuildContext context, LinkEntry entry) async {
       attempt: ConnectAttempt.manual,
       isBle: entry.isBle,
     );
-    if (!context.mounted) return;
-    await showConnectionFailedDialog(context, e, isBle: entry.isBle);
+    if (context.mounted) {
+      await showConnectionFailedDialog(context, e, isBle: entry.isBle);
+    }
+    return false;
   }
 }
 

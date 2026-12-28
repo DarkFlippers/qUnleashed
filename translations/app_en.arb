@@ -2406,6 +2406,19 @@
     "description": "Subtitle of a connected device that is not the active one."
   },
 
+  "usbOfferTitle": "This Flipper is also connected by cable",
+  "@usbOfferTitle": {
+    "description": "Heading of a notice on the Device page: the app talks to the Flipper over Bluetooth, and the same Flipper is plugged in with a USB cable too."
+  },
+  "usbOfferBody": "The app is still using Bluetooth. Over USB, files and updates go several times faster.",
+  "@usbOfferBody": {
+    "description": "Body of the notice under usbOfferTitle. An update is a firmware update of the Flipper."
+  },
+  "usbOfferSwitch": "Switch to USB",
+  "@usbOfferSwitch": {
+    "description": "Button on the notice under usbOfferTitle: the app goes over from Bluetooth to the USB cable."
+  },
+
   "connectForget": "Forget",
   "@connectForget": {
     "description": "Button that removes a device from the remembered list."
@@ -2876,13 +2889,33 @@
   "@fwuBluetoothTitle": {
     "description": "Title of the question shown before a firmware install while the Flipper is connected over Bluetooth."
   },
-  "fwuBluetoothOrCableMessage": "Over Bluetooth the upload alone usually takes about 35 minutes. With a USB cable the whole update takes about 10. To use a cable, plug the Flipper in, choose it in the list of devices and press the button again. Over Bluetooth, keep the Flipper close until the upload is done.",
+  "fwuBluetoothOrCableMessage": "A USB cable is several times faster. To use one, plug the Flipper in now. Over Bluetooth, keep the Flipper close until the upload is done.",
   "@fwuBluetoothOrCableMessage": {
-    "description": "Body of the question under fwuBluetoothTitle, on platforms where the Flipper can be connected with a USB cable. The list of devices is the card on the same page that has the Search row; a plugged-in Flipper gets a row of its own there. The button beside Cancel installs over Bluetooth."
+    "description": "Body of the question under fwuBluetoothTitle, on platforms where the Flipper can be connected with a USB cable. The button beside Cancel installs over Bluetooth. When the Flipper is plugged in while this is open, it changes to fwuBluetoothOrUsbTitle and fwuBluetoothOrUsbMessage."
   },
-  "fwuBluetoothMessage": "The upload usually takes about 35 minutes. Keep the Flipper close until it is done.",
+  "fwuBluetoothMessage": "The upload takes a while. Keep the Flipper close until it is done.",
   "@fwuBluetoothMessage": {
     "description": "Body of the question under fwuBluetoothTitle on iPhone and iPad, where Bluetooth is the only connection to the Flipper, so no cable is mentioned."
+  },
+  "fwuBluetoothOrUsbTitle": "Install over USB or Bluetooth?",
+  "@fwuBluetoothOrUsbTitle": {
+    "description": "Title of the question shown before a firmware install while the app talks to the Flipper over Bluetooth and the same Flipper is plugged in with a USB cable too. Answered with fwuOverUsb or fwuOverBluetooth."
+  },
+  "fwuBluetoothOrUsbMessage": "This Flipper is connected by cable too, and USB is several times faster. Over Bluetooth, keep the Flipper close until the upload is done.",
+  "@fwuBluetoothOrUsbMessage": {
+    "description": "Body of the question under fwuBluetoothOrUsbTitle."
+  },
+  "fwuOverBluetooth": "Bluetooth",
+  "@fwuOverBluetooth": {
+    "description": "Button under fwuBluetoothOrUsbTitle: install the firmware over Bluetooth. Keep it to one short word, three buttons share the row."
+  },
+  "fwuOverUsb": "USB",
+  "@fwuOverUsb": {
+    "description": "Button under fwuBluetoothOrUsbTitle: switch to the USB cable and install the firmware over it. Keep it to one short word, three buttons share the row."
+  },
+  "fwuUsbNotConnected": "USB did not connect. Nothing was installed.",
+  "@fwuUsbNotConnected": {
+    "description": "Notice after fwuOverUsb was picked, when the USB connection ended or was called off before the install could start."
   },
   "fwuAlreadyOnFlipper": "Already on your Flipper, nothing to upload",
   "@fwuAlreadyOnFlipper": {
@@ -3377,6 +3410,21 @@
   "appsNothingMatches": "Nothing matches",
   "@appsNothingMatches": {
     "description": "Shown when the search or filter hid every app."
+  },
+
+  "appsFilterNeedsUpdate": "Needs an update",
+  "@appsFilterNeedsUpdate": {
+    "description": "Entry of the filter sheet in the apps manager and in All-the-plugins: shows only the apps on the Flipper that an update is offered for."
+  },
+
+  "appsFilterNotForFirmware": "Not for this firmware",
+  "@appsFilterNotForFirmware": {
+    "description": "Entry of the filter sheet in the apps manager: shows only the apps that were built for another firmware or another Flipper model, so they do not run on the connected one."
+  },
+
+  "appsUpdatesNotChecked": "Updates have not been checked",
+  "@appsUpdatesNotChecked": {
+    "description": "Shown in place of the list in the apps manager and in All-the-plugins when only the apps that need an update are to be shown, and the check for updates failed or could not be made."
   },
 
   "appIdInstalled": "{appId} · installed",
@@ -7230,6 +7278,11 @@
     "description": "Toast shown when saving failed."
   },
 
+  "editorLeaveMessage": "Your changes since the last save will be lost.",
+  "@editorLeaveMessage": {
+    "description": "Text of the dialog shown when the user goes back from the file editor with changes that are not saved. Its title is keyDictsLeaveTitle, its buttons are keyDictsLeave and keyDictsStay."
+  },
+
   "editorRun": "Run",
   "@editorRun": {
     "description": "Button that runs the edited script on the Flipper."
@@ -8497,11 +8550,20 @@
   },
   "paintManifestInvalid": "No animations found in the manifest",
   "@paintManifestInvalid": {
-    "description": "Shown when hand-edited manifest text holds no animation block."
+    "description": "The reason after 'Save failed: ' when hand-edited manifest text holds no animation block."
   },
   "paintManifestNameless": "{count, plural, one{One block named no animation and was skipped} other{{count} blocks named no animation and were skipped}}",
   "@paintManifestNameless": {
-    "description": "Shown after applying hand-edited manifest text that held one or more paragraphs of settings with no Name: line. Those settings belong to no animation and are dropped.",
+    "description": "Shown for hand-edited manifest text that held one or more paragraphs of settings with no Name: line. Those settings belong to no animation and are dropped. After 'Save failed: ' when there was nothing else to apply, without it when the rest of the text was applied. paintManifestUnknown can follow on the next line.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "paintManifestUnknown": "{count, plural, one{One animation from the manifest is not in the app and was skipped} other{{count} animations from the manifest are not in the app and were skipped}}",
+  "@paintManifestUnknown": {
+    "description": "Shown for hand-edited manifest text that names animations the app does not have, because of a typo or because they were never imported. After 'Save failed: ' when there was nothing else to apply, without it when the rest of the text was applied. When paintManifestNameless is shown too, this is a line of its own below it.",
     "placeholders": {
       "count": {
         "type": "int"
@@ -10166,7 +10228,7 @@
   },
   "keyDictsLeaveTitle": "Leave without saving?",
   "@keyDictsLeaveTitle": {
-    "description": "Title of the dialog shown when leaving the tool after a save to the Flipper failed."
+    "description": "Title of the dialog shown when the user leaves a page with changes that are not saved: the Key Dictionaries tool, after a save to the Flipper failed, or the file editor."
   },
   "keyDictsLeaveMessage": "Your changes since the last save are not on the Flipper.",
   "@keyDictsLeaveMessage": {

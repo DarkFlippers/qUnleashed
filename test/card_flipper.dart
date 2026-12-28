@@ -15,6 +15,8 @@ import 'archive_fakes.dart';
 /// empties the file that is there, and a rename deletes it first
 /// (`storage_common_rename`). A name that is not ASCII is not listed, and a
 /// folder that holds something is deleted only when told to with all in it.
+/// Nothing is written or made in a folder that is not there. A rename does not
+/// check that.
 ///
 /// It renames no folders. One loss is not copied: renaming `/any/a` to `/ext/a`
 /// deletes the only copy on a Flipper, and here the file stays.
@@ -67,6 +69,7 @@ class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
 
   /// Whether there is a file or a folder at [path].
   bool has(String path) =>
+      _onCard(path) == '/ext' ||
       _file(path) != null ||
       _emptyFolder(path) != null ||
       _under(path).isNotEmpty;
@@ -162,6 +165,7 @@ class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
       if (!path.startsWith('/ext/')) {
         throw StateError('ERROR_STORAGE_INVALID_NAME');
       }
+      if (!has(dirname(path))) throw _missing();
       folders.add(path);
     }
     return const [];
@@ -176,6 +180,7 @@ class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
     bool retainFrames = true,
     bool interleavable = false,
   }) async {
+    onWrite?.call();
     String? path;
     final body = <int>[];
     await send((frame) async {
@@ -185,6 +190,7 @@ class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
     if (_file(path!) == null && has(path!)) {
       throw StateError('ERROR_STORAGE_INVALID_NAME');
     }
+    if (!has(dirname(path!))) throw _missing();
     writes++;
     files[_file(path!) ?? _onCard(path!)] = utf8.decode(body);
     return const [];

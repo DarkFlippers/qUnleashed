@@ -15,10 +15,13 @@ import '../localization/l10n.dart';
 /// The builder address is public; only the signing key is a secret, so the
 /// server-build UI is always available and a build without a key fails loudly
 /// instead of the whole feature disappearing from the app.
-const String kRemoteBuildServerUrl = String.fromEnvironment(
-  'QU_BUILD_SERVER_URL',
-  defaultValue: 'https://flibler.aperturefox.ru',
-);
+///
+/// Not a `defaultValue`: an empty define replaces one, and the local defines
+/// template has this one empty (#797).
+const String kRemoteBuildServerUrl = _compiledServerUrl == ''
+    ? 'https://flibler.aperturefox.ru'
+    : _compiledServerUrl;
+const String _compiledServerUrl = String.fromEnvironment('QU_BUILD_SERVER_URL');
 const String kRemoteBuildServerKey = String.fromEnvironment(
   'QU_BUILD_SERVER_KEY',
 );

@@ -566,7 +566,7 @@ jobs:
       # is what this step shipped with and what killed the release on
       # `2ca67ade`: `head` exits once it has the line it wanted, and the next
       # write finds the pipe closed. `xcodebuild` answers that worse than the
-      # `sed` this repository warns about elsewhere - `derive_version.sh`,
+      # `sed` this repository warns about elsewhere -
       # `check_arb_locales.sh`, and the `sed -n '1,60p'` in
       # `summarize_l10n_failure.sh`, which is the fullest write-up of the trap.
       # Rather than dying of SIGPIPE it raises `NSFileHandleOperationException`,

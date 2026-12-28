@@ -480,6 +480,9 @@ void main() {
       expect(options.attachScreenshot, isFalse);
       expect(options.enablePrintBreadcrumbs, isFalse);
       expect(options.tracesSampleRate, 1.0);
+      // Not the SDK's own 1000 and 30; `options.dart` says why. #771
+      expect(options.maxSpans, 500);
+      expect(options.maxCacheItems, 100);
       expect(options.enableLogs, isTrue);
       expect(options.enableFramesTracking, isFalse);
       // Not a preference, and not §6 either. On, the enricher listens to

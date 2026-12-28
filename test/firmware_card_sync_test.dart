@@ -8,6 +8,7 @@ import 'package:qunleashed/pages/devices/firmware/update_settings.dart';
 import 'package:qunleashed/pages/devices/widgets/firmware_card.dart';
 import 'package:qunleashed/pages/devices/widgets/firmware_changelog_page.dart';
 import 'package:qunleashed/pages/devices/widgets/firmware_update_button.dart';
+import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/notifications/push_intent.dart';
 import 'package:qunleashed/services/notifications/push_service.dart';
@@ -57,7 +58,11 @@ void main() {
   Future<void> pumpCard(WidgetTester tester, {String? deviceVersion}) async {
     await tester.pumpWidget(
       wrapWithDevice(
-        FirmwareCard(deviceVersion: deviceVersion, deviceInfo: const {}),
+        FirmwareCard(
+          deviceVersion: deviceVersion,
+          deviceInfo: const {},
+          links: LinkService.instance,
+        ),
         device,
       ),
     );

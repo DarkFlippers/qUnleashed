@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../components/choice_row.dart';
+import '../../../services/connection/link_service.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../services/logging.dart';
 import '../../../services/notifications/push_intent.dart';
@@ -19,10 +20,14 @@ class FirmwareCard extends StatefulWidget {
     super.key,
     required this.deviceVersion,
     required this.deviceInfo,
+    required this.links,
   });
 
   final String? deviceVersion;
   final Map<String, String> deviceInfo;
+
+  /// For the install button: see [FirmwareUpdateButton.links].
+  final LinkService links;
 
   @override
   State<FirmwareCard> createState() => _FirmwareCardState();
@@ -285,6 +290,7 @@ class _FirmwareCardState extends State<FirmwareCard> {
           selectedChannelId: _fw.selectedChannelId(entry),
           selectedVariant: _fw.selectedVariant(entry),
           client: client,
+          links: widget.links,
         ),
       ),
     );
@@ -348,6 +354,7 @@ class _FirmwareCardState extends State<FirmwareCard> {
             selectedChannelId: _fw.selectedChannelId(entry),
             selectedVariant: _fw.selectedVariant(entry),
             client: client,
+            links: widget.links,
             onRetry: () => _fw.retryDirectory(entry),
           ),
         ],

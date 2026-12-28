@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
 
+import '../services/incoming_file/service.dart';
 import 'archive/category.dart';
 
 /// Screens one feature opens in another. The pages themselves are registered by
@@ -35,20 +36,20 @@ class KeyDictionaryArgs {
   final FlipperClient client;
 }
 
-/// Arguments for [AppRoute.incomingFile]: a file from another app, open in the
-/// editor.
+/// Arguments for [AppRoute.incomingFile]: a file from outside this app, open in
+/// the editor.
 class IncomingFileArgs {
   const IncomingFileArgs({
-    required this.localPath,
+    required this.file,
     required this.name,
     required this.category,
     required this.client,
   });
 
-  /// This app's own copy, alone in its folder. The page deletes both.
-  final String localPath;
+  final OpenableFile file;
 
-  /// What the file is called. The copy has a name of its own.
+  /// What the file is called on the Flipper, which need not be what
+  /// [OpenableFile.name] says.
   final String name;
   final ArchiveCategory category;
 
@@ -92,9 +93,12 @@ void registerRoute(AppRoute route, AppRouteBuilder builder) {
   _builders[route] = builder;
 }
 
-/// Pushes [route] onto the navigator, replacing the current screen when
-/// [replace] is set. Throws when nobody registered it, which can only happen if
-/// `app/routes.dart` was not run at startup.
+/// Pushes [route] onto the navigator. Throws when nobody registered it, which
+/// can only happen if `app/routes.dart` was not run at startup.
+///
+/// With [replace] it takes the place of [context]'s own page, also when another
+/// page is above that one by now, and then stays under it. Once [context]'s
+/// page is closed, nothing is opened and the answer is null at once.
 ///
 /// The route is **named**, after the enum. That is the one thing a navigator
 /// observer needs in order to say which screen a transaction belongs to, and
@@ -118,7 +122,12 @@ Future<T?> openRoute<T>(
     settings: RouteSettings(name: route.name),
   );
   final navigator = Navigator.of(context);
-  return replace ? navigator.pushReplacement(page) : navigator.push(page);
+  if (!replace) return navigator.push(page);
+  final own = ModalRoute.of(context);
+  if (own == null || !own.isActive) return Future<T?>.value();
+  if (own.isCurrent) return navigator.pushReplacement(page);
+  navigator.replace(oldRoute: own, newRoute: page);
+  return page.popped;
 }
 
 /// Whether [context]'s page is still the top of the navigator.
@@ -168,14 +177,57 @@ Future<T?> openRoute<T>(
 bool isTopRoute(BuildContext context) =>
     ModalRoute.isCurrentOf(context) ?? true;
 
-/// Closes every route above [route], so that it is on top. False, closing
-/// nothing, once [route] is no longer active - on its way out or gone - for
-/// `popUntil` looking for a route that is not there closes every route under
-/// it, the app's first page included.
+/// The route on top of [navigator].
+Route<dynamic> topRoute(NavigatorState navigator) {
+  late Route<dynamic> top;
+  // Closes nothing: the first route it is given is the one on top.
+  navigator.popUntil((route) {
+    top = route;
+    return true;
+  });
+  return top;
+}
+
+/// Whether another page is above [context]'s, also when that page has a dialog
+/// of its own open. False when everything above is a sheet, menu or dialog of
+/// [context]'s own page.
+///
+/// The navigator does not list its routes, so this goes by two signs: the route
+/// on top is a page, or a page that covers this one has stopped its tickers. A
+/// page that opens a dialog while it still slides in shows neither, and is
+/// missed.
+bool isUnderPage(BuildContext context) {
+  final route = ModalRoute.of(context);
+  if (route == null || !route.isActive || route.isCurrent) return false;
+  return topRoute(Navigator.of(context)) is PageRoute ||
+      !TickerMode.getValuesNotifier(context).value.enabled;
+}
+
+/// Closes every route above [route], so that it is on top. That includes pages,
+/// so ask [isUnderPage] first where one could be up that is not the caller's.
+/// False, closing nothing, once [route] is no longer active - on its way out or
+/// gone - for `popUntil` looking for a route that is not there closes every
+/// route under it, the app's first page included.
 bool closeAbove(NavigatorState navigator, Route<dynamic> route) {
   if (!route.isActive) return false;
   navigator.popUntil((r) => r == route);
   return true;
+}
+
+/// Closes [context]'s own page or dialog, and nothing else. Does nothing once it
+/// is closed, but [context] must still be mounted.
+///
+/// For one that closes itself after waiting for something. A `pop` closes what
+/// is on top, and by then that can be a file from another app.
+void closeOwnRoute(BuildContext context) {
+  final route = ModalRoute.of(context);
+  if (route == null || !route.isActive) return;
+  final navigator = Navigator.of(context);
+  if (route.isCurrent) {
+    navigator.pop();
+  } else {
+    navigator.removeRoute(route);
+  }
 }
 
 /// Pushes a page built by [builder], unless something is already above

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:qunleashed/theme/colors/category.dart';
 
 import '../../services/localization/l10n.dart';
+import '../path.dart';
 import 'launch.dart';
 
 export 'launch.dart';
@@ -30,7 +31,6 @@ enum ArchiveCategory {
     categoryColor: ArchiveCategoryColor.nfc,
     asset: 'assets/ic/fileformat/nfc.svg',
     flipperAppName: 'NFC',
-    recursiveSearch: true,
     launch: LaunchConfig(defaultMethod: LaunchMethod.rpc),
     locationSupport: true,
   ),
@@ -46,7 +46,6 @@ enum ArchiveCategory {
     flipperAppName: '125 kHz RFID',
     extensionApps: {'t5577': t5577AppPath},
     extensionAssets: {'t5577': 'assets/ic/fileformat/t5577.svg'},
-    recursiveSearch: true,
     launch: LaunchConfig(defaultMethod: LaunchMethod.rpc),
     locationSupport: true,
   ),
@@ -56,7 +55,6 @@ enum ArchiveCategory {
     categoryColor: ArchiveCategoryColor.ibutton,
     asset: 'assets/ic/fileformat/ibutton.svg',
     flipperAppName: 'iButton',
-    recursiveSearch: true,
     launch: LaunchConfig(defaultMethod: LaunchMethod.rpc),
     locationSupport: true,
   ),
@@ -66,7 +64,6 @@ enum ArchiveCategory {
     categoryColor: ArchiveCategoryColor.infrared,
     asset: 'assets/ic/fileformat/ir.svg',
     flipperAppName: 'Infrared',
-    recursiveSearch: true,
     launch: LaunchConfig(defaultMethod: LaunchMethod.app),
     plottable: true,
   ),
@@ -76,7 +73,6 @@ enum ArchiveCategory {
     categoryColor: ArchiveCategoryColor.subghz,
     asset: 'assets/ic/fileformat/sub.svg',
     flipperAppName: 'Sub-GHz',
-    recursiveSearch: true,
     launch: LaunchConfig(
       defaultMethod: LaunchMethod.app,
       rules: [
@@ -85,7 +81,6 @@ enum ArchiveCategory {
       ],
       holdToSend: true,
     ),
-    ignoredSubDirs: ['wardriving'],
     locationSupport: true,
     plottable: true,
   ),
@@ -94,7 +89,6 @@ enum ArchiveCategory {
     extensions: ['sub'],
     categoryColor: ArchiveCategoryColor.wardriving,
     asset: 'assets/ic/fileformat/sub.svg',
-    subDirs: ['autosaved'],
     flipperAppName: 'Sub-GHz',
     launch: LaunchConfig(defaultMethod: LaunchMethod.rpc, holdToSend: true),
     locationSupport: true,
@@ -106,7 +100,6 @@ enum ArchiveCategory {
     categoryColor: ArchiveCategoryColor.badusb,
     asset: 'assets/ic/fileformat/badusb.svg',
     flipperAppName: 'Bad USB',
-    recursiveSearch: true,
     launch: LaunchConfig(defaultMethod: LaunchMethod.app),
     ignoredFilePrefixes: ['demo_', 'install_qflipper_'],
   ),
@@ -117,7 +110,6 @@ enum ArchiveCategory {
     asset: 'assets/ic/fileformat/js.svg',
     flipperAppName: jsRunnerAppPath,
     legacyAppName: 'JS Runner',
-    recursiveSearch: true,
     launch: LaunchConfig(defaultMethod: LaunchMethod.app),
   );
 
@@ -126,14 +118,11 @@ enum ArchiveCategory {
     required this.extensions,
     required this.categoryColor,
     required this.asset,
-    this.subDirs = const <String>[],
     this.flipperAppName,
     this.legacyAppName,
     this.extensionApps = const <String, String>{},
     this.extensionAssets = const <String, String>{},
-    this.recursiveSearch = false,
     this.launch = const LaunchConfig(),
-    this.ignoredSubDirs = const <String>[],
     this.ignoredFilePrefixes = const <String>[],
     this.locationSupport = false,
     this.plottable = false,
@@ -143,7 +132,6 @@ enum ArchiveCategory {
   final List<String> extensions;
   final ArchiveCategoryColor categoryColor;
   final String asset;
-  final List<String> subDirs;
 
   /// The app this category's files open in, by the name or the launch path
   /// the firmware's own archive starts it by (`archive_get_flipper_app_name`
@@ -169,9 +157,8 @@ enum ArchiveCategory {
   /// a chip, not the card the rfid icon shows.
   final Map<String, String> extensionAssets;
 
-  final bool recursiveSearch;
   final LaunchConfig launch;
-  final List<String> ignoredSubDirs;
+
   final List<String> ignoredFilePrefixes;
   final bool locationSupport;
   final bool plottable;
@@ -223,11 +210,23 @@ enum ArchiveCategory {
 
   static String remoteDirOf(String flipperDir) => '/ext/$flipperDir';
 
-  bool isIgnoredSubDir(String name) {
+  /// Whether a walk of [flipperDir] skips the folder at [relPath] in it. Every
+  /// other folder is searched, at any depth.
+  ///
+  /// A folder that is another category's own is that category's to read, as
+  /// `subghz/wardriving` is. Asked of [flipperDirs] rather than named a second
+  /// time, so that no folder can end up in two categories or in none. #780. In
+  /// any case, because the card has one folder for `Wardriving` and
+  /// `wardriving`.
+  static bool isIgnoredSubDir(String flipperDir, String relPath) {
+    final name = basename(relPath);
     if (name == 'assets' || name.startsWith('_') || name.startsWith('.')) {
       return true;
     }
-    return ignoredSubDirs.contains(name);
+    final path = '$flipperDir/$relPath'.toLowerCase();
+    return values.any(
+      (c) => c.flipperDirs.any((dir) => dir.toLowerCase() == path),
+    );
   }
 
   String? matchExtension(String fileName) {

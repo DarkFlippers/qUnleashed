@@ -3,7 +3,7 @@
 # something took a file out of the unpacked copy, and the app's own update. Not
 # the setup's switches, which windows_smoke_test.ps1 has.
 #
-# Needs 64-bit Windows and nothing else - csc.exe is part of it. `launcher-windows`
+# Needs 64-bit Windows and nothing else - csc.exe is part of it. `scripts-windows`
 # in ci.yml runs it, and the release job before it builds the download. By hand:
 #
 #   powershell -ExecutionPolicy Bypass -File .github\scripts\windows_launcher_test.ps1

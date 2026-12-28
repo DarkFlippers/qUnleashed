@@ -2,6 +2,7 @@ import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/services/connection/known_devices.dart';
+import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:qunleashed/services/home_widget/cold_link.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -112,6 +113,7 @@ void main() {
 
       final up = await ColdLink.instance.ensureConnected(
         _ColdFlipper(dialThrows: StateError('bond gone')),
+        links: LinkService.instance,
       );
 
       expect(up, isFalse);
@@ -124,6 +126,7 @@ void main() {
 
       await ColdLink.instance.ensureConnected(
         _ColdFlipper(dialThrows: StateError('bond gone')),
+        links: LinkService.instance,
       );
 
       expect(keptAbout('bond gone'), hasLength(1));
@@ -135,7 +138,13 @@ void main() {
       await remember('B1');
       clearKeptLines();
 
-      expect(await ColdLink.instance.ensureConnected(_ColdFlipper()), isTrue);
+      expect(
+        await ColdLink.instance.ensureConnected(
+          _ColdFlipper(),
+          links: LinkService.instance,
+        ),
+        isTrue,
+      );
       expect(keptAbout('[ColdLink]'), isEmpty);
     });
 
@@ -144,6 +153,7 @@ void main() {
     test('when no device is remembered', () async {
       final up = await ColdLink.instance.ensureConnected(
         _ColdFlipper(dialThrows: StateError('bond gone')),
+        links: LinkService.instance,
       );
 
       expect(up, isFalse);
@@ -157,7 +167,13 @@ void main() {
       final client = _ColdFlipper(dialThrows: StateError('bond gone'))
         ..connected = true;
 
-      expect(await ColdLink.instance.ensureConnected(client), isTrue);
+      expect(
+        await ColdLink.instance.ensureConnected(
+          client,
+          links: LinkService.instance,
+        ),
+        isTrue,
+      );
       expect(keptAbout('[ColdLink]'), isEmpty);
     });
   });

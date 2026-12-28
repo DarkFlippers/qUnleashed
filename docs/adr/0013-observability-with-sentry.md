@@ -1,8 +1,9 @@
 # 0013. Sentry is the second channel, wired into the chokepoints that exist
 
-Status: Accepted (2026-10-09), amended 2026-12-24 and 2026-12-25. **Nothing is
-reported until the user has answered**, in a window that blocks and is shown to
-everybody once. After an **Allow**, reports are sent automatically. #705.
+Status: Accepted (2026-10-09), amended 2026-12-24, 2026-12-25 and 2026-12-27.
+**Nothing is reported until the user has answered**, in a window that blocks and
+is shown to everybody once. After an **Allow**, reports are sent automatically.
+#705.
 
 **Replay is built, uploaded on errors only.** §1's decision, with §6.4's gate
 opened rather than stepped over: `onErrorSampleRate` is 1.0 behind the second
@@ -340,10 +341,32 @@ upload restarts after auto-reconnect), app install, DFU and MIFARE recovery
 All six are wired, plus the ufbt job. `traced` starts its own transaction
 rather than a child span, because `SentryNavigatorObserver` finishes a
 screen's transaction seconds after the route settles and a two-minute install
-would have nothing left to attach to. DFU is the exception that proves the
-rule: it is always reached from inside an install, so it arrives as a child
-span of `firmware.install` and the two durations answer different questions -
-"was the install slow" and "was it slow because it fell back to DFU".
+would have nothing left to attach to. DFU is called from inside an install, so
+it arrives as a child span of `firmware.install`, and the two durations answer
+different questions: was the install slow, and was it slow because it fell back
+to DFU.
+
+**An operation is a child of the one that called it.** Amended 2026-12-27, #771.
+`traced` asked the SDK's scope what was running, and that scope is one for the
+whole app, so an operation that only overlapped another became a part of it. A
+child is not counted as an operation, and one still running when its parent
+finished arrived as `deadline_exceeded` whatever became of it. In the week
+before, 4,083 app installs were counted and 8,749 more were not, nearly all of
+them queued behind another. The operation is now a zone value, read by
+`operationSpan`, and only what the operation calls sees it. App installs,
+firmware installs and connections counted before that change are not comparable
+with those counted after it: there are more of each now.
+
+**An app install is timed from when the queue gets to it**, with the wait noted
+as `queued_ms`. One that is called off arrives as `cancelled` rather than as a
+failure, and one that is called off before its turn is not reported.
+
+**Nobody waits for a report to be sent.** The SDK's `finish` ends when the
+report is handed over: to the native SDK on Android, iOS and macOS, which keeps
+it on disk and sends it later, and to Sentry itself on Windows and Linux.
+`traced` waits for the first and not for the second, or a connection that failed
+on a computer that cannot reach Sentry would show its error only when that
+request gave up.
 
 **The restart count is the library's own.** `client/api/storage.dart` starts an
 interrupted upload again from offset 0 and says so through `onRestart`: once,
@@ -979,6 +1002,16 @@ everything is losing data at the end of a bad month, never a surprise invoice.
 That is the right direction for a decision nobody can take back once it has
 shipped, and it is why the ceilings above are worth stating rather than
 trusting.
+
+**Two limits are ours and not the SDK's**, since 2026-12-27, #771. `maxSpans`
+is 500 and not 1,000, because Sentry refuses a large transaction whole: in two
+weeks it refused all 18 that had 962 spans or more, as `too_large`, and took
+every smaller one, the largest of 817.
+A folder upload gets there, with a span for each file. `maxCacheItems` is 100
+and not 30, because the queue on Android, iOS and macOS drops the oldest report
+for the newest and an error report waits in it like any other. Windows and
+Linux have no such queue: what the Dart side reports there without a network is
+lost.
 
 **The org is on Sentry's EU region** (`de.sentry.io`), so events are stored in
 the EU, which a store questionnaire will ask about.
