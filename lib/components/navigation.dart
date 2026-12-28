@@ -93,9 +93,12 @@ void registerRoute(AppRoute route, AppRouteBuilder builder) {
   _builders[route] = builder;
 }
 
-/// Pushes [route] onto the navigator, replacing the current screen when
-/// [replace] is set. Throws when nobody registered it, which can only happen if
-/// `app/routes.dart` was not run at startup.
+/// Pushes [route] onto the navigator. Throws when nobody registered it, which
+/// can only happen if `app/routes.dart` was not run at startup.
+///
+/// With [replace] it takes the place of [context]'s own page, also when another
+/// page is above that one by now, and then stays under it. Nothing is opened
+/// once [context]'s page is closed.
 ///
 /// The route is **named**, after the enum. That is the one thing a navigator
 /// observer needs in order to say which screen a transaction belongs to, and
@@ -119,7 +122,12 @@ Future<T?> openRoute<T>(
     settings: RouteSettings(name: route.name),
   );
   final navigator = Navigator.of(context);
-  return replace ? navigator.pushReplacement(page) : navigator.push(page);
+  if (!replace) return navigator.push(page);
+  final own = ModalRoute.of(context);
+  if (own == null || own.isCurrent) return navigator.pushReplacement(page);
+  if (!own.isActive) return Future<T?>.value();
+  navigator.replace(oldRoute: own, newRoute: page);
+  return page.popped;
 }
 
 /// Whether [context]'s page is still the top of the navigator.
@@ -204,6 +212,22 @@ bool closeAbove(NavigatorState navigator, Route<dynamic> route) {
   if (!route.isActive) return false;
   navigator.popUntil((r) => r == route);
   return true;
+}
+
+/// Closes [context]'s own page or dialog, and nothing else. Does nothing once it
+/// is closed.
+///
+/// For one that closes itself after waiting for something. A `pop` closes what
+/// is on top, and by then that can be a file from another app.
+void closeOwnRoute(BuildContext context) {
+  final route = ModalRoute.of(context);
+  if (route == null || !route.isActive) return;
+  final navigator = Navigator.of(context);
+  if (route.isCurrent) {
+    navigator.pop();
+  } else {
+    navigator.removeRoute(route);
+  }
 }
 
 /// Pushes a page built by [builder], unless something is already above
