@@ -168,7 +168,7 @@ class _FakeClient implements FlipperClient {
   Future<String> awaitName() async => name;
 
   @override
-  String? getName() => null;
+  String? getName() => name;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -469,6 +469,8 @@ void main() {
       expect(app.folder, 'GPIO/VGM');
       expect(app.path, path);
       expect(copies(), ['GPIO/VGM/air.fap']);
+      expect(app.size, 'the app'.length);
+      expect(app.fapChecked, isTrue);
     });
 
     test('is found however deep it is', () async {
@@ -513,6 +515,8 @@ void main() {
 
       expect(copies(), ['GPIO/VGM/air.fap']);
       expect(client.downloaded, isEmpty);
+      expect(source.apps.single.folder, 'GPIO/VGM');
+      expect(source.apps.single.fapChecked, isTrue);
     });
 
     test('has no second copy left under the first folder', () async {
