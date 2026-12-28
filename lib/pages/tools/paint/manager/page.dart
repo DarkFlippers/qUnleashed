@@ -195,9 +195,10 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
   /// editor stays open, so that it can be put right.
   Future<void> _editManifest() async {
     final l10n = context.l10n;
-    // How the last save went, and what is wrong with its text, if anything.
+    // Whether the last save was applied, and what is said about the parts of
+    // its text that could not be used.
     var applied = false;
-    String? problem;
+    var dropped = '';
     final tmp = await io.Directory.systemTemp.createTemp(kManifestTempPrefix);
     final file = io.File(pathJoin([tmp.path, 'manifest.txt']));
     try {
@@ -214,25 +215,20 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
           applied = result.applied > 0;
           // What was dropped is most likely a typo, so it is said also when
           // the rest of the text was applied.
-          final dropped = [
+          dropped = [
             if (result.nameless > 0)
               l10n.paintManifestNameless(result.nameless),
             if (result.unknown > 0) l10n.paintManifestUnknown(result.unknown),
-          ];
-          problem = dropped.isNotEmpty
-              ? dropped.join('\n')
-              : applied
-              ? null
-              : l10n.paintManifestInvalid;
+          ].join('\n');
           return applied;
         },
-        onSaveFailureReason: () => problem,
+        onSaveFailureReason: () =>
+            dropped.isEmpty ? l10n.paintManifestInvalid : dropped,
       );
       if (!applied || !mounted) return;
       // Only now: the editor says "Saved" as it closes, and one notification
       // replaces the other.
-      final warning = problem;
-      if (warning == null) {
+      if (dropped.isEmpty) {
         context.showNotification(
           l10n.paintManifestApplied,
           type: QNotificationType.good,
@@ -240,7 +236,7 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
       } else {
         // Longer than usual: the text it is about is gone with the editor.
         context.showNotification(
-          warning,
+          dropped,
           type: QNotificationType.warning,
           duration: const Duration(seconds: 6),
         );

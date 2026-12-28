@@ -8554,7 +8554,7 @@
   },
   "paintManifestNameless": "{count, plural, one{One block named no animation and was skipped} other{{count} blocks named no animation and were skipped}}",
   "@paintManifestNameless": {
-    "description": "Shown for hand-edited manifest text that held one or more paragraphs of settings with no Name: line. Those settings belong to no animation and are dropped. On its own when the rest of the text was applied, and after 'Save failed: ' when there was nothing else to apply.",
+    "description": "Shown for hand-edited manifest text that held one or more paragraphs of settings with no Name: line. Those settings belong to no animation and are dropped. After 'Save failed: ' when there was nothing else to apply, without it when the rest of the text was applied. paintManifestUnknown can follow on the next line.",
     "placeholders": {
       "count": {
         "type": "int"
@@ -8563,7 +8563,7 @@
   },
   "paintManifestUnknown": "{count, plural, one{One animation from the manifest is not in the app and was skipped} other{{count} animations from the manifest are not in the app and were skipped}}",
   "@paintManifestUnknown": {
-    "description": "Shown for hand-edited manifest text that names animations the app does not have, because of a typo or because they were never imported. On its own when the rest of the text was applied, and after 'Save failed: ' when there was nothing else to apply.",
+    "description": "Shown for hand-edited manifest text that names animations the app does not have, because of a typo or because they were never imported. After 'Save failed: ' when there was nothing else to apply, without it when the rest of the text was applied. When paintManifestNameless is shown too, this is a line of its own below it.",
     "placeholders": {
       "count": {
         "type": "int"

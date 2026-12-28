@@ -154,6 +154,7 @@ void main() {
 
       await _reopenManifest(tester);
       expect(_text(tester).text, contains('Name: A'));
+      expect(_text(tester).text, contains('Weight: 9'));
       expect(_text(tester).text, isNot(contains('Name: B')));
       await _leave(tester);
       await _end(tester);
