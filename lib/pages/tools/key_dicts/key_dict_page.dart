@@ -270,8 +270,8 @@ class _KeyDictPageState extends State<KeyDictPage>
   ///
   /// A page above this one is not this page's to close: a file opened from
   /// another app goes over whatever is open, and may hold text that is not
-  /// saved. All of this waits until the user closes it, and is not needed if
-  /// the Flipper is back by then.
+  /// saved. All of this waits until the user closes it. If the Flipper is back
+  /// by then, nothing is said, and a sheet left open under that page stays.
   void _tellDisconnected() {
     if (_toldDisconnected) return;
     _toldDisconnected = true;
@@ -280,7 +280,7 @@ class _KeyDictPageState extends State<KeyDictPage>
         try {
           while (isUnderPage(context)) {
             await topRoute(Navigator.of(context)).popped;
-            // The frame in which this page is uncovered.
+            // This page counts as covered until the next frame.
             await WidgetsBinding.instance.endOfFrame;
             if (!mounted || _controller.connected) return;
           }
@@ -1577,6 +1577,9 @@ class _DisconnectedDialogState extends State<_DisconnectedDialog> {
   void initState() {
     super.initState();
     widget.controller.addListener(_onChanged);
+    // In the background no frame is drawn, and the Flipper can be back before
+    // this dialog is built.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onChanged());
   }
 
   @override
@@ -1588,13 +1591,13 @@ class _DisconnectedDialogState extends State<_DisconnectedDialog> {
   void _onChanged() {
     if (!mounted || !widget.controller.connected) return;
     widget.controller.removeListener(_onChanged);
-    final navigator = Navigator.of(context);
     final route = ModalRoute.of(context);
-    if (route?.isCurrent ?? false) {
-      navigator.pop();
-    } else if (route?.isActive ?? false) {
+    if (route == null || !route.isActive) return;
+    if (route.isCurrent) {
+      Navigator.of(context).pop();
+    } else {
       // What was opened over it is not this dialog's to close.
-      navigator.removeRoute(route!);
+      Navigator.of(context).removeRoute(route);
     }
   }
 

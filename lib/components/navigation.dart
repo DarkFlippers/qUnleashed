@@ -181,25 +181,25 @@ Route<dynamic> topRoute(NavigatorState navigator) {
 }
 
 /// Whether another page is above [context]'s, also when that page has a dialog
-/// of its own open. False when all there is above are sheets, menus and dialogs
-/// of [context]'s own page.
+/// of its own open. False when everything above is a sheet, menu or dialog of
+/// [context]'s own page.
 ///
-/// The navigator does not list its routes, so this goes by two signs: a page
-/// that is still sliding in is the route on top, and one that covers this page
-/// stops its tickers.
+/// The navigator does not list its routes, so this goes by two signs: the route
+/// on top is a page, or a page that covers this one has stopped its tickers. A
+/// page that opens a dialog while it still slides in shows neither, and is
+/// missed.
 bool isUnderPage(BuildContext context) {
   final route = ModalRoute.of(context);
-  if (route == null || !route.isActive) return false;
-  final top = topRoute(Navigator.of(context));
-  if (top == route) return false;
-  return top is PageRoute ||
+  if (route == null || !route.isActive || route.isCurrent) return false;
+  return topRoute(Navigator.of(context)) is PageRoute ||
       !TickerMode.getValuesNotifier(context).value.enabled;
 }
 
-/// Closes every route above [route], so that it is on top. False, closing
-/// nothing, once [route] is no longer active - on its way out or gone - for
-/// `popUntil` looking for a route that is not there closes every route under
-/// it, the app's first page included.
+/// Closes every route above [route], so that it is on top. That includes pages,
+/// so ask [isUnderPage] first where one could be up that is not the caller's.
+/// False, closing nothing, once [route] is no longer active - on its way out or
+/// gone - for `popUntil` looking for a route that is not there closes every
+/// route under it, the app's first page included.
 bool closeAbove(NavigatorState navigator, Route<dynamic> route) {
   if (!route.isActive) return false;
   navigator.popUntil((r) => r == route);

@@ -305,7 +305,7 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
     // started while this one waited: a question asked now would stand over
     // whatever is left. An open dialog is the one that decides.
     if (!mounted || !(route?.isActive ?? false) || _asking) return;
-    // Nor once the user went on to another page: the tool stays under it.
+    // Nor when another page was opened meanwhile: the tool stays under it.
     if (isUnderPage(context)) return;
     if (_anyFailed && !await _confirmLeave()) return;
     close();
