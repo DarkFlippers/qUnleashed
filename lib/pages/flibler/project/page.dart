@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../components/sensitive_surface.dart';
 import '../../../services/assembler/controller.dart';
+import '../../../components/clipboard.dart';
 import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../components/appbar.dart';
@@ -74,15 +74,13 @@ class _FliblerProjectPageState extends State<FliblerProjectPage> {
   }
 
   Future<void> _pasteLink() async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final text = data?.text?.trim() ?? '';
+    final text = (await readClipboardText(context, '[Flibler]'))?.trim();
+    if (!mounted || text == null) return;
     if (text.isEmpty) {
-      if (mounted) {
-        context.showNotification(
-          context.l10n.fliblerClipboardEmpty,
-          type: QNotificationType.warning,
-        );
-      }
+      context.showNotification(
+        context.l10n.fliblerClipboardEmpty,
+        type: QNotificationType.warning,
+      );
       return;
     }
     _repoField.text = text;

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:pasteboard/pasteboard.dart';
 
 import '../../services/localization/l10n.dart';
+import '../../components/clipboard.dart';
 import '../../components/navigation.dart';
 import '../../theme/theme.dart';
 import 'widgets/info_line.dart';
@@ -278,15 +278,12 @@ class _ConnectedContent extends StatelessWidget {
     );
   }
 
-  static Future<void> _exportDeviceInfo(BuildContext context) async {
-    final ctrl = DeviceScope.notifierOf(context);
-    Pasteboard.writeText(ctrl.buildExportDump());
-    if (!context.mounted) return;
-    context.showNotification(
-      context.l10n.deviceInfoCopied,
-      type: QNotificationType.good,
-    );
-  }
+  static Future<void> _exportDeviceInfo(BuildContext context) =>
+      copyTextToClipboard(
+        context,
+        DeviceScope.notifierOf(context).buildExportDump(),
+        message: context.l10n.deviceInfoCopied,
+      );
 }
 
 // ── Disconnected content ──────────────────────────────────────────────────────

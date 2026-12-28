@@ -32,10 +32,12 @@
 //
 // What it cannot see:
 //
-//  * A future dropped with no `unawaited()` at all.
-//    `UNAWAITED_RETURN_IN_TRY_BLOCK` is already an analyzer warning and CI
-//    treats warnings as fatal, so the `return <Future>;` form of #17 is
-//    covered there rather than here.
+//  * A future dropped with no `unawaited()` at all: a bare call in a body that
+//    is not `async`, or a function that returns one handed over as a `void`
+//    callback. `dropped_future_guard_test.dart` holds those to the ones that
+//    cannot fail (#224). `UNAWAITED_RETURN_IN_TRY_BLOCK` is already an analyzer
+//    warning and CI treats warnings as fatal, so the `return <Future>;` form of
+//    #17 is covered there rather than here.
 //  * Whether the callee guards itself internally. Several do, and they are
 //    counted anyway - the point of counting at the call site is that a reader
 //    can tell without opening the callee.
@@ -45,8 +47,7 @@
 // ADR 0004 is why this is a test rather than a lint. The lint that looks like
 // it would fit, `unawaited_futures`, flags the opposite thing: it wants
 // `unawaited()` added where a future is dropped, and says nothing about
-// whether the one inside it has a handler. #23's second box turns that on once
-// this number is down.
+// whether the one inside it has a handler.
 // #351 added five sites across four areas, and all five are the case this
 // header's last bullet describes: the callee cannot reject, and the call site
 // says so.
@@ -65,17 +66,6 @@
 // Storage and the infrared page. `promptStorageAccess` wraps its whole
 // body in `guarded`, for this reason and under this rule, so the future
 // those three drop cannot reject either.
-// **What this number is not is the count of dropped futures.** It counts
-// `unawaited(...)` call sites, so it sees only the ones somebody marked. A
-// bare expression statement whose value is a Future is invisible here, and
-// `unawaited_futures` does not catch those either: that lint fires only
-// inside an `async` body, so a future dropped from a synchronous callback is
-// seen by neither. `notification.dart`'s tap-to-copy sat in exactly that
-// blind spot and dropped a `Clipboard.setData` from an `InkWell.onTap` for
-// as long as the component existed - a refused write reached the zone as an
-// unlabelled `[uncaught]` while the toast closed as if it had worked. It goes
-// through `guarded` now, which this file exempts, so fixing it moved the
-// number not at all. Treat the budget as a floor.
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -323,7 +323,20 @@ class _MapPanelHeader extends StatelessWidget {
           status == MapLocationStatus.serviceDisabled ||
           controller.permanentlyDenied;
       return GestureDetector(
-        onTap: controller.ensureLocation,
+        onTap: () => guarded(
+          '[Map] asking for the location',
+          controller.ensureLocation,
+          onFailure: (_) {
+            if (!context.mounted) return;
+            context.showNotification(
+              controller.locationStatus == MapLocationStatus.serviceDisabled
+                  ? context.l10n.mapLocationDisabled
+                  : context.l10n.permissionSettingsOpenFailed,
+              type: QNotificationType.error,
+              duration: const Duration(seconds: 5),
+            );
+          },
+        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

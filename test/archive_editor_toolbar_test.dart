@@ -236,6 +236,22 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('Paste says why when the clipboard cannot be read', (
+    tester,
+  ) async {
+    mockClipboard(tester, refuse: _tooLarge);
+    await _pumpEditor(tester);
+    await _show(tester, _anchor);
+
+    await tester.tap(find.text('Paste'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text(l10nGlobal.cliPasteFailed('too large')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+  });
+
   // Selecting everything is usually the step before copying it, so this is
   // the one button that does not dismiss.
   testWidgets('select all keeps the menu open', (tester) async {

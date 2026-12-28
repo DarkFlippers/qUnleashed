@@ -708,11 +708,7 @@ class _FileManagerPageState extends State<FileManagerPage>
   /// QUNLEASHED-K's `unknown_path` - rejects out of here, and from a bare call
   /// that reaches the zone as a fatal naming nothing.
   ///
-  /// CLAUDE.md names that shape, and **nothing mechanical holds it**:
-  /// `unawaited_budget_test.dart` counts the literal `unawaited(...)` and
-  /// lists a future dropped without one under what it cannot see, on the
-  /// grounds that `unawaited_futures` covers it - and that lint fires only in
-  /// an `async` body, which a tap closure is not. #23 has the gap.
+  /// `dropped_future_guard_test.dart` fails on one.
   Future<void> _uploadFromPath() async {
     // Not `setState`: the sheet this is tapped in is gone, so there is no
     // control to disable.
@@ -1336,7 +1332,8 @@ class _FileManagerPageState extends State<FileManagerPage>
       ActionItem(
         icon: Icons.download_outlined,
         label: context.l10n.fmDownload,
-        onTap: _downloadSelected,
+        onTap: () =>
+            guarded('[FileManager] downloading files', _downloadSelected),
       ),
       if (_allFap(items))
         ActionItem(
@@ -1448,7 +1445,7 @@ class _FileManagerPageState extends State<FileManagerPage>
             ),
           ),
           TextButton(
-            onPressed: _paste,
+            onPressed: () => guarded('[FileManager] paste', _paste),
             style: TextButton.styleFrom(
               minimumSize: const Size(0, 28),
               padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -1679,7 +1676,7 @@ class _FileManagerPageState extends State<FileManagerPage>
       onDelete: () => _deleteEntry(e, recursive: e.isDir),
       onShare: e.isDir
           ? null
-          : () async {
+          : () => guarded('[FileManager] sharing a file', () async {
               if (!_mayDownload([e])) return;
               await shareRemoteFile(
                 context,
@@ -1687,10 +1684,13 @@ class _FileManagerPageState extends State<FileManagerPage>
                 e.path,
                 expectedSize: e.size,
               );
-            },
+            }),
       onCopy: () => _copyEntry(e),
       onCut: () => _cutEntry(e),
-      onDownload: () => _downloadEntries([e]),
+      onDownload: () => guarded(
+        '[FileManager] downloading a file',
+        () => _downloadEntries([e]),
+      ),
       onIndexIcon: (!e.isDir && e.extension == 'fap')
           ? () => _indexFapIcon(e)
           : null,

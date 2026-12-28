@@ -144,7 +144,6 @@ List<String> constantTexts(L10n l) => [
   l.archiveRestore,
   l.archiveRestoreFailed,
   l.archiveReveal,
-  l.archiveSaveUnsupported,
   l.archiveStar,
   l.archiveStarHint,
   l.archiveSyncAll,

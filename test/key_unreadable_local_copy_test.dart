@@ -154,6 +154,27 @@ void main() {
     ),
   };
 
+  // The picker writes the copy itself. A full disk used to be shown as "Saving
+  // is not supported on this platform". #224
+  testWidgets('Download says why when the copy cannot be written', (
+    tester,
+  ) async {
+    FilePickerPlatform.instance = StubFilePicker(
+      failure: const io.FileSystemException(
+        'writeFrom failed',
+        '',
+        io.OSError('No space left on device', 28),
+      ),
+    );
+    localCopy(_LocalCopy(bytes: ascii.encode('from the disk')));
+    await choose(tester, l10nGlobal.fmDownload);
+
+    expect(find.textContaining('No space left on device'), findsOneWidget);
+    expect(keptAbout('[Archive] save failed'), hasLength(1));
+    await drainToast(tester);
+    await closeDevice(tester, device);
+  });
+
   for (final MapEntry(key: name, value: (label, given, failed))
       in actions.entries) {
     group('$name, with a local copy that', () {

@@ -75,3 +75,27 @@ Future<bool> tryCopy(
     return false;
   }
 }
+
+/// The text on the clipboard, or null once it has said why that could not be
+/// read. Empty when there is none.
+///
+/// Windows refuses a read while another program holds the clipboard. Trying
+/// again usually works, so it is worth saying. #224
+///
+/// [area] is for the log.
+Future<String?> readClipboardText(BuildContext context, String area) async {
+  try {
+    return (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
+  } catch (e, st) {
+    LogService.caught(
+      '$area reading the clipboard failed: ${LogService.describe(e, st)}',
+    );
+    if (context.mounted) {
+      context.showNotification(
+        context.l10n.cliPasteFailed(failureReason(e)),
+        type: QNotificationType.error,
+      );
+    }
+    return null;
+  }
+}

@@ -40,7 +40,19 @@ Future<void> editorCut(
   }
 }
 
-/// The same two for the keyboard, in place of the editor's own.
+/// Puts the clipboard's text where the cursor is, or in place of the selection.
+///
+/// The controller's own `paste` drops a failed read. #224
+Future<void> editorPaste(
+  BuildContext context,
+  CodeLineEditingController controller,
+) async {
+  final text = await readClipboardText(context, '[TextEditor]');
+  if (!context.mounted || text == null || text.isEmpty) return;
+  controller.replaceSelection(text);
+}
+
+/// The same three for the keyboard, in place of the editor's own.
 Map<Type, Action<Intent>> editorClipboardActions(
   BuildContext context,
   CodeLineEditingController controller,
@@ -52,6 +64,10 @@ Map<Type, Action<Intent>> editorClipboardActions(
   CodeShortcutCutIntent: _ClipboardAction<CodeShortcutCutIntent>(
     controller,
     (_) => editorCut(context, controller),
+  ),
+  CodeShortcutPasteIntent: _ClipboardAction<CodeShortcutPasteIntent>(
+    controller,
+    (_) => editorPaste(context, controller),
   ),
 };
 

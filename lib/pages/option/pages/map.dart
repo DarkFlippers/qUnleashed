@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
+import '../../../components/open_url.dart';
 import '../../../services/guarded.dart';
 import '../../../components/cardlist.dart';
 import '../../../components/choice_row.dart';
@@ -321,10 +321,7 @@ class _MapSettingsPageState extends State<MapSettingsPage> {
             value: Uri.parse(provider.signupUrl!).host,
             icon: Icons.open_in_new,
           ),
-          () => launchUrl(
-            Uri.parse(provider.signupUrl!),
-            mode: LaunchMode.externalApplication,
-          ),
+          () => openExternally(Uri.parse(provider.signupUrl!)),
         ),
     ];
   }

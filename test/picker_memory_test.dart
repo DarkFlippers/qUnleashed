@@ -131,13 +131,13 @@ void main() {
             '`rememberPickedFile(place, path)`. A folder pick is '
             '`withPickedFolder(..., place: ...)`, which does all of it.',
       );
-      // The vacuity guard: seven picker calls, the five folder picks sharing
-      // one through `pickFolder` and the two text saves one through
-      // `saveTextToPickedFile` - and a walk that found none would pass the rule
+      // The vacuity guard: six picker calls, the five folder picks sharing
+      // one through `pickFolder` and the three saves one through
+      // `saveToPickedFile` - and a walk that found none would pass the rule
       // above.
       // The floor is exact on purpose: losing a single site to a matcher that
       // stopped matching fails here rather than passing quietly.
-      expect(total, greaterThanOrEqualTo(7));
+      expect(total, greaterThanOrEqualTo(6));
     });
 
     // The rule's red direction, which nothing exercised. `picker_guard_test`

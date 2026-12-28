@@ -320,18 +320,20 @@ class _TextEditorPageState extends State<TextEditorPage> {
     final bytes = _bytes();
     final content = _content;
     setState(() => _saving = true);
-    String? writeFailure;
+    String? failure;
+    bool? ok = false;
+    var step = 'write';
     try {
       await Future(() => overwriteSync(io.File(widget.localPath), bytes));
+      step = 'save';
+      final onSave = widget.onSave;
+      ok = onSave == null ? true : await onSave(bytes);
     } catch (e) {
-      // A local write fails for reasons worth knowing - a full disk, a file
-      // gone read-only - and the notification below says which.
-      LogService.warn(_failed('write', e));
-      writeFailure = failureReason(e);
+      // The notification below says why: a full disk, a file gone read-only,
+      // or what [onSave] threw, which used to leave the button spinning. #224
+      LogService.warn(_failed(step, e));
+      failure = failureReason(e);
     }
-    final written = writeFailure == null;
-    final onSave = widget.onSave;
-    final ok = written && onSave != null ? await onSave(bytes) : written;
     if (!mounted) return;
     // A save can take seconds, when it sends the file to the Flipper. What the
     // user typed during that time is not saved.
@@ -350,9 +352,7 @@ class _TextEditorPageState extends State<TextEditorPage> {
       }
     });
     if (ok == null) return;
-    final reason = ok
-        ? null
-        : writeFailure ?? widget.onSaveFailureReason?.call();
+    final reason = ok ? null : failure ?? widget.onSaveFailureReason?.call();
     context.showNotification(
       ok
           ? context.l10n.editorSaved
