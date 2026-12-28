@@ -22,10 +22,10 @@ import 'ufbt_status_fixture.dart';
 /// built for another firmware counts as outdated. A check made before it was
 /// known answered for the wrong one, and nothing took that answer back. #801
 ///
-/// One app here comes from All-the-plugins. It is the newest build there is,
-/// for a firmware older than the Flipper's: outdated in [CatalogMode.normal],
-/// and fine where apps are built from source. The other is from the catalogue,
-/// which has nothing newer.
+/// One app here comes from All-the-plugins. It is the newest version there is,
+/// built for a firmware older than the Flipper's, and the pack has it for the
+/// Flipper's: outdated in [CatalogMode.normal], and fine where apps are built
+/// from source. The other is from the catalogue, which has nothing newer.
 class _Flipper with FlipperRpcFake, ArchiveRpcFake {
   bool connected = true;
   String major = '89';
@@ -193,7 +193,7 @@ void main() {
     SharedPreferences.setMockInitialValues({'apps_catalog_mode': 'catalog'});
     AssemblerController.instance.readStatus = ufbtStatus;
     AtpSource.debugFetchReleaseIndex = () async => '''
-[88.0 f7 v1]
+[89.0 f7 v1]
 base:https://example.invalid/base.tgz
 mine:1.0:Tools:base:10:newest::The mine app
 ''';
