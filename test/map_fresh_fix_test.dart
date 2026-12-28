@@ -179,6 +179,34 @@ void main() {
     expect(map.hasFreshFix, isTrue);
   });
 
+  // Location switched off while the map is open, as Android reports it. The
+  // page keeps the position it has and says nothing, so the line is the only
+  // record of why the map stopped following.
+  test('a stream that fails is kept, once however often it says so', () async {
+    late MockStreamHandlerEventSink stream;
+    final listening = Completer<void>();
+    mockGeolocator(
+      onCurrent: () async => _position(50.001, 30),
+      onListen: (sink) {
+        stream = sink;
+        listening.complete();
+      },
+    );
+    final map = controller();
+    await map.requestLocation();
+    await listening.future.timeout(const Duration(seconds: 5));
+
+    for (var i = 0; i < 3; i++) {
+      stream.error(code: 'LOCATION_SERVICES_DISABLED');
+    }
+    await pumpEventQueue();
+
+    expect(keptLevels, [KeptLevel.caught]);
+    expect(keptLines.single, contains('[Map] location stream failed'));
+    expect(map.locationStatus, MapLocationStatus.granted);
+    expect(map.userPosition?.latitude, 50.001);
+  });
+
   // The position feed reports every fix, where the map used to ask the
   // platform for a five-metre filter (#649). It applies the filter itself,
   // because the page rebuilds on each position it takes.

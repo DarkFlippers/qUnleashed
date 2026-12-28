@@ -113,12 +113,7 @@ class EmulateService {
       _closedThere = _client
           .appStateStream()
           .where((s) => s.state == AppState.APP_CLOSED)
-          .listen(
-            (_) => _closedOnFlipper(onClosed),
-            // The link's errors are the link's to report.
-            onError: (Object e) =>
-                LogService.info('[Emulate] watch for APP_CLOSED failed: $e'),
-          );
+          .listen((_) => _closedOnFlipper(onClosed));
     } else if (_stopFuture == null) {
       // Failed with nothing open: no stop is coming to let these go.
       _release();
@@ -517,8 +512,8 @@ class EmulateService {
           .catchError((Object e) {
             // Stays at info: the five-second timeout above answers the case
             // this is here for - a device that simply does not say it closed -
-            // by returning APP_CLOSED itself. What reaches here is the state
-            // stream erroring, which the client reports where it happens.
+            // by returning APP_CLOSED itself. The state stream carries no
+            // errors, so what reaches here is it ending with the client.
             LogService.info('[Emulate] wait APP_CLOSED failed: $e');
             return AppStateResponse(state: AppState.APP_CLOSED);
           });

@@ -553,7 +553,7 @@ area:
 | `$path is unavailable`, `no hardware name` | | expected absence |
 | `md5 check <path> failed`, per file in a sync | | the per-sync summary at `warn` covers it (#194) |
 | `read <path> failed`, per file in a sync | | **amended 2026-10-12**, same argument - see below |
-| `[Map] location stream`, `[StorageCards] watchStorage` | | stream noise, repeats |
+| `[Map] location stream`, `[StorageCards] watchStorage` | | stream noise, repeats. **Amended 2026-12-28**, see below |
 
 **Amended 2026-10-12: the per-file `read` in a sync leaves `caught`.** It was
 ruled into the 12 above, on the general principle that an operation the user
@@ -574,6 +574,12 @@ for the session and retries once before giving up, and says so as an outcome.
 
 The general ruling stands for the other eleven. This row is an exception won by
 measurement, which is the only thing that should buy one.
+
+**Amended 2026-12-28: neither of the two streams is noise.** Core Location's
+"not known yet", the reason given for the map's, never leaves the plugin. What
+does is a failure, such as location switched off while the map is open, so it is
+at `caught` now, and a repeat folds. `watchStorage` had no failure to log:
+flipperlib puts no error on that stream, so the callback is gone. #103
 
 Fifteen of twenty-four. The three excluded kinds are also the only chatty ones,
 so the boundedness #110 and #111 argued for is kept rather than traded away.
@@ -1202,7 +1208,8 @@ most of them are expected.
   but `pages/tools`, and what the issue still holds open is the blind spots the
   ratchet cannot see — the `onError:` closures (#216's moved line and three
   before it), the bare catches (#118), the one-line wrapper (#119) and the two
-  controllers that disagree about when an error reaches anyone (#114). The
+  controllers that disagree about when an error reaches anyone (#114). It closed
+  on 2026-12-28, when the ratchet began to count the closures. The
   decision this section asks of it is therefore a re-ruling of 48 sites already
   ruled on, for a reader that did not exist when they were ruled, rather than a
   triage still to be done.
