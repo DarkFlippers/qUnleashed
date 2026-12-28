@@ -1,51 +1,20 @@
 import 'dart:async';
 
-import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
+import 'package:flipperlib/flipperlib.dart'
+    show FlipperRpcAppSystemLockedException;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/archive/category.dart';
 import 'package:qunleashed/components/archive/models/key.dart';
 import 'package:qunleashed/components/navigation.dart';
 import 'package:qunleashed/pages/archive/emulate/page.dart';
-import 'package:qunleashed/theme/theme.dart';
+import 'package:qunleashed/pages/tools/remote/desktop/input/keyboard_listener.dart';
+import 'package:qunleashed/pages/tools/remote/desktop/models/models.dart';
 
 import 'fake_app_client.dart';
-
-/// A Flipper that answers a start or a stop only when a test lets it.
-class _SlowFlipper extends FakeAppClient {
-  Completer<void>? startGate;
-  Completer<void>? exitGate;
-
-  @override
-  Future<List<Main>> callRpcFrames(
-    Main request, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    void Function()? onSent,
-    bool retainFrames = true,
-    bool interleavable = false,
-    bool pipelined = true,
-  }) async {
-    if (request.hasAppStartRequest()) await startGate?.future;
-    if (request.hasAppExitRequest()) await exitGate?.future;
-    return super.callRpcFrames(
-      request,
-      timeout: timeout,
-      priority: priority,
-      onFrame: onFrame,
-    );
-  }
-
-  @override
-  String? getName() => null;
-
-  @override
-  FlipperDevice? get connectedDevice => null;
-
-  @override
-  Stream<Map<String, String>> get deviceInfoUpdates => const Stream.empty();
-}
+import 'open_above.dart';
+import 'pump_fresh.dart';
 
 /// A script, which opens in an app of the Flipper's own.
 ArchiveKey _script() => ArchiveKey(
@@ -66,48 +35,30 @@ ArchiveKey _tag() => ArchiveKey(
 );
 
 void main() {
-  late _SlowFlipper flipper;
+  late FakeAppClient flipper;
+
+  /// What the keyboard pressed on remote control.
+  final pressed = <RemoteButton>[];
 
   setUp(() {
-    flipper = _SlowFlipper();
+    flipper = FakeAppClient();
+    pressed.clear();
     addTearDown(flipper.close);
     registerRoute(
       AppRoute.remoteControl,
-      (_, _) => const Scaffold(body: Text('remote control')),
+      (_, _) => Scaffold(
+        body: RemoteKeyboardListener(
+          onHoldBegin: pressed.add,
+          onHoldEnd: (_) {},
+          child: const Text('remote control'),
+        ),
+      ),
     );
   });
 
-  NavigatorState navigator(WidgetTester tester) =>
-      tester.state<NavigatorState>(find.byType(Navigator));
-
-  Future<void> open(WidgetTester tester, Widget page) async {
-    unawaited(
-      navigator(tester).push(MaterialPageRoute<void>(builder: (_) => page)),
-    );
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-  }
-
   Future<void> emulate(WidgetTester tester, ArchiveKey key) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
-        home: const Scaffold(body: Text('archive')),
-      ),
-    );
-    await open(tester, EmulatePage(flipperKey: key, client: flipper));
-  }
-
-  /// Opens a file the way one from another app is opened: over whatever is on
-  /// screen. Something is typed in it.
-  Future<void> openFileAbove(WidgetTester tester) async {
-    await open(tester, const Scaffold(body: TextField()));
-    await tester.enterText(find.byType(TextField), 'typed');
-  }
-
-  Future<void> closeTop(WidgetTester tester) async {
-    navigator(tester).pop();
-    await tester.pumpAndSettle();
+    await pumpFresh(tester, home: const Scaffold(body: Text('archive')));
+    await openAbove(tester, EmulatePage(flipperKey: key, client: flipper));
   }
 
   group('opening an app on the Flipper', () {
@@ -141,9 +92,14 @@ void main() {
         flipper.startGate!.complete();
         await tester.pumpAndSettle();
         expect(find.text('typed'), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        expect(pressed, isEmpty, reason: 'the file is being typed in');
+        expect(tester.testTextInput.hasAnyClients, isTrue);
 
         await closeTop(tester);
         expect(find.text('remote control'), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        expect(pressed, [RemoteButton.ok]);
         await closeTop(tester);
         expect(find.text('archive'), findsOneWidget);
       });

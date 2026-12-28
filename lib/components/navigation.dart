@@ -97,8 +97,8 @@ void registerRoute(AppRoute route, AppRouteBuilder builder) {
 /// can only happen if `app/routes.dart` was not run at startup.
 ///
 /// With [replace] it takes the place of [context]'s own page, also when another
-/// page is above that one by now, and then stays under it. Nothing is opened
-/// once [context]'s page is closed.
+/// page is above that one by now, and then stays under it. Once [context]'s
+/// page is closed, nothing is opened and the answer is null at once.
 ///
 /// The route is **named**, after the enum. That is the one thing a navigator
 /// observer needs in order to say which screen a transaction belongs to, and
@@ -124,8 +124,8 @@ Future<T?> openRoute<T>(
   final navigator = Navigator.of(context);
   if (!replace) return navigator.push(page);
   final own = ModalRoute.of(context);
-  if (own == null || own.isCurrent) return navigator.pushReplacement(page);
-  if (!own.isActive) return Future<T?>.value();
+  if (own == null || !own.isActive) return Future<T?>.value();
+  if (own.isCurrent) return navigator.pushReplacement(page);
   navigator.replace(oldRoute: own, newRoute: page);
   return page.popped;
 }
@@ -215,7 +215,7 @@ bool closeAbove(NavigatorState navigator, Route<dynamic> route) {
 }
 
 /// Closes [context]'s own page or dialog, and nothing else. Does nothing once it
-/// is closed.
+/// is closed, but [context] must still be mounted.
 ///
 /// For one that closes itself after waiting for something. A `pop` closes what
 /// is on top, and by then that can be a file from another app.

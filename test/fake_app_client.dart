@@ -7,6 +7,8 @@ import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/components/archive/category.dart';
 import 'package:qunleashed/components/archive/models/key.dart';
 
+import 'quiet_device_title.dart';
+
 /// A Flipper that answers the calls `EmulateService` makes, and refuses
 /// whichever of them a test says to.
 ///
@@ -15,11 +17,17 @@ import 'package:qunleashed/components/archive/models/key.dart';
 /// statically, so every test that drives this service has to fake the same
 /// one method underneath them. Two files did before this was pulled out.
 
-class FakeAppClient implements FlipperClient {
+class FakeAppClient with QuietDeviceTitle implements FlipperClient {
   final _frames = StreamController<Main>.broadcast();
   final _connection = StreamController<FlipperConnectionState>.broadcast();
 
   bool connected = true;
+
+  /// Holds `appStart` back until completed, when set: a slow start.
+  Completer<void>? startGate;
+
+  /// Holds `appExit` back until completed, when set: a slow stop.
+  Completer<void>? exitGate;
 
   /// Raised instead of answering `appStart`, when set.
   Object? startThrows;
@@ -150,6 +158,7 @@ class FakeAppClient implements FlipperClient {
     bool pipelined = true,
   }) async {
     if (request.hasAppStartRequest()) {
+      if (startGate case final gate?) await gate.future;
       final r = request.appStartRequest;
       calls.add('appStart(${r.name}, ${r.args})');
       startTimeouts.add(timeout.inSeconds);
@@ -172,6 +181,7 @@ class FakeAppClient implements FlipperClient {
       return const [];
     }
     if (request.hasAppExitRequest()) {
+      if (exitGate case final gate?) await gate.future;
       calls.add('appExit');
       if (exitThrows != null) throw exitThrows!;
       _notify(AppState.APP_CLOSED);

@@ -1,21 +1,12 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/navigation.dart';
 
+import 'open_above.dart';
+
 /// [closeOwnRoute] asked twice before a frame is drawn: the page is closed by
 /// then, and its context is still mounted.
 void main() {
-  Future<void> open(WidgetTester tester, String page) async {
-    unawaited(
-      tester
-          .state<NavigatorState>(find.byType(Navigator))
-          .push(MaterialPageRoute<void>(builder: (_) => Text(page))),
-    );
-    await tester.pumpAndSettle();
-  }
-
   Future<void> closeTwice(WidgetTester tester, String page) async {
     final context = tester.element(find.text(page, skipOffstage: false));
     closeOwnRoute(context);
@@ -28,8 +19,8 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(const MaterialApp(home: Text('home')));
-    await open(tester, 'under');
-    await open(tester, 'own');
+    await openAbove(tester, const Text('under'));
+    await openAbove(tester, const Text('own'));
 
     await closeTwice(tester, 'own');
     expect(find.text('under'), findsOneWidget);
@@ -37,8 +28,8 @@ void main() {
 
   testWidgets('closes a page under another one, which stays', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: Text('home')));
-    await open(tester, 'own');
-    await open(tester, 'above');
+    await openAbove(tester, const Text('own'));
+    await openAbove(tester, const Text('above'));
 
     await closeTwice(tester, 'own');
     expect(find.text('above'), findsOneWidget);
