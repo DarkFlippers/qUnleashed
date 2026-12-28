@@ -8,9 +8,9 @@
 // of a bug report can see. #103 was the triage.
 //
 // Counted in a catch clause and in an error callback: a function written out
-// as `onError:`, or passed to `.onError(...)` or `.catchError(...)`. They are
-// the same failure in two spellings, and moving a line from one to the other
-// must not move the number (#216 did that once).
+// as `onError:`, or passed to `.onError(...)`, `.catchError(...)` or
+// `.handleError(...)`. They are the same failure in two spellings, and moving
+// a line from one to the other must not move the number (#216 did that once).
 //
 // Counting is the point, not forbidding. Whether a site is commentary or the
 // last word turns on what its caller does next, which no rule can see. #103
@@ -38,6 +38,8 @@
 //    counted log leaves one of those and lowers this number, which used to be
 //    the cheapest way to go green. `test/bare_catch_budget_test.dart` counts
 //    them now, so that trade is red on the other side and #117 is answered.
+//    For a catch clause only: an error callback emptied the same way lowers
+//    this number and raises none.
 //    What still has no test is the other direction: nothing asserts that a
 //    site a slice promoted actually reaches history.
 //  * A correct fix can move the number either way, because what replaces a
@@ -46,7 +48,6 @@
 // In all of these the budget is what is wrong, and moving it with a word about
 // why is the answer.
 import 'package:analyzer/dart/ast/ast.dart';
-import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'ratchet.dart';
@@ -63,11 +64,11 @@ import 'ratchet.dart';
 /// map to get CI green reads the line they are changing, not this paragraph.
 const Map<String, int> kBudget = {
   // §5's re-ruling has landed: 23 of the 42 sites moved to `caught`, which is
-  // kept in every build. What is left is 19, and each one stayed for a reason
-  // its own comment at the site states - not because nobody looked.
+  // kept in every build. What is left stayed for a reason its own comment at
+  // the site states - not because nobody looked.
   //
-  // Every remaining site is one of three kinds, and none of them is the last
-  // word on an operation the user asked for:
+  // Every site in a catch clause is one of three kinds, and none of them is
+  // the last word on an operation the user asked for:
   //
   //  * a poll - `watchInfo`'s battery and SD reads run every few seconds for
   //    as long as a Flipper is connected, and the GPS responder sends one per
@@ -88,72 +89,49 @@ const Map<String, int> kBudget = {
   'pages/archive': 2,
   'pages/apps': 6,
   // The third is an error callback: Pixel Draw's frame to the Flipper's
-  // display. Up to eight a second fail once the link has dropped, and
-  // flipperlib reports the drop.
+  // display. Sending stops when a lost link is reported, and flipperlib logs
+  // the loss.
   'pages/tools': 3,
 };
 
 const String kIssue = 'https://github.com/DarkFlippers/qUnleashed/issues/103';
 
-/// Collects `LogService.info(...)` calls that sit inside a catch clause or an
-/// error callback.
+/// Whether [node] is the `onError:` of some call, or the function given to
+/// `.onError(...)`, `.catchError(...)` or `.handleError(...)` - but not the
+/// `test:` of one, which only says whether the function should hear this error.
+bool _hearsErrors(FunctionExpression node) {
+  final parent = node.parent;
+  if (parent is NamedArgument) return parent.name.lexeme == 'onError';
+  if (parent is! ArgumentList) return false;
+  final call = parent.parent;
+  return call is MethodInvocation &&
+      const {
+        'onError',
+        'catchError',
+        'handleError',
+      }.contains(call.methodName.name);
+}
+
+/// The lines of the `LogService.info(...)` calls in [unit] that sit inside a
+/// catch clause or an error callback, in source order.
 ///
 /// The analyzer decides what a catch clause is, which is why this parses. Dart
 /// spells an extension target and a mixin constraint `on Type {`, exactly like
 /// a bare catch clause. A text scan can be made to agree on today's tree - two
 /// were, before this existed - but it agrees by accident, and the accident does
 /// not survive the next `extension ... on ... {` that happens to log.
-class _CatchSiteVisitor extends RecursiveAstVisitor<void> {
-  _CatchSiteVisitor(this.unit);
-
-  final CompilationUnit unit;
-  final List<int> lines = [];
-  int _depth = 0;
-
-  @override
-  void visitCatchClause(CatchClause node) {
-    _depth += 1;
-    super.visitCatchClause(node);
-    _depth -= 1;
-  }
-
-  @override
-  void visitFunctionExpression(FunctionExpression node) {
-    final callback = _hearsErrors(node);
-    if (callback) _depth += 1;
-    super.visitFunctionExpression(node);
-    if (callback) _depth -= 1;
-  }
-
-  /// Whether [node] is the `onError:` of some call, or the function given to
-  /// `.onError(...)` or `.catchError(...)` - but not the `test:` of either,
-  /// which only says whether the function should hear this error.
-  static bool _hearsErrors(FunctionExpression node) {
-    final parent = node.parent;
-    if (parent is NamedArgument) return parent.name.lexeme == 'onError';
-    if (parent is! ArgumentList) return false;
-    final call = parent.parent;
-    return call is MethodInvocation &&
-        const {'onError', 'catchError'}.contains(call.methodName.name);
-  }
-
-  @override
-  void visitMethodInvocation(MethodInvocation node) {
-    if (_depth > 0 &&
-        node.methodName.name == 'info' &&
-        isLogServiceCall(node)) {
-      lines.add(unit.lineInfo.getLocation(node.offset).lineNumber);
-    }
-    super.visitMethodInvocation(node);
-  }
-}
-
-/// The lines of the counted calls in [unit], in source order.
-List<int> catchSiteLinesIn(CompilationUnit unit) {
-  final visitor = _CatchSiteVisitor(unit);
-  unit.accept(visitor);
-  return visitor.lines;
-}
+List<int> catchSiteLinesIn(CompilationUnit unit) => linesWhere(
+  unit,
+  (node) =>
+      node.methodName.name == 'info' &&
+      isLogServiceCall(node) &&
+      node.thisOrAncestorMatching<AstNode>(
+            (at) =>
+                at is CatchClause ||
+                at is FunctionExpression && _hearsErrors(at),
+          ) !=
+          null,
+);
 
 /// Parses [source] and counts, for the rule's own tests.
 List<int> catchSiteLines(String source, {String? path}) =>
@@ -251,6 +229,7 @@ void main() {
         "void f() { h().then((_) {}, onError: (e) { LogService.info(''); }); }",
         "void f() { h().catchError((e) { LogService.info(''); }); }",
         "void f() { h().onError<E>((e, _) => LogService.info('')); }",
+        "void f() { s.handleError((e) { LogService.info(''); }); }",
         "void f() { h()..catchError((e) { LogService.info(''); }); }",
       ]) {
         expect(catchSiteLines(source), hasLength(1), reason: source);
@@ -271,8 +250,8 @@ void main() {
     });
 
     test('stops counting once the catch block has closed', () {
-      // Pins that the depth counter comes back down. Nothing else here has a
-      // statement after a catch clause, so a leak would go unnoticed.
+      // Nothing else here has a statement after a catch clause, so a rule that
+      // went by what came before the call would go unnoticed.
       expect(
         catchSiteLines(
           "void f() { try { g(); } catch (e) { h(); } LogService.info(''); }",

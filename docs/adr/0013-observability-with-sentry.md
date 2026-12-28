@@ -1208,11 +1208,11 @@ most of them are expected.
   but `pages/tools`, and what the issue still holds open is the blind spots the
   ratchet cannot see — the `onError:` closures (#216's moved line and three
   before it), the bare catches (#118), the one-line wrapper (#119) and the two
-  controllers that disagree about when an error reaches anyone (#114). It closed
-  on 2026-12-28, when the ratchet began to count the closures. The
+  controllers that disagree about when an error reaches anyone (#114). The
   decision this section asks of it is therefore a re-ruling of 48 sites already
   ruled on, for a reader that did not exist when they were ruled, rather than a
-  triage still to be done.
+  triage still to be done. #103 closed when the ratchet began to count the
+  closures.
 - **A JDK is required on the Windows runner**, not merely to be verified.
   `sentry_flutter` pins `jni` to 0.14.2, whose Windows CMake target calls
   `find_package(JNI)`; without one the configure step fails before anything
@@ -1285,10 +1285,10 @@ history, not Sentry, and absent from a release build altogether. What changes
 is that it is no longer the only place a caught failure can go — §5 adds
 `caught` for the ones where an operation did not do what was asked, and #103's
 triage is what sorts the 48 between them. The budget in
-`test/log_level_budget_test.dart` is unchanged in what it counts; a site
-leaving it for `caught` is a legitimate fall rather than the deletion CLAUDE.md
-warns about, and the new ceiling on `caught` is what keeps that from becoming a
-way to launder commentary.
+`test/log_level_budget_test.dart` still counts them, and those in an error
+callback since #103 closed; a site leaving it for `caught` is a legitimate fall
+rather than the deletion CLAUDE.md warns about, and the new ceiling on `caught`
+is what keeps that from becoming a way to launder commentary.
 
 The 25 unnamed `MaterialPageRoute`s within features stay unnamed — 25 today,
 and not one of them passes `settings`. Names are given once, in the `AppRoute`

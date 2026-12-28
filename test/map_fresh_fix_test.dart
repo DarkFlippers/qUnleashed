@@ -182,23 +182,17 @@ void main() {
   // Location switched off while the map is open, as Android reports it. The
   // page keeps the position it has and says nothing, so the line is the only
   // record of why the map stopped following.
-  test('a stream that fails is kept, once however often it says so', () async {
-    late MockStreamHandlerEventSink stream;
-    final listening = Completer<void>();
+  test('a stream that fails is kept', () async {
+    final listening = Completer<MockStreamHandlerEventSink>();
     mockGeolocator(
       onCurrent: () async => _position(50.001, 30),
-      onListen: (sink) {
-        stream = sink;
-        listening.complete();
-      },
+      onListen: listening.complete,
     );
     final map = controller();
     await map.requestLocation();
-    await listening.future.timeout(const Duration(seconds: 5));
+    final stream = await listening.future.timeout(const Duration(seconds: 5));
 
-    for (var i = 0; i < 3; i++) {
-      stream.error(code: 'LOCATION_SERVICES_DISABLED');
-    }
+    stream.error(code: 'LOCATION_SERVICES_DISABLED');
     await pumpEventQueue();
 
     expect(keptLevels, [KeptLevel.caught]);

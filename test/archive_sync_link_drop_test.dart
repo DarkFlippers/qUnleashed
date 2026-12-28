@@ -18,8 +18,8 @@ import 'kept_lines.dart';
 /// thousand more files, the number the summary reports, and the level it
 /// reports at. A ratchet cannot see any of them - `caught_budget_test.dart`
 /// counts call sites and `logErrors: false` removes none, and
-/// `log_level_budget_test.dart` only counts `info` inside a catch clause,
-/// which the summary is not in. So reverting any of it was green.
+/// `log_level_budget_test.dart` only counts `info` inside a catch clause or an
+/// error callback, which the summary is not in. So reverting any of it was green.
 ///
 /// The retry is the part that needed a test most, because the first version of
 /// this branch got it backwards. `isLinkDropError` is defined in flipperlib as

@@ -108,7 +108,7 @@ calls inside a catch. Every one of them is named, and this ADR's Decision says
 in as many words that the count was never the problem - a site whose UI
 resolves and whose cause reaches a surface is allowed to keep a quiet log
 line. The record of where they are, with the reasons, is
-`test/log_level_budget_test.dart`; #103 closed on 2026-12-28.
+`test/log_level_budget_test.dart`; #103 is closed.
 
 ## Rejected alternatives (and why)
 

@@ -607,7 +607,7 @@ const Map<String, int> kBudget = {
   // service off or in error; a call while one runs joins it (#620).
   // The twenty-eighth is `IncomingFilePage` unable to save a file from another
   // app to the phone, by the type of the error, once per Save.
-  // The twenty-ninth is the map's position stream failing, most often because
+  // The twenty-ninth is the map's position stream failing, for example because
   // location was switched off while the map was open. The position on the map
   // then stands still and the page does not say why. An error that repeats is
   // the same body, so it is one line until something else is kept (#103).
