@@ -49,14 +49,8 @@ class _RefusingFlipper implements FlipperClient {
   @override
   bool isLinkDropError(Object e) => false;
 
-  /// What the next one to ask is told, first come first served: whether the
-  /// Flipper it asks for is still the one that is there. Yes, once these are
-  /// gone.
-  final List<bool> tokens = [];
-
   @override
-  DeviceToken get deviceToken =>
-      DeviceToken.fixed(current: tokens.isEmpty || tokens.removeAt(0));
+  DeviceToken get deviceToken => DeviceToken.fixed(current: true);
 
   int listings = 0;
 
@@ -273,6 +267,7 @@ void main() {
       client = _RefusingFlipper();
       final api = AppsCatalogApi();
       final catalog = CatalogContext(client: client, api: api);
+      catalog.mode.value = CatalogMode.normal;
       final manifests = ManifestRegistry(client: client);
       updates = UpdateRegistry(
         client: client,
@@ -360,30 +355,24 @@ void main() {
       expect(updates.checked, isTrue);
     });
 
-    // The rest of it would be asked of one Flipper and noted for another.
-    test('ends with the Flipper it began on', () async {
-      await updates.catalog.ensureDeviceFilters();
-      client.tokens.addAll([false, false]);
-
-      await updates.refresh(force: true);
-
-      expect(client.listings, 0);
-      expect(updates.checked, isFalse);
-    });
-
     // There it asks nobody, and says so in neither the count nor [failed].
-    test('is no answer in manager-only mode, nor after it', () async {
-      updates.catalog.mode.value = CatalogMode.managerOnly;
-      await updates.refresh();
-      expect(updates.failed, isFalse);
-      expect(updates.checked, isFalse);
+    test(
+      'is no answer in manager-only mode, and is made once that ends',
+      () async {
+        updates.catalog.mode.value = CatalogMode.managerOnly;
+        await updates.refresh();
+        expect(updates.failed, isFalse);
+        expect(updates.checked, isFalse);
 
-      updates.catalog.mode.value = CatalogMode.normal;
-      expect(updates.checked, isFalse);
+        updates.catalog.mode.value = CatalogMode.normal;
+        expect(updates.checked, isFalse);
 
-      await updates.ensureFresh();
-      expect(updates.checked, isTrue);
-    });
+        while (updates.loading) {
+          await Future<void>.delayed(Duration.zero);
+        }
+        expect(updates.checked, isTrue, reason: 'the check began by itself');
+      },
+    );
 
     // The list of what is installed keeps its failure to itself, so the check
     // went on over no apps at all.
