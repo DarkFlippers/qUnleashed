@@ -11,6 +11,7 @@
 - Firmware: **An install says when the Flipper stopped answering and what to do, instead of breaking off midway** (by @mishamyte | PR #756 | Closes #751)
 - Archive: **Download and Plotter no longer do nothing when a key's local copy cannot be opened** (by @mishamyte | PR #763 | Closes #761)
 - Android: **Google Play says what is new in each dev build, not everything since the last release** (by @mishamyte | PR #770)
+- Android: **A Bluetooth connection lost in the background comes back without opening the app, if the Flipper returns within half an hour** (by @mishamyte | PR #806 | Closes #805)
 - Fixed: **On Windows and Linux a failed connection says so at once, also when error reports cannot be sent** (by @mishamyte | PR #772 | Closes #771)
 - Files: **A folder that is uploaded, copied or downloaded no longer loses whole subfolders when the Flipper is busy or the connection drops** (by @mishamyte | PR #773 | Closes #766)
 - Archive: **Captures in your own folders under wardriving are synced, and are on the map** (by @mishamyte | PR #782 | Closes #780)
