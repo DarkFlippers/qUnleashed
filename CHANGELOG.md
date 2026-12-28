@@ -25,4 +25,5 @@
 - Apps: **The app lists can show only the apps that need an update or do not fit the firmware** (by @mishamyte | PR #793 | Closes #785)
 - Key Dictionaries: **On Android, a lost connection no longer closes a file that was opened over a dictionary** (by @mishamyte | PR #804 | Closes #800)
 - Pixel Draw: **The manifest editor says what it could not use, and stays open when that is everything** (by @mishamyte | PR #803 | Closes #799)
+- Archive: **On Android, the emulate page, the map and the infrared settings no longer close a file opened over them** (by @mishamyte | PR #812 | Closes #811)
 - Apps: **The update check follows the catalog mode, so no app is marked by mistake or left out** (by @mishamyte | PR #802 | Closes #801)
