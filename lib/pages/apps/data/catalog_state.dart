@@ -21,13 +21,28 @@ CatalogAppState catalogAppState({
     return CatalogAppState.update;
   }
 
-  final sdk = ignoreSdkMismatch ? null : parseApi(manifest.sdkApi);
-  if (sdk != null && targetSdk != null) {
-    final (major, minor) = targetSdk;
-    if (sdk.$1 != major || minor < sdk.$2) {
-      return CatalogAppState.update;
-    }
+  // The same version, built for another API. Only a build that fits better is
+  // an update: All-the-plugins is built for one API, and with a firmware behind
+  // it every app from there would be offered again right after its install.
+  final installed = ignoreSdkMismatch ? null : parseApi(manifest.sdkApi);
+  final offered = parseApi(cv.currentBuild?.sdk?.api);
+  if (installed != null &&
+      offered != null &&
+      targetSdk != null &&
+      _fit(offered, targetSdk) > _fit(installed, targetSdk)) {
+    return CatalogAppState.update;
   }
 
   return CatalogAppState.open;
 }
+
+/// How well an app built for [api] fits a firmware with the API [target].
+///
+/// The firmware refuses an app for another major version and no other. One for
+/// a newer minor version loads, unless it needs a function that came with it.
+int _fit((int major, int minor) api, (int major, int minor) target) =>
+    api.$1 != target.$1
+    ? 0
+    : api.$2 > target.$2
+    ? 1
+    : 2;
