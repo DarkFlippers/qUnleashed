@@ -215,8 +215,10 @@ class DeviceSource extends ChangeNotifier {
           await file.rename(home.path);
         }
       }
-    } on io.FileSystemException catch (_) {
-      // What was not moved is downloaded to its place instead.
+    } on io.FileSystemException catch (e) {
+      // What was not moved is downloaded to its place instead, and the old
+      // copy stays until the next scan.
+      LogService.caught('[DeviceSource] stopped moving the copies: $e');
     }
   }
 
@@ -581,8 +583,8 @@ class DeviceSource extends ChangeNotifier {
         final dir = await _backupDir(name);
         final file = _copyIn(dir, folder, alias);
         if (file != null) {
-          // Not for a file the user installed, which has no manifest: the same
-          // app in another folder is still on the card then, and so is its copy
+          // Not for a file the user installed next to the catalog's app: that
+          // one is still in its own folder on the card, and so is its copy
           // here.
           if (manifests.byAlias(alias)?.path == devicePath) {
             await _settleCopies(dir, [(alias: alias, file: file)]);
