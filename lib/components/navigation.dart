@@ -180,24 +180,30 @@ Route<dynamic> topRoute(NavigatorState navigator) {
   return top;
 }
 
-/// Closes the sheets, menus and dialogs above [route], and stops at a page.
-/// A page there is not [route]'s to close: a file opened from another app goes
-/// over whatever is open, and may hold text that is not saved.
+/// Whether another page is above [context]'s, also when that page has a dialog
+/// of its own open. False when all there is above are sheets, menus and dialogs
+/// of [context]'s own page.
 ///
-/// Returns where it stopped: at [route] once that is on top, or at the page
-/// above it. Null, closing nothing, once [route] is no longer active - on its
-/// way out or gone - for the pages under it are not its own either.
-Route<dynamic>? closePopupsAbove(
-  NavigatorState navigator,
-  Route<dynamic> route,
-) {
-  if (!route.isActive) return null;
-  late Route<dynamic> top;
-  navigator.popUntil((r) {
-    top = r;
-    return r == route || r is PageRoute;
-  });
-  return top;
+/// The navigator does not list its routes, so this goes by two signs: a page
+/// that is still sliding in is the route on top, and one that covers this page
+/// stops its tickers.
+bool isUnderPage(BuildContext context) {
+  final route = ModalRoute.of(context);
+  if (route == null || !route.isActive) return false;
+  final top = topRoute(Navigator.of(context));
+  if (top == route) return false;
+  return top is PageRoute ||
+      !TickerMode.getValuesNotifier(context).value.enabled;
+}
+
+/// Closes every route above [route], so that it is on top. False, closing
+/// nothing, once [route] is no longer active - on its way out or gone - for
+/// `popUntil` looking for a route that is not there closes every route under
+/// it, the app's first page included.
+bool closeAbove(NavigatorState navigator, Route<dynamic> route) {
+  if (!route.isActive) return false;
+  navigator.popUntil((r) => r == route);
+  return true;
 }
 
 /// Pushes a page built by [builder], unless something is already above

@@ -268,23 +268,26 @@ class _KeyDictPageState extends State<KeyDictPage>
   /// is closed first, so that nothing begun before the drop is confirmed
   /// after it.
   ///
-  /// Under another page it waits for the user to close that one, and says
-  /// nothing if the Flipper is back by then.
+  /// A page above this one is not this page's to close: a file opened from
+  /// another app goes over whatever is open, and may hold text that is not
+  /// saved. All of this waits until the user closes it, and is not needed if
+  /// the Flipper is back by then.
   void _tellDisconnected() {
     if (_toldDisconnected) return;
-    final navigator = Navigator.of(context);
-    final route = ModalRoute.of(context);
     _toldDisconnected = true;
     unawaited(
       guarded('[KeyDict] say the Flipper went', () async {
         try {
-          while (route != null) {
-            final top = closePopupsAbove(navigator, route);
-            // A page on its way out has nobody to tell.
-            if (top == null) return;
-            if (top == route) break;
-            await top.popped;
+          while (isUnderPage(context)) {
+            await topRoute(Navigator.of(context)).popped;
+            // The frame in which this page is uncovered.
+            await WidgetsBinding.instance.endOfFrame;
             if (!mounted || _controller.connected) return;
+          }
+          final route = ModalRoute.of(context);
+          // A page on its way out has nobody to tell.
+          if (route != null && !closeAbove(Navigator.of(context), route)) {
+            return;
           }
           await showDialog<void>(
             context: context,
@@ -1559,7 +1562,7 @@ class _SaveIndicator extends StatelessWidget {
   }
 }
 
-/// Says the Flipper went, and closes itself once it is back, if it is on top.
+/// Says the Flipper went, and closes itself once it is back.
 class _DisconnectedDialog extends StatefulWidget {
   const _DisconnectedDialog({required this.controller});
 
@@ -1585,9 +1588,14 @@ class _DisconnectedDialogState extends State<_DisconnectedDialog> {
   void _onChanged() {
     if (!mounted || !widget.controller.connected) return;
     widget.controller.removeListener(_onChanged);
-    // Only from the top: anything opened over it is not this dialog's to
-    // close, and then it waits for the user like any other.
-    if (isTopRoute(context)) Navigator.of(context).pop();
+    final navigator = Navigator.of(context);
+    final route = ModalRoute.of(context);
+    if (route?.isCurrent ?? false) {
+      navigator.pop();
+    } else if (route?.isActive ?? false) {
+      // What was opened over it is not this dialog's to close.
+      navigator.removeRoute(route!);
+    }
   }
 
   @override
