@@ -69,8 +69,8 @@ Future<void> _save(
   await shows(tester, find.text(says));
 }
 
-/// Goes back from the editor, whose text is as it was opened or saved, or past
-/// its question if [asks].
+/// Goes back from the editor. With [asks] its text is not saved, and the
+/// question about that is answered with Leave.
 Future<void> _leave(WidgetTester tester, {bool asks = false}) async {
   await tester.pageBack();
   await tester.pump();
@@ -82,7 +82,7 @@ Future<void> _leave(WidgetTester tester, {bool asks = false}) async {
     reason: 'the editor should close',
     frame: const Duration(milliseconds: 20),
   );
-  // The file it was given is deleted now.
+  // Time to delete the file it was given, and for a message that must not come.
   await runTurns(tester);
 }
 
@@ -132,8 +132,14 @@ void main() {
       _good.replaceFirst('Name: B', 'Name: Bx'),
       l10nGlobal.paintManifestUnknown(1),
     ),
+    (
+      'without a name, and one with a name that is not there,',
+      '${_good.replaceFirst('Name: B', 'Nme: B')}\nName: C\nWeight: 9\n',
+      '${l10nGlobal.paintManifestNameless(1)}\n'
+          '${l10nGlobal.paintManifestUnknown(1)}',
+    ),
   ]) {
-    testWidgets('a block $what is what is said once the rest is applied', (
+    testWidgets('the message is about a block $what and the rest is applied', (
       tester,
     ) async {
       await _openManifest(tester);
@@ -141,6 +147,10 @@ void main() {
       await _save(tester, text, says: said);
       expect(_editor, findsNothing);
       expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+      // Still up after the two seconds a notification usually has.
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text(said), findsOneWidget);
 
       await _reopenManifest(tester);
       expect(_text(tester).text, contains('Name: A'));

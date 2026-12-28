@@ -143,7 +143,7 @@ void main() {
     // A name in the text with no animation behind it is someone else's
     // library, or a folder that has been deleted. It cannot join a pack that
     // has nothing to upload for it.
-    test('is counted only where the animation exists here', () {
+    test('is counted apart where the animation is not here', () {
       manager.seedItems([item('A')]);
 
       final result = manager.applyManifest(
