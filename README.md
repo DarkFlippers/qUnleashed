@@ -79,7 +79,7 @@ qUnleashed keeps the familiar companion-app workflows from the original Flipper 
 
 - **BLE and USB on every platform that allows it.** qUnleashed connects to Flipper Zero over BLE on all supported platforms, and over a USB serial cable on **Android, Windows, macOS and Linux** (iOS is BLE-only — Apple does not expose USB serial to apps). Both transports drive the same app surface: device info, archive sync, file manager, apps, remote control and CLI.
 - **Multiple devices.** The app remembers known Flippers, keeps warm sessions for them, switches between devices instantly and reconnects automatically (a plugged-in USB device takes priority over the last BLE one).
-- **Reliable background link.** On Android a foreground service keeps the BLE connection alive while the app is in the background.
+- **Reliable background link.** On Android a foreground service keeps the BLE connection alive while the app is in the background, and gets it back when it is lost.
 
 ### Firmware
 

@@ -20,3 +20,4 @@
 - Fixed: **The editor asks before it closes with unsaved changes** (by @mishamyte | PR #787 | Closes #790)
 - Fixed: **Moving a pin on the map no longer damages the capture when the disk is full or the file is locked** (by @mishamyte | PR #787 | Closes #791)
 - Apps: **The app lists can show only the apps that need an update or do not fit the firmware** (by @mishamyte | PR #793 | Closes #785)
+- Android: **A Bluetooth connection lost in the background comes back without opening the app** (by @mishamyte | PR #806 | Closes #805)
