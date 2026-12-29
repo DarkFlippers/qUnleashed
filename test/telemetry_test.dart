@@ -547,6 +547,44 @@ void main() {
       expect(crumb.data?['bytes'], 12);
     });
 
+    test('scrubs unmodifiable breadcrumb data without mutating it', () {
+      const constData = <String, dynamic>{
+        'path': r'C:\Users\Myte\log.txt',
+        'bytes': 12,
+        'nested': <String, dynamic>{'file': r'C:\Users\Myte\a.nfc'},
+        'items': <Object?>[r'C:\Users\Myte\b.nfc', 42],
+      };
+      final originalMutable = <String, dynamic>{
+        'path': r'C:\Users\Myte\mutable.txt',
+      };
+      final unmodifiable = Map<String, dynamic>.unmodifiable({
+        'path': r'C:\Users\Myte\unmod.txt',
+      });
+      final event = SentryEvent(
+        breadcrumbs: [
+          Breadcrumb(data: constData),
+          Breadcrumb(data: unmodifiable),
+          Breadcrumb(data: originalMutable),
+          Breadcrumb(data: const <String, dynamic>{}),
+        ],
+      );
+
+      final crumbs = scrubEvent(event).breadcrumbs!;
+      expect(crumbs[0].data, {
+        'path': r'~\<name>.txt',
+        'bytes': 12,
+        'nested': {'file': r'~\<name>.nfc'},
+        'items': [r'~\<name>.nfc', 42],
+      });
+      expect(crumbs[0].data, isNot(same(constData)));
+      expect(crumbs[1].data, {'path': r'~\<name>.txt'});
+      expect(crumbs[1].data, isNot(same(unmodifiable)));
+      expect(crumbs[2].data, {'path': r'~\<name>.txt'});
+      expect(crumbs[2].data, isNot(same(originalMutable)));
+      expect(originalMutable['path'], r'C:\Users\Myte\mutable.txt');
+      expect(crumbs[3].data, isEmpty);
+    });
+
     test('an event with none of the four carriers survives untouched', () {
       final event = SentryEvent();
       expect(scrubEvent(event), same(event));

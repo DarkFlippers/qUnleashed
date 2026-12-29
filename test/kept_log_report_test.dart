@@ -52,14 +52,10 @@ void main() {
     'a scrub that throws is counted, and what it held is not sent',
     () async {
       final seen = await captureSignals();
-      // Breadcrumb data is scrubbed in place, which an unmodifiable map
-      // refuses: a real way for `scrubEvent` to throw. Through the app's own
-      // hook, so one left calling the scrubber bare fails here.
-      final event = SentryEvent(
-        breadcrumbs: [
-          Breadcrumb(data: const {'path': r'C:\Users\Myte\badge.nfc'}),
-        ],
-      );
+      // `scrubEvent` writes the scrubbed text back to `message.formatted`, so a
+      // setter that throws forces `scrubEvent` to fail through the app's own
+      // hook without relying on mutating breadcrumb data in place.
+      final event = SentryEvent(message: _ThrowingMessage());
 
       final out = await appOptions().beforeSend!(event, Hint());
       await settleAndClose(seen, until: () => seen.metrics.isNotEmpty);
@@ -67,7 +63,14 @@ void main() {
       expect(out, isNull);
       expect(seen.metric.name, 'telemetry.scrub_failed');
       expect(seen.attributes, containsPair('kind', 'event'));
-      expect(seen.attributes, containsPair('error', 'UnsupportedError'));
+      expect(seen.attributes, containsPair('error', 'StateError'));
     },
   );
+}
+
+class _ThrowingMessage extends SentryMessage {
+  _ThrowingMessage() : super('raw');
+
+  @override
+  set formatted(String value) => throw StateError('scrub failed');
 }

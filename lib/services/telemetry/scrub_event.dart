@@ -36,7 +36,10 @@ SentryTransaction scrubTransaction(SentryTransaction transaction) {
     if (description != null) {
       span.context.description = Scrub.outbound(description);
     }
-    _scrubStringValues(span.data);
+    if (span.data.isNotEmpty) {
+      // `SentrySpan.data` exposes no setter, only the span's own mutable map.
+      span.data.addAll(_scrubStringValues(span.data));
+    }
   }
   return transaction;
 }
@@ -52,7 +55,8 @@ SentryLog scrubLog(SentryLog log) {
   return log;
 }
 
-/// Scrubs the string values of [data] in place, leaving everything else.
+/// Returns a new map with the string values of [data] scrubbed, leaving
+/// [data] itself untouched.
 ///
 /// Shared by the breadcrumb and span walks. A number or a bool cannot carry a
 /// filename, and rewriting one into a string would change what the event
@@ -61,12 +65,10 @@ SentryLog scrubLog(SentryLog log) {
 /// One level down into a list or a map, and no further - see the file header
 /// for which live source produces that shape. Depth is capped rather than
 /// recursive so the cost stays proportional to what the app actually sends.
-void _scrubStringValues(Map<String, dynamic>? data) {
-  if (data == null) return;
-  for (final key in data.keys) {
-    data[key] = _scrubValue(data[key], descend: true);
-  }
-}
+Map<String, dynamic> _scrubStringValues(Map<String, dynamic> data) => {
+  for (final entry in data.entries)
+    entry.key: _scrubValue(entry.value, descend: true),
+};
 
 /// [value] with any string in it rewritten, descending one level when
 /// [descend].
@@ -128,7 +130,8 @@ SentryEvent scrubEvent(SentryEvent event) {
   for (final crumb in event.breadcrumbs ?? const <Breadcrumb>[]) {
     final text = crumb.message;
     if (text != null) crumb.message = Scrub.outbound(text);
-    _scrubStringValues(crumb.data);
+    final data = crumb.data;
+    if (data != null) crumb.data = _scrubStringValues(data);
   }
 
   return event;
