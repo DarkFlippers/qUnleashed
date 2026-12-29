@@ -1,4 +1,4 @@
-// The publish job is the only one that runs `check_release_assets.sh`, and no
+// Only the publish job runs `check_release_assets.sh` on the real files, and no
 // pull request runs that job. It publishes the whole of `dist/`, so without the
 // check a release with a file missing goes out, and every job is green. #45.
 import 'package:flutter_test/flutter_test.dart';
@@ -35,6 +35,18 @@ void main() {
     expect(at(_name), lessThan(at('Write SHA256SUMS')));
     expect(at(_name), lessThan(at('Clear the previous dev prerelease')));
     expect(at(_name), lessThan(at('Publish GitHub release')));
+  });
+
+  // A pattern that matches nothing does not stop the publish step.
+  test('what it publishes is all of the checked files, and their sums', () {
+    const sums =
+        '\n      - name: Write SHA256SUMS\n'
+        '        run: .github/scripts/checksums.sh dist\n\n';
+    expect(yaml.contains(sums), isTrue, reason: 'the step is not:\n$sums');
+    expect(
+      yaml.substring(at('Publish GitHub release')),
+      contains('\n          files: dist/*\n'),
+    );
   });
 
   // `actionlint` knows the outputs of a job, and not those of a step that

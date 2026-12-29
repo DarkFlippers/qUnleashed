@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Checks that a directory holds the files a release publishes: every one of
-# them, and nothing else. Says which are missing and which do not belong, and
-# fails on either.
+# Checks that a directory holds the files a release publishes, all but
+# SHA256SUMS, and nothing else. Says which are missing and which do not belong,
+# and fails on either.
 #
 #   check_release_assets.sh <asset version> [directory]   # default: dist
 #

@@ -874,7 +874,7 @@ jobs:
           # asset: the Windows update prompt shows it, and reads it the way it
           # reads SHA256SUMS - through `releases/latest/download` or
           # `releases/download/dev`, with no API quota spent (ADR 0018 §3). In
-          # `dist/` before the step below, so SHA256SUMS lists it and the app
+          # `dist/` before "Write SHA256SUMS", so that file lists it and the app
           # can tell this build's notes from the next one's: `dev` is replaced
           # on every push.
           body_path=dist/RELEASE_NOTES.md
