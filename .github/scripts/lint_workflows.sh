@@ -10,8 +10,9 @@
 # being called does not declare, which GitHub ignores silently.
 #
 # The binary is pinned and its checksum verified, because this runs in the same
-# repository whose release job holds the signing key. Gradle is pinned for the
-# same reason, in `android/gradle/wrapper/gradle-wrapper.properties`.
+# repository whose release job holds the signing key. Gradle's download is
+# checked for the same reason, in
+# `android/gradle/wrapper/gradle-wrapper.properties`.
 set -Eeuo pipefail
 
 VERSION="1.7.12"
