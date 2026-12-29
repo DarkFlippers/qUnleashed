@@ -129,9 +129,8 @@ void main() {
     );
     expect(rows(tester).single, same(before));
 
-    // A second, different figure: the controller's onProgress drops a repeat,
-    // so a test that sent 0.1 twice would show nothing moving and still pass
-    // the identity check.
+    // A second, different figure: 0.1 again would leave the readout as it was,
+    // and pass the identity check with nothing to show for it.
     parts.hard.report!(0.55);
     await tester.pump();
     expect(find.textContaining('55%'), findsOneWidget);

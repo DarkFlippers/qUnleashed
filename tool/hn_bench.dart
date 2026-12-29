@@ -14,7 +14,6 @@
 // nothing.
 //
 // Usage: dart run tool/hn_bench.dart <dll> <.nested.log> [sector] [budget-s]
-import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
 
@@ -122,24 +121,21 @@ Future<void> main(List<String> args) async {
     parEnc[i] = group[i].par!;
   }
   final foundKey = calloc<Uint64>();
-  final progress = calloc<NativeProgress>();
 
   final started = DateTime.now();
-  var lastPermille = -1;
+  Duration elapsed() => DateTime.now().difference(started);
   Duration? firstReport;
-  final ticker = Timer.periodic(const Duration(milliseconds: 500), (t) {
-    final elapsed = DateTime.now().difference(started);
-    if (budget > Duration.zero && elapsed > budget) {
-      progress.ref.abort = 1;
-    }
-    if (progress.ref.started == 0) return;
-    if (progress.ref.permille == lastPermille) return;
-    lastPermille = progress.ref.permille;
-    firstReport ??= elapsed;
-    stdout.writeln(
-      '  ${elapsed.inSeconds}s  ${(lastPermille / 10).toStringAsFixed(1)}%',
-    );
-  });
+  final channel = NativeProgressChannel(
+    interval: const Duration(milliseconds: 500),
+    isCancelled: () => budget > Duration.zero && elapsed() > budget,
+    onProgress: (fraction) {
+      final now = elapsed();
+      firstReport ??= now;
+      stdout.writeln(
+        '  ${now.inSeconds}s  ${(fraction * 100).toStringAsFixed(1)}%',
+      );
+    },
+  );
 
   final status = await _spawn((
     dll: dllPath,
@@ -148,11 +144,11 @@ Future<void> main(List<String> args) async {
     parEnc: parEnc.address,
     count: group.length,
     foundKey: foundKey.address,
-    progress: progress.address,
+    progress: channel.address,
   ));
 
-  ticker.cancel();
-  final took = DateTime.now().difference(started);
+  channel.dispose();
+  final took = elapsed();
   stdout.writeln('status=$status after ${took.inSeconds}s');
   if (status == 0) {
     stdout.writeln(

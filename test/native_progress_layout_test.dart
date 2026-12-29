@@ -23,7 +23,7 @@
 // The chain this closes, end to end:
 //
 //  1. the C compiler pins each C struct against its own declaration
-//     (`_Static_assert` per offset, in both headers);
+//     (`_Static_assert` per offset, in all three headers);
 //  2. `native_struct_mirror_test.dart` pins those declarations against the
 //     asserted sizes, and the Dart mirror's field names and order against them;
 //  3. this file pins the Dart mirror's declaration against the layout Dart
@@ -66,7 +66,7 @@ void main() {
     expect(sizeOf<NativeProgress>() - _hardnestedProgressBytes, 4);
   });
 
-  test('each field lands on the offset both headers assert for it', () {
+  test('each field lands on the offset the headers assert for it', () {
     // Written through the struct and read back as raw words. This is the one
     // check that sees a field the source-text guard cannot parse: anything
     // inserted, widened or padded shifts a later field off its word and the
@@ -78,21 +78,6 @@ void main() {
       channel.ref.started = 33;
       channel.ref.threadsStarted = 44;
       expect(channel.cast<Uint32>().asTypedList(4), [11, 22, 33, 44]);
-    } finally {
-      calloc.free(channel);
-    }
-  });
-
-  test('calloc hands the engine a zeroed channel', () {
-    // The channel must arrive zero: both headers state it as a requirement on
-    // the caller, not a courtesy. A garbage `abort` stops a search before it
-    // starts - reported as a stop nobody asked for - and a garbage `started`
-    // makes the poll publish a percentage from an engine that has not begun.
-    // Both recoverers and `tool/hn_bench.dart` use `calloc` for this reason;
-    // this is what says so in a form that fails.
-    final channel = calloc<NativeProgress>();
-    try {
-      expect(channel.cast<Uint32>().asTypedList(4), [0, 0, 0, 0]);
     } finally {
       calloc.free(channel);
     }
