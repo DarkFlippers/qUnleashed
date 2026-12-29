@@ -6,7 +6,6 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qunleashed/services/logging.dart';
 import 'package:qunleashed/services/native.dart';
 
 void main() {
@@ -17,46 +16,39 @@ void main() {
   int answer(String symbol) =>
       library.lookupFunction<Uint32 Function(), int Function()>(symbol)();
 
-  final kept = <(KeptLevel, String)>[];
-  setUp(() {
-    kept.clear();
-    LogService.keptSink = (level, line) => kept.add((level, line));
-  });
-  tearDown(() => LogService.keptSink = null);
-
   test('a library that reports the sizes Dart has is used', () {
     expect(
-      nativeSizesMatch(library, 'Test', {
+      () => requireNativeSizes(library, {
         first: answer(first),
         second: answer(second),
       }),
-      isTrue,
+      returnsNormally,
     );
-    expect(kept, isEmpty);
   });
 
-  test('one wrong size is refused, beside a right one, and logged', () {
+  test('one wrong size is refused, beside a right one, and named', () {
     final wrong = answer(second) + 1;
 
     expect(
-      nativeSizesMatch(library, 'Test', {first: answer(first), second: wrong}),
-      isFalse,
-    );
-    expect(kept.single.$1, KeptLevel.error);
-    expect(
-      kept.single.$2,
-      allOf(
-        contains(second),
-        contains('${answer(second)}'),
-        contains('$wrong'),
+      () => requireNativeSizes(library, {first: answer(first), second: wrong}),
+      throwsA(
+        isA<NativeEngineUnavailable>().having(
+          (e) => '${e.cause}',
+          'cause',
+          allOf(
+            contains(second),
+            contains('${answer(second)}'),
+            contains('$wrong'),
+            isNot(contains(first)),
+          ),
+        ),
       ),
     );
-    expect(kept.single.$2, isNot(contains(first)));
   });
 
-  test('one that is too old to report a size is a missing component', () {
+  test('one that is too old to report a size is refused the same way', () {
     expect(
-      () => nativeSizesMatch(library, 'Test', {'qunleashed_no_such_size': 4}),
+      () => requireNativeSizes(library, {'qunleashed_no_such_size': 4}),
       throwsA(isA<NativeEngineUnavailable>()),
     );
   });

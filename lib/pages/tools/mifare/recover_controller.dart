@@ -653,10 +653,8 @@ class RecoverController extends ChangeNotifier {
           } catch (e, st) {
             note = _attackFailed('nested', n.sectorName, n.keyName, e, st);
           }
-          // Usually one key. When the samples fit several, each is a row and
-          // goes to the dictionary, as a reader's keys do: the Flipper tries
-          // them on the card, and picking one here is how the real key was lost.
-          // One unit, however many rows.
+          // One row per key that fits, all of them for the dictionary, and one
+          // unit for the sector key.
           for (final (i, key)
               in (keys.isEmpty ? const <BigInt?>[null] : keys).indexed) {
             _recordKey(
@@ -726,11 +724,6 @@ class RecoverController extends ChangeNotifier {
           // stop the fold from keeping one.
           _hadFailure = true;
           note = l10n.mfHardnestedFailed;
-        case HardnestedOutcome.wrongBuild:
-          // Logged with both sizes by nativeSizesMatch. The build is at fault,
-          // not this sector key, and every group after it gets the same answer.
-          _hadFailure = true;
-          note = l10n.mfHardnestedUnavailable;
         case HardnestedOutcome.stopped:
           // The user's own doing, so not a failure - _hadFailure is left alone
           // and the nonces are still on the card for the next run.
@@ -761,13 +754,21 @@ class RecoverController extends ChangeNotifier {
       // A missing/broken native engine must not abort the whole run and discard
       // the reader/weak keys already recovered - degrade this group to a note
       // and carry on to the user-dict upload.
-      LogService.error('[Recover] hardnested engine failed: $e\n$st');
       _hadFailure = true;
-      // Only a load failure means the build is at fault; anything else is this
-      // group failing, and saying otherwise sends the user after the wrong fix.
-      note = e is NativeEngineUnavailable
-          ? l10n.mfHardnestedUnavailable
-          : l10n.mfHardnestedFailed;
+      // Only a library this build cannot use means the build is at fault;
+      // anything else is this group failing, and saying otherwise sends the
+      // user after the wrong fix.
+      if (e is NativeEngineUnavailable) {
+        // Once a run, as _attackFailed does: every group after this one fails
+        // the same way, and a line naming each is a burst.
+        if (_engineMissingFor.add('hardnested')) {
+          LogService.error('[Recover] hardnested engine unavailable: $e\n$st');
+        }
+        note = l10n.mfHardnestedUnavailable;
+      } else {
+        LogService.error('[Recover] hardnested engine failed: $e\n$st');
+        note = l10n.mfHardnestedFailed;
+      }
     }
     _recordKey(
       source: RecoverSource.tag,

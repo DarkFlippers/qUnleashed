@@ -43,7 +43,7 @@ the others cannot see:
 | Layer | What it pins | Where |
 |---|---|---|
 | `_Static_assert` per offset | the compiler laid the C struct out as the declaration reads | every header |
-| exported size + `nativeSizesMatch` before the engine is started | the loaded binary matches the header it was built from | every library that shares a struct |
+| exported size + `requireNativeSizes` before the engine is started | the loaded binary matches the header it was built from | every library that shares a struct |
 | source-text field comparison | the Dart mirror names the same fields in the same order | `test/native_struct_mirror_test.dart` |
 | `sizeOf` and a write-through | the Dart mirror's real layout, the one the engine is handed | `test/native_progress_layout_test.dart` |
 

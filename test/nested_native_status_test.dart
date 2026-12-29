@@ -107,25 +107,6 @@ void main() {
       expect(buffers, hasLength(2));
     });
 
-    test('refuses an engine whose second answer is not its first', () {
-      var calls = 0;
-      expect(
-        () => nestedKeysWith(
-          (_, _, _, _, _, _, _) =>
-              ++calls == 1 ? nestedKeysRoom + 3 : nestedKeysRoom + 2,
-          0x9DAEF650,
-          _first,
-          _second,
-        ),
-        _throwsStateError(
-          allOf(
-            contains('${nestedKeysRoom + 3}'),
-            contains('${nestedKeysRoom + 2}'),
-          ),
-        ),
-      );
-    });
-
     test('reads -1 as a failed attack, not as no key', () {
       expect(() => crackWith([], status: -1), _allocationFailure('nested'));
     });

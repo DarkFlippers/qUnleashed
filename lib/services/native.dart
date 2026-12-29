@@ -71,7 +71,8 @@ F lookupNativeFunction<F extends Function>(F Function() lookup) {
   }
 }
 
-/// Whether [library] was built from the C structs this app mirrors by hand.
+/// Raises [NativeEngineUnavailable] unless [library] was built from the C
+/// structs this app mirrors by hand.
 ///
 /// [sizes] has, for each struct that crosses, the function that exports its size
 /// and the bytes the Dart mirror expects. Nothing else notices a library from
@@ -79,15 +80,10 @@ F lookupNativeFunction<F extends Function>(F Function() lookup) {
 /// path, and one from there is read at the wrong offsets with no error at all -
 /// Stop does nothing, or a wrong word is handed out as the answer.
 ///
-/// Asked in release too, before the engine is given a pointer. False is for the
-/// caller to report as an engine fault; it is logged here, with both numbers. A
-/// library too old to export a size raises [NativeEngineUnavailable] like any
-/// other missing symbol.
-bool nativeSizesMatch(
-  DynamicLibrary library,
-  String tag,
-  Map<String, int> sizes,
-) {
+/// Asked in release too, before the engine is given a pointer. The same
+/// exception as a library that is missing or too old to export a size: either
+/// way this build cannot use it, and every caller already says so.
+void requireNativeSizes(DynamicLibrary library, Map<String, int> sizes) {
   final wrong = [
     for (final MapEntry(key: symbol, value: mirrored) in sizes.entries)
       if (lookupNativeFunction(
@@ -98,11 +94,11 @@ bool nativeSizesMatch(
           case final native when native != mirrored)
         '$symbol says $native bytes, the Dart mirror has $mirrored',
   ];
-  if (wrong.isEmpty) return true;
-  LogService.error(
-    '[$tag] ABI mismatch, refusing to start the engine: ${wrong.join('; ')}',
-  );
-  return false;
+  if (wrong.isNotEmpty) {
+    throw NativeEngineUnavailable(
+      StateError('built from other structs: ${wrong.join('; ')}'),
+    );
+  }
 }
 
 // The libraries this app ships, one opener each.

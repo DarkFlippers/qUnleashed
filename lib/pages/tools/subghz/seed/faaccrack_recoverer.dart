@@ -219,12 +219,10 @@ class NativeFaaccrackRecoverer implements FaaccrackRecoverer {
     );
     // A wrong seed looks like any other: the page would say "Seed recovered" and
     // Save would write a `.sub` that opens nothing.
-    if (!nativeSizesMatch(library, 'Seed', {
+    requireNativeSizes(library, {
       'qunleashed_faaccrack_result_size': sizeOf<_FaaccrackResult>(),
       'qunleashed_faaccrack_progress_size': sizeOf<NativeProgress>(),
-    })) {
-      return seedResult(SeedOutcome.engineFault);
-    }
+    });
 
     final hops = calloc<Uint32>(p.hops.length);
     final result = calloc<_FaaccrackResult>();

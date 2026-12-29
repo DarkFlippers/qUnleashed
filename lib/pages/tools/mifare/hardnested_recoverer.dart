@@ -36,11 +36,6 @@ enum HardnestedOutcome {
   /// The engine answered something this build does not know. Its own fault
   /// rather than the card's, and said that way.
   engineFault,
-
-  /// The library is not the one this build was made with: it reports another
-  /// size for the progress channel ([nativeSizesMatch]). The build's fault, the
-  /// same for every attack, and not a word about the card.
-  wrongBuild,
 }
 
 /// A key, or the reason there isn't one.
@@ -368,11 +363,9 @@ class NativeHardnestedRecoverer implements HardnestedRecoverer {
         'qunleashed_hardnested_recover',
       ),
     );
-    if (!nativeSizesMatch(library, 'Recover', {
+    requireNativeSizes(library, {
       'qunleashed_hn_progress_size': hardnestedProgressBytes,
-    })) {
-      return (key: null, outcome: HardnestedOutcome.wrongBuild);
-    }
+    });
     final count = p.ntEnc.length;
     final ntPtr = calloc<Uint32>(count);
     final parPtr = calloc<Uint8>(count);

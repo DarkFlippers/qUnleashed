@@ -104,17 +104,13 @@ List<BigInt> nestedKeysWith(
     final count => count,
   };
 
-  var keys = arena<Uint64>(nestedKeysRoom);
-  final count = ask(keys, nestedKeysRoom);
-  if (count > nestedKeysRoom) {
-    // The same samples give the same keys, so this time there is room for all.
-    keys = arena<Uint64>(count);
-    final again = ask(keys, count);
-    if (again != count) {
-      throw StateError(
-        'qunleashed_nested_recover_keys found $count keys, then $again',
-      );
+  // Read only once everything fits, so no slot is read that was not written.
+  for (var room = nestedKeysRoom; ;) {
+    final keys = arena<Uint64>(room);
+    final count = ask(keys, room);
+    if (count <= room) {
+      return [for (var i = 0; i < count; i++) BigInt.from(keys[i])];
     }
+    room = count;
   }
-  return [for (var i = 0; i < count; i++) BigInt.from(keys[i])];
 });

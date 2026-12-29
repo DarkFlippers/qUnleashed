@@ -42,7 +42,7 @@
 //  * Whether the compiler laid a C struct out as its declaration reads. That is
 //    what the `_Static_assert`s are for.
 //  * Whether a shipped library matches the header it was built from. That is
-//    `nativeSizesMatch`, at runtime; what is held here is that every library
+//    `requireNativeSizes`, at runtime; what is held here is that every library
 //    exports the size and that its binding asks for it (#272).
 import 'dart:io';
 
@@ -77,11 +77,9 @@ typedef _Mirror = ({
   String sizeExport,
   String exportedIn,
 
-  /// The binding that hands the engine this struct, what it expects there, and
-  /// what it returns instead of starting the engine.
+  /// The binding that hands the engine this struct, and what it expects there.
   String checkedIn,
   String expected,
-  String refusal,
 });
 
 const _mirrors = <_Mirror>[
@@ -95,7 +93,6 @@ const _mirrors = <_Mirror>[
     exportedIn: '$faaccrackDir/faaccrack_bridge.c',
     checkedIn: faaccrackRecovererPath,
     expected: 'sizeOf<_FaaccrackResult>()',
-    refusal: 'seedResult(SeedOutcome.engineFault)',
   ),
   (
     cName: 'faaccrack_progress',
@@ -107,7 +104,6 @@ const _mirrors = <_Mirror>[
     exportedIn: '$faaccrackDir/faaccrack_bridge.c',
     checkedIn: faaccrackRecovererPath,
     expected: 'sizeOf<NativeProgress>()',
-    refusal: 'seedResult(SeedOutcome.engineFault)',
   ),
   (
     cName: 'ulcbrute_progress',
@@ -122,7 +118,6 @@ const _mirrors = <_Mirror>[
     exportedIn: '$ulcbruteDir/ulcbrute.c',
     checkedIn: ulcbruteRecovererPath,
     expected: 'sizeOf<NativeProgress>()',
-    refusal: '(status: _statusBadArgs, key: null)',
   ),
   (
     cName: 'qunleashed_hn_progress',
@@ -136,7 +131,6 @@ const _mirrors = <_Mirror>[
     exportedIn: '$hardnestedDir/qunleashed_hardnested_bridge.c',
     checkedIn: hardnestedRecovererPath,
     expected: 'hardnestedProgressBytes',
-    refusal: '(key: null, outcome: HardnestedOutcome.wrongBuild)',
   ),
 ];
 
@@ -333,22 +327,15 @@ void main() {
             ),
           ),
         );
-        // Inside the call, and the call decides: a result nobody reads would
-        // log the mismatch and start the engine.
         final binding = read(mirror.checkedIn);
-        final check = RegExp(
-          r'if \(!nativeSizesMatch\(library, [^{]*\{([^}]*)\}\)\) \{\s*'
-          r'return ([^;]*);',
-        ).firstMatch(binding);
+        final check = RegExp(r'requireNativeSizes\(library, \{([^}]*)\}\);')
+            .firstMatch(binding);
         expect(check, isNotNull, reason: mirror.checkedIn);
         expect(
           check![1],
           contains("'${mirror.sizeExport}': ${mirror.expected}"),
         );
-        // What the user is told. Any other return reads as an answer about
-        // the card or the key - "no key" - instead of a build that is wrong.
-        expect(check[2], mirror.refusal);
-        // And before the engine is handed anything.
+        // Before the engine is handed anything.
         final engine = binding.indexOf('Pointer<NativeProgress>.fromAddress(');
         expect(engine, isNonNegative, reason: mirror.checkedIn);
         expect(check.start, lessThan(engine), reason: mirror.checkedIn);

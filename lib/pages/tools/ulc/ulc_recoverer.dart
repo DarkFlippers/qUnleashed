@@ -240,7 +240,6 @@ typedef _Int32Dart = int Function();
 /// lands in [UlcOutcome.engineFault], which reads as "this build is wrong"
 /// rather than as an answer about the card.
 const _statusOk = 0;
-const _statusBadArgs = -2;
 const _statusStopped = -3;
 const _statusNotFound = -10;
 
@@ -533,11 +532,9 @@ class NativeUlcRecoverer implements UlcRecoverer {
         'qunleashed_ulc_recover_segment',
       ),
     );
-    if (!nativeSizesMatch(library, 'ULC', {
+    requireNativeSizes(library, {
       'qunleashed_ulc_progress_size': sizeOf<NativeProgress>(),
-    })) {
-      return (status: _statusBadArgs, key: null);
-    }
+    });
 
     final nonce = calloc<Uint8>(ulcNonceBytes);
     final baseKey = calloc<Uint8>(ulcKeyBytes);

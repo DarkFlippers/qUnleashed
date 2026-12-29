@@ -53,8 +53,7 @@ typedef _KnownReaderDart = int Function(
 abstract class KnownKeyFilter {
   /// The first known key that fits this nested sample, or null.
   ///
-  /// Asked for static-encrypted samples only. A two-sample nonce can fit more
-  /// than one key, so that path attacks every time (#832).
+  /// Not asked for two-sample nonces: see `RecoverController._recoverWeak`.
   ///
   /// A [BigInt] rather than the dictionary's hex, so a caller can hand it
   /// straight to the same recording path a cracked key takes and get the same

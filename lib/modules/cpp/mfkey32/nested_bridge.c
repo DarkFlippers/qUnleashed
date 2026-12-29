@@ -266,9 +266,7 @@ QUNLEASHED_EXPORT int32_t qunleashed_rf08s_reduce_pair(
 // the dictionary is tried before the attack rather than after.
 //
 // Uses the same forward relation the recovery inverts: a key that fits
-// reproduces ks from nt. Fitting is not opening - a sample can fit more than one
-// key - which is why only the single-sample path asks this, and the two-sample
-// path attacks every time (recover_controller.dart, #832).
+// reproduces ks from nt.
 QUNLEASHED_EXPORT int32_t qunleashed_nested_known_key(
     uint32_t uid,
     uint32_t nt,

@@ -107,9 +107,7 @@ QUNLEASHED_EXPORT uint64_t qunleashed_hn_available_bytes(void) {
 #endif
 }
 
-// The size of the progress channel, which Dart mirrors by hand and checks before
-// it starts an attack. The assertions in qunleashed_hn_progress.h hold that
-// header to its compiler; only this holds the library that was loaded to it.
+// Checked by requireNativeSizes before an attack; see qunleashed_hn_progress.h.
 QUNLEASHED_EXPORT uint32_t qunleashed_hn_progress_size(void) {
   return (uint32_t)sizeof(qunleashed_hn_progress);
 }
