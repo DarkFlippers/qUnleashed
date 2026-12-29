@@ -16,7 +16,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/tools/ulc/ulc_files.dart';
 import 'package:qunleashed/pages/tools/ulc/ulc_recoverer.dart';
 
+import 'kept_lines.dart';
 import 'native_sources.dart';
+import 'ulc_fakes.dart';
 
 // The path comes from `native_sources.dart` rather than being spelled here:
 // one fewer place a move of the engine has to find.
@@ -292,5 +294,24 @@ void main() {
       expect(ulcRestoreDir, '/ext/nfc/.ulc_restore');
       expect(ulcRecoveryDir, isNot(ulcRestoreDir));
     });
+  });
+
+  // #822: the self-test runs in an isolate of its own, and a line logged there
+  // is lost in a release build unless `spawnAttackIsolate` carries it over. What
+  // was left was a bare status, which reads as an engine that calculates wrongly.
+  test('an engine that is not there says what is missing', () async {
+    recordKeptLines();
+    final challenges = UlcChallengeFile.parse(
+      ulcFixtureFile,
+      fileName: ulcFixtureName,
+    ).challenges!;
+
+    final recovery = await NativeUlcRecoverer().recover(challenges: challenges);
+
+    expect(recovery.outcome, UlcOutcome.engineFault);
+    expect(
+      keptLines,
+      contains(startsWith('[warning] [ULC] self-test unavailable: ')),
+    );
   });
 }

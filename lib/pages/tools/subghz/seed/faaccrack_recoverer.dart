@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:ffi';
 import 'dart:typed_data';
 
@@ -18,7 +17,8 @@ abstract class FaaccrackRecoverer {
   /// Searches for the seed of [manufacturer]'s remote [fix], given [hops] in
   /// the order they were sent.
   ///
-  /// [onProgress] receives 0..1 and is not called until the sweep has begun.
+  /// [onProgress] receives 0..1 each time it has moved, and is not called until
+  /// the sweep has begun.
   /// [isCancelled] is polled on the same timer; a stop reaches the engine
   /// within one claimed chunk, which is milliseconds.
   Future<SeedResult> recover({
@@ -147,36 +147,23 @@ class NativeFaaccrackRecoverer implements FaaccrackRecoverer {
     void Function(double fraction)? onProgress,
     bool Function()? isCancelled,
   }) async {
-    // Allocated on this side: the poll timer has to read it while the other
-    // isolate is blocked inside the engine. Native memory is process-scoped, so
-    // only the address has to cross.
-    final channel = calloc<NativeProgress>();
-    final payload = _SeedPayload(
-      mode: manufacturer.mode,
-      fix: fix,
-      hops: Uint32List.fromList(hops),
-      threads: _threadCount(),
-      channelAddress: channel.address,
+    final channel = NativeProgressChannel(
+      interval: _pollInterval,
+      onProgress: onProgress,
+      isCancelled: isCancelled,
     );
-
-    var lastPermille = -1;
-    final poll = Timer.periodic(_pollInterval, (_) {
-      if (isCancelled?.call() ?? false) channel.ref.abort = 1;
-      if (onProgress == null || channel.ref.started == 0) return;
-      // Only when it moved. Each call becomes a notifyListeners() and a
-      // full-page rebuild, and the sweep publishes far more often than it
-      // changes a thousandth.
-      final permille = channel.ref.permille;
-      if (permille == lastPermille) return;
-      lastPermille = permille;
-      onProgress(permille / 1000);
-    });
-
     try {
-      return await _spawnSearch(payload);
+      return await _spawnSearch(
+        _SeedPayload(
+          mode: manufacturer.mode,
+          fix: fix,
+          hops: Uint32List.fromList(hops),
+          threads: _threadCount(),
+          channelAddress: channel.address,
+        ),
+      );
     } finally {
-      poll.cancel();
-      calloc.free(channel);
+      channel.dispose();
     }
   }
 
@@ -368,7 +355,6 @@ class _SeedPayload {
   final Uint32List hops;
   final int threads;
 
-  /// An address rather than a pointer: a Pointer cannot be sent to an isolate,
-  /// and the memory it names is process-scoped so the address is enough.
+  /// [NativeProgressChannel.address].
   final int channelAddress;
 }

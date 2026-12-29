@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:typed_data';
@@ -54,11 +53,12 @@ abstract class HardnestedRecoverer {
   /// Recovers the sector key from [ntEnc]/[parEnc] (parallel arrays, one entry
   /// per collected nonce) for card [cuid].
   ///
-  /// [onProgress] receives brute-force completion, 0..1, and is not called at
-  /// all until that phase starts - the phases before it are bounded and
-  /// comparatively short, and a number invented for them would be worse than an
-  /// honest "working". [isCancelled] is polled on the same timer: the attack can
-  /// take hours, so Stop has to reach it rather than waiting it out.
+  /// [onProgress] receives brute-force completion, 0..1, each time it has
+  /// moved, and is not called at all until that phase starts - the phases before
+  /// it are bounded and comparatively short, and a number invented for them
+  /// would be worse than an honest "working". [isCancelled] is polled on the
+  /// same timer: the attack can take hours, so Stop has to reach it rather than
+  /// waiting it out.
   ///
   /// No time estimate: the engine measures its own rate only after the brute
   /// force has finished, so there is none to report while it runs.
@@ -206,31 +206,22 @@ class NativeHardnestedRecoverer implements HardnestedRecoverer {
     final refusal = _memoryVerdict();
     if (refusal != null) return refusal;
 
-    // Allocated here rather than in the isolate: this side has to read it while
-    // the other side is blocked inside the engine. Native memory is
-    // process-scoped, so the address is all that has to cross.
-    //
-    // Four words where `qunleashed_hn_progress` declares three - see
-    // [NativeProgress], which is shared with faaccrack.
-    final channel = calloc<NativeProgress>();
-    final payload = _HardnestedPayload(
-      cuid: cuid,
-      ntEnc: Uint32List.fromList(ntEnc),
-      parEnc: Uint8List.fromList(parEnc),
-      channelAddress: channel.address,
+    final channel = NativeProgressChannel(
+      interval: _pollInterval,
+      onProgress: onProgress,
+      isCancelled: isCancelled,
     );
-
-    final poll = Timer.periodic(_pollInterval, (_) {
-      if (isCancelled?.call() ?? false) channel.ref.abort = 1;
-      if (onProgress == null || channel.ref.started == 0) return;
-      onProgress(channel.ref.permille / 1000);
-    });
-
     try {
-      return await _spawnAttack(payload);
+      return await _spawnAttack(
+        _HardnestedPayload(
+          cuid: cuid,
+          ntEnc: Uint32List.fromList(ntEnc),
+          parEnc: Uint8List.fromList(parEnc),
+          channelAddress: channel.address,
+        ),
+      );
     } finally {
-      poll.cancel();
-      calloc.free(channel);
+      channel.dispose();
     }
   }
 
@@ -403,7 +394,6 @@ class _HardnestedPayload {
   final Uint32List ntEnc;
   final Uint8List parEnc;
 
-  /// An address rather than a pointer: a Pointer cannot be sent to an isolate,
-  /// and the memory it names is process-scoped so the address is enough.
+  /// [NativeProgressChannel.address].
   final int channelAddress;
 }

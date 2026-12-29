@@ -86,14 +86,14 @@ const _mirrors = <_Mirror>[
     cName: 'faaccrack_progress',
     header: faaccrackHeaderPath,
     dartName: 'NativeProgress',
-    binding: nativeBindingPath,
+    binding: nativeProgressPath,
     extraDartFields: [],
   ),
   (
     cName: 'ulcbrute_progress',
     header: ulcbruteHeaderPath,
     dartName: 'NativeProgress',
-    binding: nativeBindingPath,
+    binding: nativeProgressPath,
     // None: this struct is field for field faaccrack's, which is what lets one
     // Dart mirror serve three engines. Its header says so in a comment, and
     // this entry is what holds the comment to the code.
@@ -103,7 +103,7 @@ const _mirrors = <_Mirror>[
     cName: 'qunleashed_hn_progress',
     header: hardnestedProgressHeaderPath,
     dartName: 'NativeProgress',
-    binding: nativeBindingPath,
+    binding: nativeProgressPath,
     // faaccrack's `threads_started`, which this engine has no equivalent of and
     // cannot reach - it only ever holds a pointer to its own three words.
     extraDartFields: ['32:threadsStarted'],

@@ -64,9 +64,9 @@ typedef struct {
 
 // Every offset, not only the size. Three interchangeable 32-bit words can
 // permute among themselves with the size unchanged, and the Dart mirror in
-// `lib/services/native.dart` is hand-written: swap `permille` with `abort` on
-// one side only and Stop is written into the progress field, so the button does
-// nothing and the bar never moves.
+// `lib/services/native_progress.dart` is hand-written: swap `permille` with
+// `abort` on one side only and Stop is written into the progress field, so the
+// button does nothing and the bar never moves.
 //
 // This library is the thinly covered one, which is why it has these at all.
 // faaccrack exports its struct sizes and its Dart binding checks them before it

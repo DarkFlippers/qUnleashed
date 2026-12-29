@@ -700,29 +700,12 @@ class RecoverController extends ChangeNotifier {
         parEnc: parEnc,
         // The one attack long enough that the page has to say something while
         // it runs: the counter alone sat still for the whole of it.
-        onProgress: (fraction) {
-          // Not a ProgressThrottle, which the two transfers use: its 0.002
-          // minimum delta would swallow every single-permille step, and on an
-          // attack that reports in tenths of a percent for hours that is every
-          // step there is. The poll is already time-limited at 500 ms, so all
-          // that is left to suppress is two polls reading the same figure.
-          //
-          // Compared against the state rather than a field holding the last
-          // value: the thing compared is then the thing on screen, so _tick
-          // clearing the phase cannot leave a shadow copy saying a figure is
-          // already shown when it no longer is.
-          if (_disposed) return;
-          if (_state case RecoverCalculating(fraction: final shown)
-              when shown == fraction) {
-            return;
-          }
-          _emit(
-            RecoverCalculating(
-              label: l10n.mfHardnestedPhase,
-              fraction: fraction,
-            ),
-          );
-        },
+        // Emitted as it comes, unlike the two transfers: the attack reports at
+        // most twice a second and only a figure that moved. It can take hours,
+        // so every tenth of a percent is worth showing.
+        onProgress: (fraction) => _emit(
+          RecoverCalculating(label: l10n.mfHardnestedPhase, fraction: fraction),
+        ),
         isCancelled: () => _stopping,
       );
       key = result.key;

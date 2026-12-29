@@ -31,3 +31,4 @@
 - Fixed: **A paste, a save or a download that fails says why** (by @mishamyte | PR #815 | Closes #224)
 - Tests: **The fake Flippers in the tests share one base** (by @mishamyte | PR #816 | Closes #267)
 - Connection: **With two Flippers on Bluetooth, disconnecting one really disconnects it, whichever connected first** (by @mishamyte | PR #818)
+- Tools: **The key and seed recovery engines share one progress and Stop loop** (by @mishamyte | PR #820 | Closes #271, #821, #822)
