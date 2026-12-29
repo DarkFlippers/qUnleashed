@@ -646,24 +646,32 @@ class RecoverController extends ChangeNotifier {
             ks: n.samples[0].ks,
           );
           if (known != null) _skippedKnown++;
-          var key = known;
+          var keys = [?known];
           String? note;
-          if (key == null) {
+          if (known == null) {
             try {
-              key = await _nestedRecoverer.recoverKey(n);
+              keys = await _nestedRecoverer.recoverKeys(n);
             } catch (e, st) {
               note = _attackFailed('nested', n.sectorName, n.keyName, e, st);
             }
           }
-          _recordKey(
-            source: RecoverSource.tag,
-            kind: weakKind(n),
-            cuid: n.cuid,
-            sectorName: n.sectorName,
-            keyName: n.keyName,
-            key: key,
-            note: note,
-          );
+          // Usually one key. When the samples fit several, each is a row and
+          // goes to the dictionary, as a reader's keys do: the Flipper tries
+          // them on the card, and picking one here is how the real key was lost.
+          // One unit, however many rows.
+          for (final (i, key)
+              in (keys.isEmpty ? const <BigInt?>[null] : keys).indexed) {
+            _recordKey(
+              source: RecoverSource.tag,
+              kind: weakKind(n),
+              cuid: n.cuid,
+              sectorName: n.sectorName,
+              keyName: n.keyName,
+              key: key,
+              note: note,
+              counted: i == 0,
+            );
+          }
         }),
       );
     }

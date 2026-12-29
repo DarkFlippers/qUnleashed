@@ -12,67 +12,50 @@
 // us a *plaintext* nonce `nt` and the first keystream word `ks = nt_enc ^ nt`.
 // The forward relation is `ks = crypto1_word(key_state, uid ^ nt, 0)` (verified
 // against the Unleashed mfkey app), so recovery is the inverse: recover the
-// state that produces `ks0` while `uid ^ nt0` is fed, roll that feed back to the
-// key, and — when a second sample for the same key is available — confirm the
-// candidate reproduces `ks1` from `nt1`.
+// states that produce `ks0` while `uid ^ nt0` is fed, roll that feed back to the
+// key, and keep the keys that also reproduce `ks1` from `nt1`.
 //
-// With two distinct samples the key is fully determined (a wrong candidate
-// reproduces a second 32-bit keystream word with probability ~2^-32). With a
-// single sample the keystream under-constrains the 48-bit state, so the
-// candidate-enumeration APIs below expose the parity-filtered candidate set for
-// external filtering (qunleashed_rf08s_reduce_pair narrows it further).
+// Every one of them, not the first. Two samples do not always pin the key: on
+// made-up samples another key fitted both in 11 of 360 cases, and the first fit
+// was often that one - so the run named a wrong key and the real one was lost.
+// The caller puts every fit in the dictionary, and the Flipper tries them on the
+// card. lib/modules/cpp/mfkey32/test/nested_kat.c holds this.
 //
-// Returns the 48-bit key value produced by PM3's crypto1_get_lfsr (the same
-// layout crypto1_init consumes). *found is set to 1 when a candidate satisfied
-// every sample; with a single sample that only means a candidate was produced
-// (not that the key is unique) — use qunleashed_static_candidates instead.
-// It is set to -1 when lfsr_recovery32 could not allocate: an attack that
-// failed, which 0 would report as one that found nothing (#578).
-QUNLEASHED_EXPORT uint64_t qunleashed_nested_recover_key(
+// Writes up to `capacity` keys into `out_keys`, in the layout crypto1_get_lfsr
+// produces and crypto1_init consumes, and returns how many fit - which may be
+// more than `capacity`, so the caller can ask again with room for all of them.
+// Returns -1 when lfsr_recovery32 could not allocate: an attack that failed,
+// which 0 would report as one that found nothing (#578).
+QUNLEASHED_EXPORT int32_t qunleashed_nested_recover_keys(
     uint32_t uid,
     uint32_t nt0,
     uint32_t ks0,
     uint32_t nt1,
     uint32_t ks1,
-    int32_t has_second,
-    int32_t* found) {
-  struct Crypto1State *s, *t;
-  uint64_t key = 0;
-
-  if (found != NULL) {
-    *found = 0;
-  }
-
-  s = lfsr_recovery32(ks0, uid ^ nt0);
+    uint64_t* out_keys,
+    uint32_t capacity) {
+  struct Crypto1State* s = lfsr_recovery32(ks0, uid ^ nt0);
   if (s == NULL) {
-    if (found != NULL) {
-      *found = -1;
-    }
-    return 0;
+    return -1;
   }
 
-  for (t = s; t->odd | t->even; ++t) {
+  uint32_t count = 0;
+  for (struct Crypto1State* t = s; t->odd | t->even; ++t) {
     lfsr_rollback_word(t, uid ^ nt0, 0);
-    crypto1_get_lfsr(t, &key);
-
-    if (!has_second) {
-      if (found != NULL) {
-        *found = 1;
-      }
-      break;
+    // t is at the key now. A copy replays the second nonce, so t stays there.
+    struct Crypto1State second = *t;
+    if (crypto1_word(&second, uid ^ nt1, 0) != ks1) {
+      continue;
     }
-
-    // t is positioned at the recovered key state; replay the second nonce.
-    if (ks1 == crypto1_word(t, uid ^ nt1, 0)) {
-      if (found != NULL) {
-        *found = 1;
-      }
-      break;
+    if (out_keys != NULL && count < capacity) {
+      crypto1_get_lfsr(t, &out_keys[count]);
     }
+    count++;
   }
 
   free(s);
-  return key;
+  // Fits: lfsr_recovery32 returns far fewer than 2^31 states.
+  return (int32_t)count;
 }
 
 // Enumerate the key candidates consistent with a single nested sample, filtered

@@ -143,6 +143,11 @@ jobs:
       - name: Check the Ultralight-C recovery engine
         run: .github/scripts/check_ulcbrute_engine.sh
 
+      # Why: the script's own header. A wrong key from nested recovery looks,
+      # from the app, like a key that does not open the sector. Needs no Flutter.
+      - name: Check MIFARE nested key recovery
+        run: .github/scripts/check_mfkey32_engine.sh
+
       # The sync's own compile check reports through this, into the pull
       # request's body, where a mistake in the summariser would read as a
       # translation reported as fine.

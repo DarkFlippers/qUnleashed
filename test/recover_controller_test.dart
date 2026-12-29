@@ -752,16 +752,19 @@ class FakeHardnested implements HardnestedRecoverer {
 /// wants to stop the run from inside the sweep and then read [calls] to see how
 /// many more the sweep went on to attack.
 class FakeNested implements NestedRecoverer {
-  FakeNested(this.key, {this.onFirstCall});
+  FakeNested(BigInt key, {this.onFirstCall}) : keys = [key];
 
-  final BigInt key;
+  /// For samples that fit several keys.
+  FakeNested.several(this.keys, {this.onFirstCall});
+
+  final List<BigInt> keys;
   final void Function()? onFirstCall;
   int calls = 0;
 
   @override
-  Future<BigInt?> recoverKey(NestedNonce nonce) async {
+  Future<List<BigInt>> recoverKeys(NestedNonce nonce) async {
     if (++calls == 1) onFirstCall?.call();
-    return key;
+    return keys;
   }
 }
 
@@ -1591,6 +1594,38 @@ void _unitAccountingGroup() {
 
       expect(controller.totalUnits, 2, reason: 'two cards, two units');
       expect(controller.doneUnits, controller.totalUnits);
+    });
+
+    // Nested samples that fit more than one key: every one is a row and goes to
+    // the dictionary, since the Flipper can try them on the card and this
+    // cannot tell which is real. One sector key, so one unit.
+    test('every key a nested nonce fits is kept, as one unit', () async {
+      const weak =
+          'Sec 1 key A cuid e37aa759 nt0 aaaaaaaa ks0 11111111 par0 1111 '
+          'nt1 bbbbbbbb ks1 22222222 par1 1111 dist 0';
+      final keys = [
+        BigInt.parse('A0A1A2A3A4A5', radix: 16),
+        BigInt.parse('B0B1B2B3B4B5', radix: 16),
+      ];
+      final controller = RecoverController(
+        client: FakeUploadClient(weak),
+        nestedRecoverer: FakeNested.several(keys),
+        knownKeyFilter: (_) => FakeKnownKeys(),
+      );
+      addTearDown(controller.dispose);
+
+      await controller.start();
+
+      expect(
+        [for (final entry in controller.entries) entry.key],
+        ['A0A1A2A3A4A5', 'B0B1B2B3B4B5'],
+      );
+      expect(
+        (controller.state as RecoverSaved).keys,
+        containsAll(['A0A1A2A3A4A5', 'B0B1B2B3B4B5']),
+      );
+      expect(controller.totalUnits, 1);
+      expect(controller.doneUnits, 1);
     });
 
     // A key answered by the dictionary was removed from the plan, so it must

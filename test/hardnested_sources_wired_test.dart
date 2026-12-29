@@ -31,6 +31,8 @@ void main() {
     'faaccrack_abi_probe.c',
     // The desktop front end: .github/scripts/check_ulcbrute_engine.sh, or by hand.
     'ulcbrute_cli.c',
+    // Known answers, run by .github/scripts/check_mfkey32_engine.sh.
+    'nested_kat.c',
   };
 
   String nameOf(String path) => path.split('/').last;
