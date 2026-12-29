@@ -15,8 +15,8 @@
 #   Get-FileHash <file> -Algorithm SHA256           # Windows, compared by eye
 #
 # This hashes whatever is in the directory and asserts only that it is not
-# empty. It does not know the expected asset set, so it cannot notice a release
-# that is short a platform - see #45.
+# empty. Whether that is the whole release is `check_release_assets.sh`'s to
+# say, which runs before it.
 set -Eeuo pipefail
 
 # Byte-wise collation, which is what orders the glob below. Without it the file
@@ -41,8 +41,7 @@ fi
 
 cd "$dir"
 
-# Dotfiles are out of scope: no release glob publishes one, so listing it would
-# vouch for a file nobody can download.
+# Dotfiles are skipped: `check_release_assets.sh` has refused any by now.
 shopt -s nullglob
 files=()
 for entry in *; do

@@ -42,8 +42,8 @@ on:
       - LICENSE
   # Builds every platform without publishing anything, so a change to the build
   # path can be tried without cutting a release. It does NOT exercise publishing:
-  # artifact merging, SHA256SUMS, the release globs and the push notification all
-  # live in `publish`, which a dispatch never reaches.
+  # artifact merging, the check that every file is there, SHA256SUMS and the push
+  # notification all live in `publish`, which a dispatch never reaches.
   workflow_dispatch:
     inputs:
       tag:
@@ -129,6 +129,7 @@ jobs:
     # release carries.
     outputs:
       version-name: ${{ steps.version.outputs.version_name }}
+      asset-version: ${{ steps.version.outputs.asset_version }}
       version-code: ${{ steps.version.outputs.version_code }}
       channel: ${{ steps.version.outputs.channel }}
 
@@ -212,8 +213,8 @@ jobs:
           {
             echo "## Dispatch build - nothing was published"
             echo "Built as \`${{ inputs.tag }}\`. This run did NOT exercise:"
-            echo "- artifact merging, SHA256SUMS, or the GitHub release"
-            echo "- release notes and the asset globs"
+            echo "- artifact merging, the check that every file is there, SHA256SUMS, or the GitHub release"
+            echo "- the release notes"
             echo "- the push notification, or the pubspec bump on the default branch"
             echo ""
             echo "Artifacts carry release filenames and the release key. Do not promote them."
@@ -243,11 +244,8 @@ jobs:
           retention-days: ${{ env.ASSET_RETENTION }}
 
       # The App Bundle, under a name `publish`'s `release-assets-*` pattern
-      # deliberately does not match. Two reasons, and the second is the one
-      # that would have bitten: an `.aab` cannot be sideloaded, so it has no
-      # business among the release assets - and `checksums.sh` hashes whatever
-      # is in `dist/`, so a bundle reaching that job would appear in
-      # `SHA256SUMS` as a digest for a file the release does not carry.
+      # deliberately does not match: an `.aab` cannot be sideloaded, so it is
+      # not a release asset, and `publish` refuses a file that is not one.
       #
       # `google-play` takes the bundle from here.
       - name: Upload the Play App Bundle
@@ -876,7 +874,7 @@ jobs:
           # asset: the Windows update prompt shows it, and reads it the way it
           # reads SHA256SUMS - through `releases/latest/download` or
           # `releases/download/dev`, with no API quota spent (ADR 0018 §3). In
-          # `dist/` before the step below, so SHA256SUMS lists it and the app
+          # `dist/` before "Write SHA256SUMS", so that file lists it and the app
           # can tell this build's notes from the next one's: `dev` is replaced
           # on every push.
           body_path=dist/RELEASE_NOTES.md
@@ -916,16 +914,15 @@ jobs:
           echo "$text"
           printf 'text<<END\n%s\nEND\n' "$text" >> "$GITHUB_OUTPUT"
 
+      # After the notes, which are one of the files, and before the first step
+      # that would act on an incomplete set.
+      - name: Check that every file of the release is there
+        env:
+          VERSION: ${{ needs.build-android.outputs.asset-version }}
+        run: .github/scripts/check_release_assets.sh "$VERSION" dist
+
       - name: Write SHA256SUMS
-        run: |
-          .github/scripts/checksums.sh dist
-          # The update prompt reads notes only when SHA256SUMS lists them, so
-          # notes written after this step would publish fine and never be
-          # shown, with nothing anywhere saying so.
-          if ! grep -q ' \*RELEASE_NOTES\.md$' dist/SHA256SUMS; then
-            echo "::error::SHA256SUMS does not list RELEASE_NOTES.md, so the in-app update would show no notes for this release." >&2
-            exit 1
-          fi
+        run: .github/scripts/checksums.sh dist
 
       # The rolling prerelease is replaced rather than updated, and the reason is
       # the tag rather than the assets: `action-gh-release` uses an existing tag
@@ -971,21 +968,10 @@ jobs:
           prerelease: ${{ steps.channel.outputs.prerelease }}
           make_latest: ${{ steps.channel.outputs.make_latest }}
           generate_release_notes: ${{ steps.channel.outputs.generate_notes }}
-          # Defaults to false, which would publish a release quietly missing an
-          # asset - including SHA256SUMS itself.
-          fail_on_unmatched_files: true
           overwrite_files: true
-          files: |
-            dist/qunleashed_*_android_*.apk
-            dist/qunleashed_*_ios_*.ipa
-            dist/qunleashed_*_linux_*.deb
-            dist/qunleashed_*_linux_*.rpm
-            dist/qunleashed_*_linux_*.pkg.tar.zst
-            dist/qunleashed_*_linux_*.AppImage
-            dist/qunleashed_*_macos_*.dmg
-            dist/qunleashed_*_windows_x64.exe
-            dist/RELEASE_NOTES.md
-            dist/SHA256SUMS
+          # Safe as a wildcard: `check_release_assets.sh` refused anything in
+          # there that is not a release's.
+          files: dist/*
 
       - name: Set up Python
         uses: actions/setup-python@v5

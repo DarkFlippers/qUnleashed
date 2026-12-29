@@ -338,8 +338,11 @@ Re-running `publish` alone is safe: it reuses the artifacts from the first
 attempt, and the version and number it quotes come from the build job's
 outputs rather than from a fresh derivation, so the release cannot describe a
 build nobody made. That is the cheap option when the failure was in publishing
-itself. On a **dev** build what the page then says depends on how far the first
-attempt got, and all three outcomes are fine:
+itself. It does not help when the job stopped on a missing or an unknown file:
+the artifacts are the same, so it stops again.
+
+On a **dev** build what the page then says depends on how far the first attempt
+got, and all three outcomes are fine:
 
 - It published. The first attempt retagged `dev` at this very commit, so the
   re-run baselines against itself and the list is replaced by "Nothing new:
@@ -774,6 +777,7 @@ Honest list, so nobody waits for something that is not coming.
 | `.github/scripts/check_linux_abi.sh` | The Linux runtime floor, checked after every Linux build. `--print-floor` states it. Its tests are beside it. |
 | `.github/scripts/build/linux_package.sh` | The Linux downloads: a .deb, an .rpm, an Arch package and an AppImage per architecture, built from the stripped bundle with a pinned nfpm and AppImage runtime. It opens each package again, compares the bundle inside with the one built and runs `check_linux_abi.sh` over it. `linux_package_test.sh` is its test; [ADR 0019](adr/0019-linux-packages.md) is the decision. |
 | `linux/packaging/` | What the packages add around the bundle: the `.desktop` file that gives the window its icon, the AppStream metainfo, the udev rule for the USB serial port and DFU mode, the nfpm config and the AppImage's `AppRun`. |
+| `.github/scripts/check_release_assets.sh` | The files a release publishes, by name, all but `SHA256SUMS`. The publish job stops when one is missing or when `dist/` holds another, and publishes all of `dist/` once it passes - so a download that is added, renamed or dropped changes this list. Its tests are beside it. |
 | `.github/scripts/release_body.sh` | What a release page says: the whole changelog for a release, what is new since the previous dev build for a dev one. Its tests are beside it. |
 | `.github/scripts/play_whats_new.py` | What Google Play shows under "What's new": the entries on the release page that fit and are about Android. Its tests are beside it. |
 | `.github/workflows/auto-release.yml` | The triggers, the five builds, the publish job, the rolling prerelease, the Google Play upload, the cycle opener and the two milestone jobs. |

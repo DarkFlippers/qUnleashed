@@ -449,6 +449,7 @@ printf '%s\n' \
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
   printf '%s\n' \
     "version_name=$version_name" \
+    "asset_version=$asset_version" \
     "version_code=$version_code" \
     "channel=$channel" \
     "sentry_release=$sentry_release" \
