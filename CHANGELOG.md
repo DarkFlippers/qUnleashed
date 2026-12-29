@@ -32,3 +32,5 @@
 - Tests: **The fake Flippers in the tests share one base** (by @mishamyte | PR #816 | Closes #267)
 - Connection: **With two Flippers on Bluetooth, disconnecting one really disconnects it, whichever connected first** (by @mishamyte | PR #818)
 - Tools: **The key and seed recovery engines share one progress and Stop loop** (by @mishamyte | PR #820 | Closes #271, #821, #822)
+- Tools: **MIFARE key recovery no longer says that there are no logs when the Flipper did not answer** (by @mishamyte | PR #827 | Closes #825, #268)
+- Fixed: **After a Stop, MIFARE key recovery no longer goes back to saying that it is downloading** (by @mishamyte | PR #827)

@@ -16,6 +16,12 @@ import 'quiet_device_title.dart';
 /// statically, so every test that drives this service has to fake the same
 /// one method underneath them. Two files did before this was pulled out.
 class FakeAppClient with QuietDeviceTitle, FlipperRpcFake {
+  /// Hardly a test here writes, so one that starts to is told. A null
+  /// [writeFailure] lets it.
+  FakeAppClient() {
+    writeFailure = UnsupportedError('no write is answered here');
+  }
+
   final _frames = StreamController<Main>.broadcast();
   final _connection = StreamController<FlipperConnectionState>.broadcast();
 
@@ -118,10 +124,6 @@ class FakeAppClient with QuietDeviceTitle, FlipperRpcFake {
 
   @override
   bool get isConnected => connected;
-
-  /// No test here writes, so one that starts to is told.
-  @override
-  Object? get writeFailure => UnsupportedError('no write is answered here');
 
   @override
   Stream<FlipperConnectionState> get connectionStream => _connection.stream;

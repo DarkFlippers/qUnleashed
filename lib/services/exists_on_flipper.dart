@@ -3,8 +3,10 @@ import 'package:flipperlib/flipperlib.dart';
 /// Whether [client]'s Flipper has a file or a folder at [path]. Blind to case,
 /// as the card is.
 ///
-/// Throws when the Flipper does not say. That is not a no: what the callers do
-/// next replaces the file that is there. #268 retires this.
+/// Throws when the Flipper does not say. That is not a no: a caller that takes
+/// it for one replaces the file that is there, or tells the user that there is
+/// none. The firmware says no by refusing the stat, and this is the one place
+/// that has to know (#268).
 Future<bool> existsOnFlipper(FlipperClient client, String path) async =>
     await sizeOnFlipper(client, path) != null;
 

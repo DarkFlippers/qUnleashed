@@ -1,13 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show sleep;
 import 'dart:typed_data';
 
 import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qunleashed/pages/tools/mifare/mfkey32_api.dart';
 import 'package:qunleashed/pages/tools/mifare/mfkey32_models.dart';
 import 'package:qunleashed/pages/tools/mifare/mfkey32_recoverer.dart';
-import 'package:qunleashed/pages/tools/mifare/nested_api.dart';
 import 'package:qunleashed/services/storage/key_dict_storage.dart';
 import 'package:qunleashed/pages/tools/mifare/hardnested_recoverer.dart';
 import 'package:qunleashed/pages/tools/mifare/known_key_filter.dart';
@@ -20,10 +19,13 @@ import 'package:qunleashed/pages/tools/mifare/static_encrypted_recoverer.dart';
 import 'package:qunleashed/services/flipper_activity.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 
+import 'archive_fakes.dart';
+import 'kept_lines.dart';
+
 /// Which answer "Recover MIFARE Keys" gives before it cracks anything.
 ///
-/// The controller takes all seven of its collaborators as parameters already —
-/// the client, both device APIs and four recoverers — so it needed no seam.
+/// The controller takes its collaborators as parameters already, so it needed
+/// no seam.
 /// It had no tests anyway, and this is the half a user meets first: four ways
 /// a run can end before a single nonce is read, and they are four different
 /// things to tell someone holding a Flipper.
@@ -31,72 +33,46 @@ import 'package:qunleashed/services/localization/l10n.dart';
 /// The cracking itself is not here. The four recoverers are injected the same
 /// way and want their own files; what is pinned here is the state machine
 /// around them.
-class FakeRecoverClient implements FlipperClient {
+class FakeRecoverClient with FlipperRpcFake {
   bool connected = true;
 
-  /// Raised by `runTask`'s body host - the one call the controller makes on
-  /// the client before it reaches either API.
+  /// The files on this Flipper, by path, with their sizes. A stat of any other
+  /// path is refused, which is how the firmware says that there is no such file.
+  final sizes = <String, int>{};
+
+  /// The paths a stat asked for, in order.
+  final asked = <String>[];
+
+  /// Runs before a stat is answered, for a test in which it is not.
+  void Function(String path)? onStat;
+
+  @override
+  bool isLinkDropError(Object e) => e is LinkDropped;
+
   @override
   bool get isConnected => connected;
 
+  /// Every RPC but the stat refuses. Enough for the cases here, which are all
+  /// about a run that ends before any nonce is parsed.
   @override
-  Future<T> runTask<T>(
-    FlipperRequestPriority priority,
-    Future<T> Function() body,
-  ) => body();
-
-  /// Every RPC the controller makes past the probe - the stat and the read -
-  /// refuses. Enough for the cases here, which are all about a run that ends
-  /// before any nonce is parsed.
-  @override
-  Future<List<Main>> callRpcFrames(
-    Main request, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    void Function()? onSent,
-    bool retainFrames = true,
-    bool interleavable = false,
-    bool pipelined = true,
-  }) async => throw StateError('the card is not on the reader');
+  List<Main> framesFor(Main request) {
+    if (request.hasStorageStatRequest()) {
+      final path = request.storageStatRequest.path;
+      asked.add(path);
+      onStat?.call(path);
+      final size = sizes[path];
+      if (size == null) throw FlipperRpcStorageNotExistException(Main());
+      return [
+        Main(
+          storageStatResponse: StatResponse(file: File(size: size)),
+        ),
+      ];
+    }
+    throw StateError('not served: ${request.whichContent().name}');
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class FakeReaderApi implements MfKey32Api {
-  FakeReaderApi({this.exists = false, this.probeThrows});
-
-  bool exists;
-  Object? probeThrows;
-
-  /// How many times the run asked the device what it has.
-  int probes = 0;
-
-  @override
-  bool get isBruteforceFileExist => exists;
-
-  @override
-  Future<void> checkBruteforceFileExist(FlipperClient client) async {
-    probes++;
-    if (probeThrows != null) throw probeThrows!;
-  }
-
-  @override
-  Stream<bool> hasNotification() => const Stream.empty();
-}
-
-class FakeTagApi implements NestedApi {
-  FakeTagApi({this.exists = false, this.probeThrows});
-
-  bool exists;
-  Object? probeThrows;
-
-  @override
-  Future<bool> nonceFileExists(FlipperClient client) async {
-    if (probeThrows != null) throw probeThrows!;
-    return exists;
-  }
 }
 
 void main() {
@@ -104,24 +80,14 @@ void main() {
   _stopGroup();
   _activityGroup();
   late FakeRecoverClient client;
-  late FakeReaderApi reader;
-  late FakeTagApi tag;
 
   RecoverController build() {
-    final controller = RecoverController(
-      client: client,
-      mfApi: reader,
-      nestedApi: tag,
-    );
+    final controller = RecoverController(client: client);
     addTearDown(controller.dispose);
     return controller;
   }
 
-  setUp(() {
-    client = FakeRecoverClient();
-    reader = FakeReaderApi();
-    tag = FakeTagApi();
-  });
+  setUp(() => client = FakeRecoverClient());
 
   RecoverErrorType? errorOf(RecoverController c) =>
       c.state is RecoverError ? (c.state as RecoverError).errorType : null;
@@ -141,26 +107,52 @@ void main() {
       expect(controller.running, isFalse);
     });
 
-    // A drop while the probe is in flight is a connection problem, not the
-    // catch-all "recovery unavailable". The two send the user to different
-    // places: one to their cable, the other to a bug report.
-    test('reads a failed probe as a connection problem', () async {
-      reader.probeThrows = StateError('link went away');
+    // Nobody said that the logs are not there, so the run may not say it
+    // either: "no logs found" sends the user off to collect nonces that are on
+    // the card already. #825
+    for (final log in [pathNonceLog, pathNestedLog]) {
+      group('because nothing answered for $log', () {
+        test('is a storage problem while the Flipper is connected', () async {
+          for (final failure in [
+            TimeoutException('no answer'),
+            FlipperRpcStorageNotReadyException(Main()),
+          ]) {
+            recordKeptLines();
+            client.onStat = (path) => path == log ? throw failure : null;
 
-      final controller = build();
-      await controller.start();
+            final controller = build();
+            await controller.start();
 
-      expect(errorOf(controller), RecoverErrorType.flipperConnection);
-    });
+            expect(errorOf(controller), RecoverErrorType.readWrite);
+            expect(keptAbout('[Recover] could not look for'), isNotEmpty);
+          }
+        });
 
-    test('reads a failed tag probe the same way', () async {
-      tag.probeThrows = StateError('link went away');
+        // A fault is noticed before the session stops counting as connected,
+        // and with two Flippers `isConnected` is about the other one.
+        test('is a connection problem when the link dropped', () async {
+          client.onStat = (path) => path == log ? throw LinkDropped() : null;
 
-      final controller = build();
-      await controller.start();
+          final controller = build();
+          await controller.start();
 
-      expect(errorOf(controller), RecoverErrorType.flipperConnection);
-    });
+          expect(errorOf(controller), RecoverErrorType.flipperConnection);
+        });
+
+        test('is a connection problem once it is gone', () async {
+          client.onStat = (path) {
+            if (path != log) return;
+            client.connected = false;
+            throw StateError('link went away');
+          };
+
+          final controller = build();
+          await controller.start();
+
+          expect(errorOf(controller), RecoverErrorType.flipperConnection);
+        });
+      });
+    }
 
     // Neither log on the card's Flipper means the user has not read a card
     // yet, which is a different sentence from anything having gone wrong.
@@ -171,6 +163,9 @@ void main() {
         await controller.start();
 
         expect(errorOf(controller), RecoverErrorType.notFoundFile);
+        // One question for each, and a size answers it: the md5 this used to
+        // ask for has the Flipper read the whole log.
+        expect(client.asked, [pathNonceLog, pathNestedLog]);
       },
     );
 
@@ -178,34 +173,60 @@ void main() {
     // now is a read error. Proceeding as though the file were empty would put
     // every key it held under a success screen.
     test('is a read error when a log is there and will not come off', () async {
-      reader.exists = true;
+      recordKeptLines();
+      client.sizes[pathNonceLog] = 40;
 
       final controller = build();
       await controller.start();
 
       expect(errorOf(controller), RecoverErrorType.readWrite);
+      expect(keptAbout('[Recover] download failed'), isNotEmpty);
     });
 
     test('and the same for the tag log', () async {
-      tag.exists = true;
+      recordKeptLines();
+      client.sizes[pathNestedLog] = 40;
 
       final controller = build();
       await controller.start();
 
       expect(errorOf(controller), RecoverErrorType.readWrite);
+      expect(keptAbout('[Recover] download failed'), isNotEmpty);
     });
+  });
+
+  // The bar covers both logs, so the second does not send it back to zero.
+  test('downloading counts both logs as one', () async {
+    client =
+        FakeUploadClient(
+            '',
+            byPath: {pathNonceLog: 'x' * 30, pathNestedLog: 'y' * 10},
+          )
+          // Past ProgressThrottle's floor, which is wall-clock: without it only
+          // the final 1.0 is left, whatever the first log reports.
+          ..onReadFrame = () => sleep(const Duration(milliseconds: 160));
+    final seen = <double>[];
+    final controller = build();
+    controller.addListener(() {
+      if (controller.state case RecoverDownloading(:final progress?)) {
+        seen.add(progress);
+      }
+    });
+
+    await controller.start();
+
+    expect(seen, [0.75, 1.0]);
   });
 
   group('while a run is going', () {
     // Counted, not inferred from the end state: two runs that both fail the
     // same way leave the controller looking exactly like one that did.
     test('a second start does not start a second run', () async {
-      reader.probeThrows = StateError('link went away');
       final controller = build();
 
       await Future.wait([controller.start(), controller.start()]);
 
-      expect(reader.probes, 1);
+      expect(client.asked, [pathNonceLog, pathNestedLog]);
       expect(controller.running, isFalse);
     });
 
@@ -232,8 +253,6 @@ void main() {
     RecoverController buildWithDicts(List<StaticCandidateDict> dicts) {
       final controller = RecoverController(
         client: upload,
-        mfApi: reader,
-        nestedApi: tag,
         staticRecoverer: FakeStaticRecoverer(dicts),
       );
       addTearDown(controller.dispose);
@@ -242,7 +261,6 @@ void main() {
 
     setUp(() {
       upload = FakeUploadClient(log);
-      tag.exists = true;
       // ProgressThrottle's floor is wall-clock. With no delay a run finishes
       // inside one window and the only report that survives is the final 1.0,
       // which every wiring passes - including a wrong one.
@@ -326,8 +344,6 @@ void main() {
       // mid-write, and a second dispose throws.
       final controller = RecoverController(
         client: upload,
-        mfApi: reader,
-        nestedApi: tag,
         staticRecoverer: FakeStaticRecoverer([dictOf(0xe37aa759, 4000)]),
       );
       upload.onFrameSent = (frames) {
@@ -381,7 +397,6 @@ void main() {
 
     setUp(() {
       upload = FakeUploadClient(log);
-      tag.exists = true;
     });
 
     test('is recorded without generating any candidates', () async {
@@ -389,8 +404,6 @@ void main() {
       final recoverer = FakeStaticRecoverer([dictOf(0xe37aa759, 400)]);
       final controller = RecoverController(
         client: upload,
-        mfApi: reader,
-        nestedApi: tag,
         staticRecoverer: recoverer,
         knownKeyFilter: (_) => FakeKnownKeys(nested: known),
       );
@@ -416,8 +429,6 @@ void main() {
       final recoverer = FakeStaticRecoverer([dictOf(0xe37aa759, 400)]);
       final controller = RecoverController(
         client: upload,
-        mfApi: reader,
-        nestedApi: tag,
         staticRecoverer: recoverer,
         knownKeyFilter: (_) => FakeKnownKeys(),
       );
@@ -442,8 +453,6 @@ void main() {
         ..refuseWrite = (p) => p == mfClassicKeyDict.user;
       final controller = RecoverController(
         client: upload,
-        mfApi: FakeReaderApi(),
-        nestedApi: FakeTagApi(exists: true),
         staticRecoverer: FakeStaticRecoverer([dictOf(0xe37aa759, 50)]),
         // A key for the dictionary, so the write this is all about happens.
         knownKeyFilter: (_) =>
@@ -500,8 +509,6 @@ void main() {
       )..refuseWrite = (p) => p == mfClassicKeyDict.user;
       final controller = RecoverController(
         client: upload,
-        mfApi: FakeReaderApi(),
-        nestedApi: FakeTagApi(exists: true),
         staticRecoverer: FakeStaticRecoverer([dictOf(0xe37aa759, 50)]),
         knownKeyFilter: (_) =>
             FakeKnownKeys(nested: BigInt.parse('A0A1A2A3A4A5', radix: 16)),
@@ -518,11 +525,7 @@ void main() {
   // The page can be popped while a run is still in flight - Stop is a pop -
   // and a disposed ChangeNotifier that is notified throws.
   test('a run that outlives the page does not notify it', () async {
-    final controller = RecoverController(
-      client: client,
-      mfApi: reader,
-      nestedApi: tag,
-    );
+    final controller = RecoverController(client: client);
     final run = controller.start();
     controller.dispose();
 
@@ -537,8 +540,18 @@ void main() {
 /// here would do nothing — the real body runs either way. What it goes through
 /// is `callRpcFramesMulti`, and that is what this fakes.
 class FakeUploadClient extends FakeRecoverClient {
-  FakeUploadClient(this.log, {this.byPath = const {}});
+  FakeUploadClient(this.log, {this.byPath = const {}}) {
+    final logs = {
+      pathNonceLog: byPath[pathNonceLog] ?? '',
+      pathNestedLog: byPath[pathNestedLog] ?? log,
+    };
+    for (final MapEntry(key: path, value: text) in logs.entries) {
+      if (text.isNotEmpty) sizes[path] = utf8.encode(text).length;
+    }
+  }
 
+  /// The tag log, unless [byPath] has one, and what a read of any path that
+  /// [byPath] leaves out answers.
   final String log;
 
   /// Runs before each read frame is handed over, for a test that wants to ask
@@ -562,8 +575,7 @@ class FakeUploadClient extends FakeRecoverClient {
   int get reads => readPaths.length;
 
   /// Runs after each frame, for a test that wants to pull the page away
-  /// mid-upload. Not `onFrame`: `callRpcFrames` takes a parameter by that name
-  /// and would shadow it.
+  /// mid-upload.
   void Function(int framesSoFar)? onFrameSent;
 
   /// Refuses the writes this answers true for. A predicate rather than a cuid
@@ -578,16 +590,7 @@ class FakeUploadClient extends FakeRecoverClient {
   Duration frameDelay = Duration.zero;
 
   @override
-  Future<List<Main>> callRpcFrames(
-    Main request, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    void Function()? onSent,
-    bool retainFrames = true,
-    bool interleavable = false,
-    bool pipelined = true,
-  }) async {
+  List<Main> framesFor(Main request) {
     if (request.hasStorageReadRequest()) {
       readPaths.add(request.storageReadRequest.path);
       final body = byPath[request.storageReadRequest.path] ?? log;
@@ -596,11 +599,11 @@ class FakeUploadClient extends FakeRecoverClient {
       // which is the thing under test. onReadFrame is the test's chance to ask
       // for a stop first.
       onReadFrame?.call();
-      final frame = Main()
-        ..storageReadResponse = (ReadResponse()
-          ..file = (File()..data = utf8.encode(body)));
-      onFrame?.call(frame);
-      return [frame];
+      return [
+        Main()
+          ..storageReadResponse = (ReadResponse()
+            ..file = (File()..data = utf8.encode(body))),
+      ];
     }
     if (request.hasSystemPingRequest()) {
       // storageWriteChunked paces a non-BLE transport with a ping every 16
@@ -608,20 +611,10 @@ class FakeUploadClient extends FakeRecoverClient {
       // would trip it and fail as a storage error rather than as itself.
       return [Main()..systemPingResponse = PingResponse()];
     }
-    // Everything else - the stat ahead of the download, the delete behind a
-    // cancelled write - is best-effort in the caller and refuses here.
-    throw StateError('not served');
-  }
-
-  /// `storageWriteChunked` reads `transport` for its chunk size. Answered null
-  /// here - which gives it the BLE chunk size, the transport these reports
-  /// exist for - rather than letting the inherited noSuchMethod throw. Named
-  /// through noSuchMethod because `Transport` is not exported from the package
-  /// facade this file imports.
-  @override
-  dynamic noSuchMethod(Invocation invocation) {
-    if (invocation.memberName == #transport) return null;
-    return super.noSuchMethod(invocation);
+    // The stat ahead of the download is answered there. Everything else - the
+    // delete behind a cancelled write - is best-effort in the caller and
+    // refused.
+    return super.framesFor(request);
   }
 
   @override
@@ -645,6 +638,44 @@ class FakeUploadClient extends FakeRecoverClient {
     if (refuse) throw StateError('the card refused the write');
     return const [];
   }
+}
+
+/// Hands a file over in two halves, the second once [rest] is completed.
+class FakeDrainingClient extends FakeUploadClient {
+  FakeDrainingClient(super.log);
+
+  final rest = Completer<void>();
+
+  /// Completed when the second half has been handed over.
+  final drained = Completer<void>();
+
+  @override
+  Future<List<Main>> callRpcFrames(
+    Main request, {
+    Duration timeout = const Duration(seconds: 8),
+    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
+    void Function(Main frame)? onFrame,
+    void Function()? onSent,
+    bool retainFrames = true,
+    bool interleavable = false,
+    bool pipelined = true,
+  }) async {
+    if (!request.hasStorageReadRequest()) {
+      return super.callRpcFrames(request, onFrame: onFrame);
+    }
+    final bytes = utf8.encode(log);
+    final half = bytes.length ~/ 2;
+    onReadFrame?.call();
+    onFrame?.call(_part(bytes.sublist(0, half)));
+    await rest.future;
+    onFrame?.call(_part(bytes.sublist(half)));
+    drained.complete();
+    return const [];
+  }
+
+  static Main _part(List<int> data) => Main(
+    storageReadResponse: ReadResponse(file: File(data: data)),
+  );
 }
 
 /// Answers for whichever keys the test says the dictionary already holds.
@@ -851,8 +882,6 @@ void _stopGroup() {
       FakeUploadClient client,
     ) => RecoverController(
       client: client,
-      mfApi: FakeReaderApi(),
-      nestedApi: FakeTagApi(exists: true),
       nestedRecoverer: FakeNested(recovered),
       hardnestedRecoverer: hard,
       knownKeyFilter: (_) => FakeKnownKeys(),
@@ -1070,8 +1099,6 @@ void _stopGroup() {
       );
       controller = RecoverController(
         client: client,
-        mfApi: FakeReaderApi(exists: true),
-        nestedApi: FakeTagApi(exists: false),
         mfRecoverer: reader,
         knownKeyFilter: (_) => FakeKnownKeys(),
       );
@@ -1108,8 +1135,6 @@ void _stopGroup() {
       );
       controller = RecoverController(
         client: FakeUploadClient('$pairs\n'),
-        mfApi: FakeReaderApi(),
-        nestedApi: FakeTagApi(exists: true),
         nestedRecoverer: nested,
         knownKeyFilter: (_) => FakeKnownKeys(),
       );
@@ -1143,8 +1168,6 @@ void _stopGroup() {
         };
         controller = RecoverController(
           client: client,
-          mfApi: FakeReaderApi(),
-          nestedApi: FakeTagApi(exists: true),
           staticRecoverer: FakeStaticRecoverer([dictOf(0xe37aa759, 4000)]),
           knownKeyFilter: (_) => FakeKnownKeys(),
         );
@@ -1187,8 +1210,6 @@ void _stopGroup() {
       final client = FakeUploadClient(twoStatic);
       final controller = RecoverController(
         client: client,
-        mfApi: FakeReaderApi(),
-        nestedApi: FakeTagApi(exists: true),
         staticRecoverer: FakeStaticRecoverer([
           StaticCandidateDict.failed(0xe37aa759, StateError('no candidates')),
           dictOf(0x11223344, 20),
@@ -1237,8 +1258,6 @@ void _stopGroup() {
       final client = FakeUploadClient(mixed);
       controller = RecoverController(
         client: client,
-        mfApi: FakeReaderApi(),
-        nestedApi: FakeTagApi(exists: true),
         hardnestedRecoverer: hard,
         staticRecoverer: staticRecoverer,
         knownKeyFilter: (_) => FakeKnownKeys(),
@@ -1302,8 +1321,6 @@ void _stopGroup() {
       final client = FakeUploadClient(weakOnly);
       final controller = RecoverController(
         client: client,
-        mfApi: FakeReaderApi(),
-        nestedApi: FakeTagApi(exists: true),
         nestedRecoverer: FakeNested(recovered),
         knownKeyFilter: (_) => FakeKnownKeys(),
       );
@@ -1340,15 +1357,10 @@ void _stopGroup() {
     //
     // What is pinned here: that the button is offered, and that the read's
     // cancellation is reported as a stopped run rather than as a storage
-    // error. What is *not*: that `isCancelled` is passed through at all.
-    // Removing it leaves every assertion below green, because the run reaches
-    // the same screen either way - it just reads the whole file first. The
-    // fake cannot tell those apart; a frame-by-frame fake was tried and the
-    // frame timing did not reproduce faithfully enough to discriminate.
-    // The pass-through's effect is pinned in flipperlib instead, by
-    // storage_read_cancel_test's 'frees the caller mid-stream, not at the end
-    // of the file'. Said out loud because a reader would otherwise assume
-    // these three cover the wiring.
+    // error. That `isCancelled` is passed through is held by 'the rest of the
+    // log does not bring the download back' alone, which without it waits for
+    // ever: the other fakes hand over the whole file at once. What the
+    // pass-through does is pinned in flipperlib, by storage_read_cancel_test.
     group('during the download', () {
       // Cancels the read the way the real one now does: throws at the frame
       // where the caller asked, leaving the request itself in flight.
@@ -1357,8 +1369,6 @@ void _stopGroup() {
         late final RecoverController controller;
         controller = RecoverController(
           client: client,
-          mfApi: FakeReaderApi(),
-          nestedApi: FakeTagApi(exists: true),
           nestedRecoverer: FakeNested(recovered),
           hardnestedRecoverer: FakeHardnested([0.1]),
           knownKeyFilter: (_) => FakeKnownKeys(),
@@ -1406,6 +1416,23 @@ void _stopGroup() {
           0,
           reason: 'and nothing is written to the card',
         );
+      });
+
+      // The firmware has no way to break off a read, so what is left of the
+      // window comes in after the run has ended, and flipperlib goes on
+      // reporting how far it is.
+      test('the rest of the log does not bring the download back', () async {
+        final client = FakeDrainingClient(log);
+        final controller = RecoverController(client: client);
+        addTearDown(controller.dispose);
+        client.onReadFrame = controller.stop;
+
+        await controller.start();
+        expect(controller.state, isA<RecoverSaved>());
+        client.rest.complete();
+        await client.drained.future;
+
+        expect(controller.state, isA<RecoverSaved>());
       });
 
       test('no attack is started after it', () async {
@@ -1456,8 +1483,6 @@ void _activityGroup() {
       final hard = FakeParkedHardnested();
       final controller = RecoverController(
         client: client,
-        mfApi: FakeReaderApi(),
-        nestedApi: FakeTagApi(exists: true),
         hardnestedRecoverer: hard,
         knownKeyFilter: (_) => FakeKnownKeys(),
       );
@@ -1487,8 +1512,6 @@ void _activityGroup() {
           ..refuseWrite = (p) => p == mfClassicKeyDict.user;
         final controller = RecoverController(
           client: client,
-          mfApi: FakeReaderApi(),
-          nestedApi: FakeTagApi(exists: true),
           staticRecoverer: FakeStaticRecoverer([dictOf(0xe37aa759, 50)]),
           knownKeyFilter: (_) =>
               FakeKnownKeys(nested: BigInt.parse('A0A1A2A3A4A5', radix: 16)),
@@ -1556,8 +1579,6 @@ void _unitAccountingGroup() {
       final upload = FakeUploadClient(twoCards);
       final controller = RecoverController(
         client: upload,
-        mfApi: FakeReaderApi(),
-        nestedApi: FakeTagApi(exists: true),
         staticRecoverer: FakeStaticRecoverer([
           dictOf(0xe37aa759, 50),
           dictOf(0x11223344, 50),
@@ -1578,8 +1599,6 @@ void _unitAccountingGroup() {
       final upload = FakeUploadClient(twoCards);
       final controller = RecoverController(
         client: upload,
-        mfApi: FakeReaderApi(),
-        nestedApi: FakeTagApi(exists: true),
         staticRecoverer: FakeStaticRecoverer([dictOf(0xe37aa759, 50)]),
         knownKeyFilter: (_) =>
             FakeKnownKeys(nested: BigInt.parse('A0A1A2A3A4A5', radix: 16)),
@@ -1603,8 +1622,6 @@ void _unitAccountingGroup() {
       final seen = <RecoverCalculating>[];
       final controller = RecoverController(
         client: FakeUploadClient(hardLog),
-        mfApi: FakeReaderApi(),
-        nestedApi: FakeTagApi(exists: true),
         hardnestedRecoverer: FakeHardnested([0.47]),
         knownKeyFilter: (_) => FakeKnownKeys(),
       );
@@ -1637,8 +1654,6 @@ void _unitAccountingGroup() {
       final seen = <RecoverCalculating>[];
       final controller = RecoverController(
         client: upload,
-        mfApi: FakeReaderApi(),
-        nestedApi: FakeTagApi(exists: true),
         staticRecoverer: FakeStaticRecoverer([
           dictOf(0xe37aa759, 50),
           dictOf(0x11223344, 50),
@@ -1671,8 +1686,6 @@ void _unitAccountingGroup() {
       final upload = FakeUploadClient(twoCards);
       final controller = RecoverController(
         client: upload,
-        mfApi: FakeReaderApi(),
-        nestedApi: FakeTagApi(exists: true),
         staticRecoverer: FakeStaticRecoverer(
           const [],
           throws: StateError('engine gone'),
@@ -1694,8 +1707,6 @@ void _unitAccountingGroup() {
       final seen = <RecoverState>[];
       final controller = RecoverController(
         client: upload,
-        mfApi: FakeReaderApi(),
-        nestedApi: FakeTagApi(exists: true),
         staticRecoverer: FakeStaticRecoverer([
           dictOf(0xe37aa759, 50),
           dictOf(0x11223344, 50),
