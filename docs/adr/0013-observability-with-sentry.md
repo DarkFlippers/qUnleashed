@@ -968,7 +968,7 @@ Swift Package Manager was the one requirement left: 10 needs it because it
 drops CocoaPods for the native Cocoa SDK. **Amended 2026-12-29, #283:** the
 Apple builds use it now, turned on by `flutter: config:` in `pubspec.yaml`; a
 release build on GitHub's Macs built both platforms with it, and the macOS app
-started. What the move costs is the `enableLogs` line below.
+started. What moving to 10 still costs is the `enableLogs` line below.
 
 9.30.1 pins `jni` to 0.14.2 exactly. Measured rather than predicted
 (2026-10-09): the lockfile moves `jni` from 1.0.0 to 0.14.2 and

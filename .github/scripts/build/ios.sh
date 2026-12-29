@@ -37,20 +37,24 @@ fi
 "$ROOT_DIR/.github/scripts/check_ffi_exports.sh" "$BUILD_APP/$APP_NAME" "$BUILD_APP"
 
 # permission_handler_apple builds through Swift Package Manager since #283, so
-# the PERMISSION_* defines the Podfile used to add no longer reach it. Its
-# Package.swift turns a permission on when it finds the matching key in
-# ios/Runner/Info.plist - location from
-# NSLocationAlwaysAndWhenInUseUsageDescription - and notifications by default.
-# It finds that file by walking up from the working directory, which
-# `flutter_build` sets to the repository root. When it finds nothing, every
-# permission is compiled out, the build stays green, and
+# the PERMISSION_LOCATION define the Podfile used to add no longer reaches it.
+# Its Package.swift turns a permission on when it finds the matching key in
+# ios/Runner/Info.plist, and notifications by default. That is more than the
+# Podfile turned on: Bluetooth and when-in-use location as well, which
+# nothing in lib/ asks for through this plugin, and notifications, so
+# `Permission.notification.status` in lib/services/permissions/probes.dart now
+# reads the real iOS status instead of a compiled-out `denied`.
+#
+# It finds Info.plist by walking up from the directory the build runs in,
+# which Flutter sets to ios/. When it finds nothing, every permission but
+# notifications is compiled out, the build stays green, and
 # `Permission.locationAlways.request()` asks for nothing. This string is in
 # the compiled-in branch of its LocationPermissionStrategy.m, and in nothing
-# else the app links. A build started from Xcode.app has no such directory;
-# the top of that Package.swift names the PERMISSION_HANDLER_INFO_PLIST it
-# then needs.
+# else the app links. A build started from Xcode.app runs from / and finds
+# nothing; the top of that Package.swift names the
+# PERMISSION_HANDLER_INFO_PLIST it then needs.
 if ! LC_ALL=C grep -q -a MISSING_WHENINUSE_PERMISSION "$BUILD_APP/$APP_NAME"; then
-  echo "::error::$BUILD_APP/$APP_NAME has no location permission code: permission_handler_apple did not find ios/Runner/Info.plist. The comment above this check in ios.sh says how it looks." >&2
+  echo "::error::$BUILD_APP/$APP_NAME has no location permission code: permission_handler_apple did not find ios/Runner/Info.plist, or found no NSLocationAlwaysAndWhenInUseUsageDescription in it. The comment above this check in ios.sh says how it looks." >&2
   exit 1
 fi
 

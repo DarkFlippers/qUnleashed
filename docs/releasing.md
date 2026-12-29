@@ -696,8 +696,9 @@ its podspec.
 Plugins are different since #283. Swift Package Manager links every plugin that
 ships a Swift package into the app's own executable, so for those this manifest
 is the formal answer, and their own manifests ship beside it as resource
-bundles. On iOS only `irondash_engine_context` and `super_native_extensions`
-are still frameworks of their own; flipperlib's iOS pod compiles nothing.
+bundles. Of the plugins, only `irondash_engine_context` and
+`super_native_extensions` are still frameworks of their own on iOS;
+flipperlib's iOS pod compiles nothing.
 
 So one of the app's three entries is **conservative**, and one is in part: the
 uses behind them are real, but they are in `Flutter.framework`, a binary the
@@ -734,7 +735,7 @@ and `Package.swift` is read as the build manifest it is rather than as product
 code.
 
 **One category is used and declared nowhere.**
-`device_info_plus` 11.5.0 reads `NSFileSystemSize` and `NSFileSystemFreeSize`
+`device_info_plus` 13.3.0 reads `NSFileSystemSize` and `NSFileSystemFreeSize`
 unconditionally in `FPPDeviceInfoPlusPlugin.m`, and ships a manifest whose
 `NSPrivacyAccessedAPITypes` is an empty array. That call **is** reached on iOS:
 `lib/modules/extensions/super_native_extensions/lib/src/drag_interaction/long_press_handler.dart`
@@ -748,12 +749,11 @@ like.
 No disk-space reason is declared here, because none of Apple's four describes
 fetching a number and discarding it. Since #283 the symbol is in the app's
 executable rather than `device_info_plus.framework`, so the declaration is
-arguably this manifest's to make. Three ways out, in the order they are worth
+arguably this manifest's to make. Two ways out, in the order they are worth
 trying: guard that call in our fork of
 `super_native_extensions` (a pull request there plus a submodule bump here);
-`device_info_plus` 13, which the `win32` 6 chain will bring, may declare it;
-failing both, declaring `85F4.1` or `E174.1` is a statement whoever submits has
-to be willing to make. The first upload is where Apple would name it.
+failing that, declaring `85F4.1` or `E174.1` is a statement whoever submits has
+to be willing to make. Version 13.3.0 still declares nothing. The first upload is where Apple would name it.
 
 `file_picker` 8.3.7 ships an empty manifest too, and has no required reason API
 call to declare, so it is not in the same position.

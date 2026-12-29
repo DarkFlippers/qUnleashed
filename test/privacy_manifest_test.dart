@@ -486,7 +486,7 @@ void main() {
       // `NSFileSystemSize` unconditionally, and none of Apple's four
       // disk-space reasons describes fetching a number and discarding it,
       // which is what this app does with it. `docs/releasing.md` names the
-      // three ways out.
+      // two ways out.
       'device_info_plus:DiskSpace',
     };
 

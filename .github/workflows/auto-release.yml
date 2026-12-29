@@ -702,9 +702,9 @@ jobs:
       # only place in this project's automation that runs either: both build
       # scripts refuse a non-Darwin host outright, and no job on a pull
       # request builds iOS or macOS at all. So when the locks are not in git -
-      # which is where this commit leaves them, and why - a release run is the
-      # only thing that can produce the files to commit. This hands them out
-      # so that decision can be made from real files.
+      # which is where `.gitignore` leaves them, and says why - a release run
+      # is the only thing that can produce the files to commit. This hands
+      # them out so that decision can be made from real files.
       #
       # Deliberately the last steps in the job, and deliberately
       # `continue-on-error`. Everything above has already produced the DMG and
