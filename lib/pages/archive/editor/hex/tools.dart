@@ -369,7 +369,9 @@ class HexStatusBar extends StatelessWidget {
   }
 }
 
-Future<void> hexCopy(
+/// Copies the selected bytes, or the one at the cursor. Tells whether they went
+/// on the clipboard; [copyTextToClipboard] says why when not.
+Future<bool> hexCopy(
   BuildContext context,
   HexDocument document,
   HexCopyFormat format,
@@ -380,21 +382,25 @@ Future<void> hexCopy(
       : (document.cursor < document.length
             ? document.range(document.cursor, document.cursor + 1)
             : Uint8List(0));
-  if (bytes.isEmpty) return;
-  await copyTextToClipboard(context, hexFormatBytes(bytes, format));
+  if (bytes.isEmpty) return false;
+  return copyTextToClipboard(context, hexFormatBytes(bytes, format));
 }
 
 Future<void> hexCut(BuildContext context, HexDocument document) async {
   final selection = document.selection;
   if (selection == null) return;
-  await hexCopy(context, document, HexCopyFormat.hex);
+  final version = document.version;
+  if (!await hexCopy(context, document, HexCopyFormat.hex)) return;
+  // Changed while the system took them, by a second Ctrl+X for one: the bytes
+  // in that place now are not the ones that were copied.
+  if (document.version != version) return;
   document.deleteRange(selection.start, selection.end);
 }
 
 Future<void> hexPaste(BuildContext context, HexDocument document) async {
-  final data = await Clipboard.getData(Clipboard.kTextPlain);
-  final text = data?.text;
-  if (text == null || text.isEmpty) {
+  final text = await readClipboardText(context, '[HexEditor]');
+  if (text == null) return;
+  if (text.isEmpty) {
     if (!context.mounted) return;
     context.showNotification(
       l10n.hexClipboardEmpty,

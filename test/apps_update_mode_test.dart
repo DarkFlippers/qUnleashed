@@ -43,9 +43,6 @@ class _Flipper with FlipperRpcFake, ArchiveRpcFake {
   bool get isConnected => connected;
 
   @override
-  bool get isRpcReady => connected;
-
-  @override
   String? get scopedDeviceId => archiveTestDevice;
 
   @override

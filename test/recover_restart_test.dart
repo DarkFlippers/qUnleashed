@@ -11,8 +11,6 @@ import 'recover_controller_test.dart'
         FakeInterruptingHardnested,
         FakeKnownKeys,
         FakeNested,
-        FakeReaderApi,
-        FakeTagApi,
         FakeUploadClient;
 
 /// Running again after a Stop.
@@ -53,8 +51,6 @@ void main() {
     );
     controller = RecoverController(
       client: client,
-      mfApi: FakeReaderApi(),
-      nestedApi: FakeTagApi(exists: true),
       nestedRecoverer: FakeNested(BigInt.parse('A0A1A2A3A4A5', radix: 16)),
       hardnestedRecoverer: hard,
       knownKeyFilter: (_) => FakeKnownKeys(),
@@ -129,8 +125,6 @@ void main() {
     final hard = FakeInterruptingHardnested(onStarted: () {});
     final controller = RecoverController(
       client: client,
-      mfApi: FakeReaderApi(),
-      nestedApi: FakeTagApi(exists: true),
       nestedRecoverer: FakeNested(BigInt.parse('A0A1A2A3A4A5', radix: 16)),
       hardnestedRecoverer: hard,
       knownKeyFilter: (_) => FakeKnownKeys(),
@@ -163,8 +157,6 @@ void main() {
     final hard = FakeInterruptingHardnested(onStarted: () {});
     final controller = RecoverController(
       client: client,
-      mfApi: FakeReaderApi(),
-      nestedApi: FakeTagApi(exists: true),
       nestedRecoverer: FakeNested(BigInt.parse('A0A1A2A3A4A5', radix: 16)),
       hardnestedRecoverer: hard,
       knownKeyFilter: (_) => FakeKnownKeys(),

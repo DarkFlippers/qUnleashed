@@ -5,13 +5,13 @@ import '../../../../services/localization/l10n.dart';
 import 'dart:io' as io;
 import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../components/icon.dart';
 import '../../../../components/navigation.dart';
 import '../../../../theme/theme.dart';
 import '../../../../components/notification.dart';
+import '../../../../components/save_file.dart';
 import '../../editor/open.dart';
 import '../../../../components/archive/models/pin.dart';
 import '../../map/page.dart';
@@ -23,6 +23,7 @@ import '../../../../components/archive/category.dart';
 import '../../../../components/archive/models/key.dart';
 import '../../../../services/home_widget/service.dart';
 import '../../../../services/location/scope.dart';
+import '../../../../services/guarded.dart';
 import '../../../../services/logging.dart';
 import '../../../../services/storage/picker_memory.dart';
 import '../../widgets/actions_sheet.dart';
@@ -214,7 +215,10 @@ class KeyActionsSheet {
         ActionItem(
           icon: Icons.download_outlined,
           label: context.l10n.fmDownload,
-          onTap: () => _download(context, controller, k),
+          onTap: () => guarded(
+            '[Archive] saving a copy',
+            () => _download(context, controller, k),
+          ),
         ),
       );
     }
@@ -223,7 +227,10 @@ class KeyActionsSheet {
         ActionItem(
           icon: shareIcon,
           label: shareLabel,
-          onTap: () => shareLocalFile(context, k.localPath!),
+          onTap: () => guarded(
+            '[Archive] sharing a file',
+            () => shareLocalFile(context, k.localPath!),
+          ),
         ),
       );
     } else if (k.onDevice && connected) {
@@ -231,7 +238,10 @@ class KeyActionsSheet {
         ActionItem(
           icon: shareIcon,
           label: shareLabel,
-          onTap: () => _shareFromDevice(context, controller, k),
+          onTap: () => guarded(
+            '[Archive] sharing a file',
+            () => _shareFromDevice(context, controller, k),
+          ),
         ),
       );
     }
@@ -483,38 +493,14 @@ class KeyActionsSheet {
       return;
     }
 
-    final title = context.l10n.archiveSaveOne(k.fileName);
-    final start = await pickerStart(PickerPlace.disk);
-    if (!context.mounted) return;
-    Uri? savedTo;
-    try {
-      savedTo = await FilePicker.saveFile(
-        dialogTitle: title,
-        fileName: k.fileName,
-        bytes: Uint8List.fromList(bytes),
-        initialDirectory: start,
-      );
-    } catch (e) {
-      if (context.mounted) {
-        context.showNotification(
-          context.l10n.archiveSaveUnsupported,
-          type: QNotificationType.error,
-        );
-      }
-      return;
-    }
-    // `saveFile` answers a `Uri` since 13.0.0, where it was a path. Only a
-    // `file:` one names something `dart:io` can open - Android hands back a
-    // `content:` URI, which is also the platform that has already written the
-    // bytes itself.
-    if (savedTo == null || savedTo.scheme != 'file') return;
-    final savedPath = savedTo.toFilePath();
-    await rememberPickedFile(PickerPlace.disk, savedPath);
-    final isDesktop =
-        io.Platform.isWindows || io.Platform.isLinux || io.Platform.isMacOS;
-    if (isDesktop) {
-      await io.File(savedPath).writeAsBytes(bytes, flush: true);
-    }
+    await saveToPickedFile(
+      context,
+      bytes: Uint8List.fromList(bytes),
+      fileName: k.fileName,
+      dialogTitle: context.l10n.archiveSaveOne(k.fileName),
+      failedMessage: context.l10n.editorSaveFailed,
+      logTag: '[Archive]',
+    );
   }
 
   static void _openInFileManager(BuildContext context, ArchiveKey k) {

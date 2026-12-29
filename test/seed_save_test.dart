@@ -7,7 +7,7 @@
 // rather than the page - the second one especially, because a caller that
 // skipped it would destroy a file the user recorded by hand.
 //
-// The Flipper is `test/seed_fakes.dart`, which explains where it cuts in.
+// The Flipper is `test/seed_fakes.dart`.
 //
 // What this cannot see: anything the page does. Every confirm dialog - and so
 // the polarity of "Cancel means do not overwrite" and "Cancel means do not

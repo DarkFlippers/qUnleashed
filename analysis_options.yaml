@@ -28,9 +28,11 @@ linter:
     # Both submodules already ship under this rule.
     #
     # It cannot see an unawaited() call that carries no error handler, since
-    # that is the escape hatch it documents - and enabling it adds such calls,
-    # so it grows the backlog #23 tracks even while stopping that backlog
-    # gaining a new shape. Converging those handlers is the other half, and
-    # #23 holds it along with what discarded_futures flags in non-async
-    # bodies.
+    # that is the escape hatch it documents: test/unawaited_budget_test.dart
+    # counts those.
+    #
+    # Nor does it look at a body that is not async. discarded_futures does,
+    # and stays off: it flags all it sees there, most of which cannot fail,
+    # and its cheap fix is a bare unawaited() around each.
+    # test/dropped_future_guard_test.dart finds the ones that can (#224).
     - unawaited_futures

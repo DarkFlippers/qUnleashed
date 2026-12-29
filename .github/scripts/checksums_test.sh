@@ -32,6 +32,7 @@ echo "checksums.sh"
 names=(
   -leading-dash.bin                       # `--` guards it; without that the run dies
   QUnleashed_0.13.0_notes.txt             # mixed case pins LC_ALL=C collation
+  RELEASE_NOTES.md                        # the update prompt shows no unlisted one
   qunleashed_0.13.0_linux_x64             # extensionless: a `*.*` glob drops it
   qunleashed_0.13.0_macos_universal.dmg   # the one the tamper case corrupts
   qunleashed_0.13.0_windows_x64.exe       # the one the mode-marker case reads

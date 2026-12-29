@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/archive/editor/toolbar.dart';
+import 'package:qunleashed/services/localization/l10n.dart';
+import 'package:qunleashed/theme/theme.dart';
 import 'package:re_editor/re_editor.dart';
+
+import 'clipboard_fakes.dart';
 
 /// Where the code field sits, so that a followed menu has a real leader and
 /// the rect handed to `show` describes something on screen.
@@ -28,7 +33,10 @@ late LayerLink _layerLink;
 Future<void> _pumpEditor(WidgetTester tester, {bool withEditor = true}) async {
   await tester.pumpWidget(
     MaterialApp(
-      theme: ThemeData(platform: TargetPlatform.windows),
+      theme: buildAppTheme(
+        Brightness.dark,
+        Colors.orange,
+      ).copyWith(platform: TargetPlatform.windows),
       home: withEditor
           ? EditorSelectionMenuScope(
               builder: (toolbar) {
@@ -98,6 +106,8 @@ double _opacity(WidgetTester tester) => tester
     )
     .opacity
     .value;
+
+final _tooLarge = PlatformException(code: 'error', message: 'too large');
 
 void main() {
   setUp(() {
@@ -173,6 +183,73 @@ void main() {
     _visibility.value = false;
     await tester.pumpAndSettle();
     expect(_opacity(tester), 0.0);
+  });
+
+  // The menu is gone before the system has answered, and what is left to do
+  // hangs on the editor and not on the menu. #224
+  testWidgets('Cut takes the text once it is copied, and only then', (
+    tester,
+  ) async {
+    var refuse = true;
+    mockClipboard(
+      tester,
+      answer: () async {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        if (refuse) throw _tooLarge;
+      },
+    );
+    await _pumpEditor(tester);
+    _editing.selectAll();
+
+    Future<void> cut() async {
+      await _show(tester, _anchor);
+      await tester.tap(find.text('Cut'));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(_menu, findsNothing);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+    }
+
+    await cut();
+    expect(_editing.text, 'one\ntwo');
+    expect(find.text(l10nGlobal.commonCopyFailed('too large')), findsOneWidget);
+
+    refuse = false;
+    await cut();
+    expect(_editing.text, isEmpty);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Copy says why when it was refused', (tester) async {
+    mockClipboard(tester, refuse: _tooLarge);
+    await _pumpEditor(tester);
+    _editing.selectAll();
+    await _show(tester, _anchor);
+
+    await tester.tap(find.text('Copy'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text(l10nGlobal.commonCopyFailed('too large')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Paste says why when the clipboard cannot be read', (
+    tester,
+  ) async {
+    mockClipboard(tester, refuse: _tooLarge);
+    await _pumpEditor(tester);
+    await _show(tester, _anchor);
+
+    await tester.tap(find.text('Paste'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text(l10nGlobal.cliPasteFailed('too large')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
   });
 
   // Selecting everything is usually the step before copying it, so this is

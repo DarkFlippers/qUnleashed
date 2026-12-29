@@ -241,10 +241,7 @@ class PushService {
     // `_showForeground` is `Future<void>` and posts through the same plugin
     // that refuses every post when the user has declined notifications, so
     // this is the second arrival of QUNLEASHED-1Y and the one #442's fix to
-    // `ConnectionNotificationService` does not reach. It is invisible to
-    // `unawaited_budget_test.dart` by that file's own account - a future
-    // dropped from a synchronous callback with no `unawaited()` is seen by
-    // neither the ratchet nor `unawaited_futures`.
+    // `ConnectionNotificationService` does not reach.
     FirebaseMessaging.onMessage.listen(
       (message) => unawaited(
         guarded(
@@ -399,14 +396,14 @@ class PushService {
   /// through `_applySubscriptions`, and `start()` runs inside
   /// `guarded('[Bootstrap] ambient service "push notifications"', ...)`, which
   /// reported a rejection with `Sentry.captureException`. The Settings toggles
-  /// reach it a second way, from `void` handlers that await nothing, so there
-  /// the rejection went to the zone. Both paths ended in an event carrying an
-  /// `exceptions` list, and that is exactly what `ReplayEventProcessor` keys
-  /// on: it flushes the replay buffer, and on iOS the session keeps uploading
-  /// afterwards. So an offline launch turned §8's "recorded continuously,
-  /// uploaded on failure" into "uploaded always" - Sentry QUNLEASHED-2, and
-  /// every iOS replay the project has received so far began at one of its
-  /// events.
+  /// reached it a second way, from `void` handlers that awaited nothing, so
+  /// there the rejection went to the zone. Both paths ended in an event
+  /// carrying an `exceptions` list, and that is exactly what
+  /// `ReplayEventProcessor` keys on: it flushes the replay buffer, and on iOS
+  /// the session keeps uploading afterwards. So an offline launch turned §8's
+  /// "recorded continuously, uploaded on failure" into "uploaded always" -
+  /// Sentry QUNLEASHED-2, and every iOS replay the project has received so far
+  /// began at one of its events.
   ///
   /// **The level is not what does that work; the catch is.** All three
   /// `KeptLevel`s land in Sentry Logs through `Telemetry._reportKept`, and a
@@ -418,14 +415,10 @@ class PushService {
   /// thing to look at rather than a thing to read about later.
   ///
   /// The general fix has since landed (#333, 0013 §6): `Telemetry`'s
-  /// `guarded` sink sends an event with a message and no exception, so the
-  /// `guarded` route above - a `MissingPluginException` from `_apnsReady`, a
-  /// throw from the four preference reads, any other call site - no longer
-  /// uploads a replay. What is left on *this* path is the second route: a
-  /// rejection from a `void` handler reaches the zone, which is an uncaught
-  /// error and does carry an exception. So the catch below is still the thing
-  /// standing between an offline toggle and a replay, and the level still is
-  /// not.
+  /// `guarded` sink sends an event with a message and no exception, so
+  /// neither route uploads a replay any more - the toggles go through
+  /// `guarded` too since #224. The catch below now only keeps an offline
+  /// toggle at `warn`: it is no error, and no issue to open.
   @visibleForTesting
   static Future<void> applyTopics(
     Set<String> active,

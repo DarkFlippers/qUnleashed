@@ -299,10 +299,10 @@ the right to the file while `IncomingFileChannel.kt` copies it, and
 `FolderPicker.swift`, the folder picker behind
 `lib/components/folder_pick.dart` (#707).
 
-**Native C/C++**: `lib/modules/cpp/` — `CMakeLists.txt`, `faaccrack/`,
-`hardnested/`, `mfkey32/`, `ulcbrute/`, `nfc-tools/` (the last one is a
-submodule too, a DarkFlippers fork of the flipperdevices repo). Reached through
-`ffi ^2.1.3`.
+**Native C/C++**: `lib/modules/cpp/` — `CMakeLists.txt`,
+`qunleashed_export.h`, `faaccrack/`, `hardnested/`, `mfkey32/`, `ulcbrute/`,
+`nfc-tools/` (the last one is a submodule too, a DarkFlippers fork of the
+flipperdevices repo). Reached through `ffi ^2.1.3`.
 
 `faaccrack/` is the odd one: its engine is **generated, obfuscated C** whose
 readable source is deliberately not in this repository, so it cannot be read or

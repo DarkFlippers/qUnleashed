@@ -4487,6 +4487,21 @@
     "description": "Title of the dialog asking for a project name."
   },
 
+  "paintReplaceTitle": "Replace the project?",
+  "@paintReplaceTitle": {
+    "description": "Title of the question shown in Pixel Draw when a drawing is saved under the name of another project."
+  },
+
+  "paintReplaceMessage": "There is already a project named \"{name}\". Saving replaces its frames with this drawing.",
+  "@paintReplaceMessage": {
+    "description": "Body of the question before Pixel Draw saves over another project. Its button says Replace.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+
   "paintProjectNameHint": "My animation",
   "@paintProjectNameHint": {
     "description": "Placeholder inside the project name field."
@@ -4570,6 +4585,16 @@
         "type": "int"
       }
     }
+  },
+
+  "paintDolphinIncomplete": "Some frames could not be imported",
+  "@paintDolphinIncomplete": {
+    "description": "Toast shown when an animation was imported into the editor without some of its frames, because they are missing or damaged. The others are there."
+  },
+
+  "paintProjectIncomplete": "Some frames could not be opened, so this animation stays as it is. Your changes are saved as a new draft.",
+  "@paintProjectIncomplete": {
+    "description": "Toast shown when a saved animation was opened in the editor without some of its frames, because they are missing or damaged. What is drawn is then not saved over it."
   },
 
   "paintImportDolphinFailed": "Import Dolphin failed: {error}",
@@ -8372,11 +8397,6 @@
     }
   },
 
-  "archiveSaveUnsupported": "Saving is not supported on this platform",
-  "@archiveSaveUnsupported": {
-    "description": "Toast shown when the platform has no save dialog."
-  },
-
   "archiveWhereThisPhone": "this phone",
   "@archiveWhereThisPhone": {
     "description": "Where files are deleted from, used inside a sentence. In languages with cases, use the form that fits \"delete X from …\"."
@@ -8598,6 +8618,15 @@
   "paintImportUpToDate": "Animations already match the device",
   "@paintImportUpToDate": {
     "description": "Shown after an import that transferred nothing because every file matched by md5."
+  },
+  "paintImportUnread": "{count, plural, one{A folder on the Flipper could not be read, so it was not imported.} other{{count} folders on the Flipper could not be read, so they were not imported.}}",
+  "@paintImportUnread": {
+    "description": "Toast shown after an import of animations from the Flipper when some or all of its folders could not be read. The rest, if any, was imported or was here already.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "mapGroupStyle": "{provider} style",
   "@mapGroupStyle": {

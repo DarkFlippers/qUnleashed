@@ -1,11 +1,11 @@
 import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/services/connection/known_devices.dart';
 import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:qunleashed/services/home_widget/cold_link.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'archive_fakes.dart';
 import 'kept_lines.dart';
 
 /// The only way a home-screen widget reaches a Flipper, and what it says when
@@ -16,7 +16,7 @@ import 'kept_lines.dart';
 /// when no device is remembered at all. The false it returns does not say
 /// which of the two happened, and at info the log did not either. #103,
 /// ADR 0008.
-class _ColdFlipper implements FlipperClient {
+class _ColdFlipper with FlipperRpcFake {
   _ColdFlipper({this.dialThrows});
 
   /// Raised instead of connecting, when set. A bond that is gone, a radio
@@ -47,21 +47,9 @@ class _ColdFlipper implements FlipperClient {
     );
   }
 
-  /// `ping` is an extension over this, so it resolves statically and arrives
-  /// here rather than being overridable itself.
+  /// Every request is answered, the `ping` among them, with nothing in it.
   @override
-  Future<FlipperRpcBatch<T>> callRpc<T extends GeneratedMessage>(
-    Main request,
-    T? Function(Main frame) pick, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-  }) async => FlipperRpcBatch<T>(
-    commandId: 0,
-    request: request,
-    frames: const [],
-    items: const [],
-  );
+  List<Main> framesFor(Main request) => const [];
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

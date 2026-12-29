@@ -7,27 +7,32 @@ import '../../../services/native.dart';
 import 'nested_models.dart';
 
 abstract class NestedRecoverer {
-  /// Recovers the sector key for a nested [nonce], or null if none was found.
+  /// Every key that fits both samples of a nested [nonce], or none.
   ///
-  /// Only the two-sample (weak nested) case is uniquely recoverable on its own;
-  /// single-sample static-encrypted nonces return null here.
+  /// Usually one. More is not a fault: two samples do not always pin the key,
+  /// and answering with the first that fitted lost the real one. The caller
+  /// puts all of them in the dictionary, where the Flipper tries each on the
+  /// card - see `nested_bridge.c`.
+  ///
+  /// Only the two-sample (weak nested) case is recoverable on its own;
+  /// single-sample static-encrypted nonces return none here.
   ///
   /// Throws when the attack could not run - the engine could not allocate its
   /// candidate states, say - which is a failed attack and not a miss (#578).
-  Future<BigInt?> recoverKey(NestedNonce nonce);
+  Future<List<BigInt>> recoverKeys(NestedNonce nonce);
 }
 
-typedef _RecoverNative = Uint64 Function(
+typedef _RecoverNative = Int32 Function(
   Uint32 uid,
   Uint32 nt0,
   Uint32 ks0,
   Uint32 nt1,
   Uint32 ks1,
-  Int32 hasSecond,
-  Pointer<Int32> found,
+  Pointer<Uint64> keys,
+  Uint32 capacity,
 );
 
-/// `qunleashed_nested_recover_key` as Dart calls it - and as a test that
+/// `qunleashed_nested_recover_keys` as Dart calls it - and as a test that
 /// stands in for the engine has to look.
 typedef NestedRecoverCall = int Function(
   int uid,
@@ -35,24 +40,24 @@ typedef NestedRecoverCall = int Function(
   int ks0,
   int nt1,
   int ks1,
-  int hasSecond,
-  Pointer<Int32> found,
+  Pointer<Uint64> keys,
+  int capacity,
 );
 
 class NativeNestedRecoverer implements NestedRecoverer {
   NativeNestedRecoverer();
 
   @override
-  Future<BigInt?> recoverKey(NestedNonce nonce) {
-    if (!nonce.hasPair) return Future.value(null);
+  Future<List<BigInt>> recoverKeys(NestedNonce nonce) {
+    if (!nonce.hasPair) return Future.value(const []);
     return spawnAttackIsolate(_recoverInIsolate, nonce);
   }
 
-  static BigInt? _recoverInIsolate(NestedNonce n) => nestedKeyWith(
+  static List<BigInt> _recoverInIsolate(NestedNonce n) => nestedKeysWith(
     lookupNativeFunction(
       () => openMifareNativeLibrary()
           .lookupFunction<_RecoverNative, NestedRecoverCall>(
-            'qunleashed_nested_recover_key',
+            'qunleashed_nested_recover_keys',
           ),
     ),
     n.cuid,
@@ -61,30 +66,51 @@ class NativeNestedRecoverer implements NestedRecoverer {
   );
 }
 
-/// One call to `qunleashed_nested_recover_key` through [recover], with both
-/// samples, its `found` flag turned into a key, no key, or a throw.
+/// Room for the keys of one call: the usual answer is one, and the second case
+/// in `lib/modules/cpp/mfkey32/test/nested_kat.c` has 32. More are read with a
+/// second call.
+@visibleForTesting
+const nestedKeysRoom = 64;
+
+/// `qunleashed_nested_recover_keys` through [recover], with both samples: the
+/// keys that fit, none, or a throw.
 ///
 /// Apart from the isolate and the library lookup so that a test can stand in
 /// for the engine: a failed attack read as "no key" looks like every other
 /// miss.
 @visibleForTesting
-BigInt? nestedKeyWith(
+List<BigInt> nestedKeysWith(
   NestedRecoverCall recover,
   int uid,
   NestedSample first,
   NestedSample second,
 ) => using((arena) {
-  final found = arena<Int32>();
-  final key = recover(uid, first.nt, first.ks, second.nt, second.ks, 1, found);
-  return switch (found.value) {
-    1 => BigInt.from(key),
-    0 => null,
+  int ask(Pointer<Uint64> keys, int room) => switch (recover(
+    uid,
+    first.nt,
+    first.ks,
+    second.nt,
+    second.ks,
+    keys,
+    room,
+  )) {
     // No candidate list: an attack that failed, not one that found nothing
     // (#578).
     -1 => throw StateError('nested could not allocate its candidate states'),
-    final other => throw StateError(
-      'qunleashed_nested_recover_key set found=$other, which this build has '
-      'no meaning for',
+    final count when count < 0 => throw StateError(
+      'qunleashed_nested_recover_keys returned $count, which this build '
+      'has no meaning for',
     ),
+    final count => count,
   };
+
+  // Read only once everything fits, so no slot is read that was not written.
+  for (var room = nestedKeysRoom; ;) {
+    final keys = arena<Uint64>(room);
+    final count = ask(keys, room);
+    if (count <= room) {
+      return [for (var i = 0; i < count; i++) BigInt.from(keys[i])];
+    }
+    room = count;
+  }
 });

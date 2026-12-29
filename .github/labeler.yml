@@ -96,6 +96,7 @@
           - "lib/pages/tools/**/*_recoverer.dart"
           - "lib/pages/tools/mifare/known_key_filter.dart"
           - "lib/services/native.dart"
+          - "lib/services/native_progress.dart"
           - "tool/hn_bench.dart"
           - ".github/scripts/check_ffi_exports*"
           - ".github/scripts/check_*_engine.sh"

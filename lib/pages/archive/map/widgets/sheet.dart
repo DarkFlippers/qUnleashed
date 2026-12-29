@@ -8,7 +8,6 @@ class _MapSheet extends StatefulWidget {
     required this.colors,
     required this.onSelect,
     required this.onClose,
-    required this.onCopyCoords,
     this.onEdit,
   });
 
@@ -19,7 +18,6 @@ class _MapSheet extends StatefulWidget {
   final ValueChanged<MapPin> onSelect;
   final VoidCallback onClose;
   final VoidCallback? onEdit;
-  final VoidCallback onCopyCoords;
 
   @override
   State<_MapSheet> createState() => _MapSheetState();
@@ -144,7 +142,6 @@ class _MapSheetState extends State<_MapSheet> {
                   },
                   onClose: widget.onClose,
                   onEdit: widget.onEdit,
-                  onCopyCoords: widget.onCopyCoords,
                 ),
               ),
             ),

@@ -9,7 +9,7 @@ import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
 
 import 'recover_controller_test.dart'
-    show FakeKnownKeys, FakeNested, FakeReaderApi, FakeTagApi, FakeUploadClient;
+    show FakeKnownKeys, FakeNested, FakeUploadClient;
 import 'replay_frame.dart';
 
 /// What a progress tick is allowed to cost, and what the saving may not break.
@@ -91,8 +91,6 @@ void main() {
     final hard = _ParkedHardnested();
     final controller = RecoverController(
       client: client,
-      mfApi: FakeReaderApi(),
-      nestedApi: FakeTagApi(exists: true),
       nestedRecoverer: FakeNested(BigInt.parse('A0A1A2A3A4A5', radix: 16)),
       hardnestedRecoverer: hard,
       knownKeyFilter: (_) => FakeKnownKeys(),
@@ -129,9 +127,8 @@ void main() {
     );
     expect(rows(tester).single, same(before));
 
-    // A second, different figure: the controller's onProgress drops a repeat,
-    // so a test that sent 0.1 twice would show nothing moving and still pass
-    // the identity check.
+    // A second, different figure: 0.1 again would leave the readout as it was,
+    // and pass the identity check with nothing to show for it.
     parts.hard.report!(0.55);
     await tester.pump();
     expect(find.textContaining('55%'), findsOneWidget);

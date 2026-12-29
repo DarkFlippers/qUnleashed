@@ -65,9 +65,6 @@ class _Flipper with FlipperRpcFake, ArchiveRpcFake {
   bool get isConnected => connected;
 
   @override
-  bool get isRpcReady => connected;
-
-  @override
   String? get scopedDeviceId => connected ? archiveTestDevice : null;
 
   /// As the client does it: the link is there, and then it is told.

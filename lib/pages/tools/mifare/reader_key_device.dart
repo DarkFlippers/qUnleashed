@@ -9,6 +9,7 @@ import '../../../components/archive/category.dart';
 import '../../../components/archive/models/key.dart';
 import '../../../components/path.dart';
 import '../../../services/emulate/service.dart';
+import '../../../services/exists_on_flipper.dart';
 import '../../../services/logging.dart';
 import '../../../services/same_flipper.dart';
 import 'live_capture.dart';
@@ -35,7 +36,7 @@ class FlipperReaderKeyDevice implements ReaderKeyDevice {
 
   @override
   Future<List<int>?> read(String path) => _onFlipper(() async {
-    final expected = await _size(path);
+    final expected = await sizeOnFlipper(_client, path);
     if (expected == null) return null;
     final bytes = await _client.storageReadChunked(
       path,
@@ -50,23 +51,13 @@ class FlipperReaderKeyDevice implements ReaderKeyDevice {
   });
 
   @override
-  Future<int?> size(String path) => _onFlipper(() => _size(path));
-
-  Future<int?> _size(String path) async {
-    try {
-      final batch = await _client.storageStat(StatRequest(path: path));
-      final response = batch.firstOrNull;
-      return response != null && response.hasFile() ? response.file.size : null;
-    } on FlipperRpcStorageNotExistException {
-      return null;
-    }
-  }
+  Future<int?> size(String path) =>
+      _onFlipper(() => sizeOnFlipper(_client, path));
 
   @override
   Future<void> write(String path, String text) => _onFlipper(() async {
     final folder = dirname(path);
-    // A stat answers for a folder as for a file.
-    if (await _size(folder) == null) {
+    if (!await existsOnFlipper(_client, folder)) {
       await _client.storageMkdir(MkdirRequest(path: folder));
     }
     await _client.storageWriteChunked(

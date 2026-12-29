@@ -3,7 +3,6 @@ import 'dart:io' as io;
 
 import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
-import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/devices/firmware/directory.dart';
@@ -16,6 +15,7 @@ import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/logging.dart';
 import 'package:sentry_flutter/sentry_flutter.dart' show SentryTransaction;
 
+import 'archive_fakes.dart';
 import 'fake_device.dart';
 import 'firmware_fixture.dart' show channelJson, feed, unleashed, versionJson;
 import 'kept_lines.dart';
@@ -38,7 +38,7 @@ import 'sentry_capture.dart';
 /// The wait itself is still not here: it is `LinkService.awaitUsbReturn`,
 /// reached through the singleton rather than passed in, and it has its own
 /// file. What is asserted is which side of it each link ends up on.
-class FakeFlashClient implements FlipperClient {
+class FakeFlashClient with FlipperRpcFake {
   FakeFlashClient({this.connected = true, this.bound});
 
   bool connected;
@@ -107,24 +107,17 @@ class FakeFlashClient implements FlipperClient {
       ? const FlipperSessionBinding.unbound()
       : FlipperSessionBinding.to(bound!);
 
-  /// Runs the body without a session, which is what an unbound binding does.
   @override
-  Future<T> runTask<T>(
+  void noteRequest(
+    Main request,
+    Duration timeout,
     FlipperRequestPriority priority,
-    Future<T> Function() body,
-  ) => body();
+  ) {
+    if (request.hasStorageMd5sumRequest()) md5Limits.add(timeout);
+  }
 
   @override
-  Future<List<Main>> callRpcFrames(
-    Main request, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    void Function()? onSent,
-    bool retainFrames = true,
-    bool interleavable = false,
-    bool pipelined = true,
-  }) async {
+  Future<List<Main>> framesFor(Main request) async {
     final question = switch (request.whichContent()) {
       Main_Content.storageStatRequest =>
         'stat ${request.storageStatRequest.path}',
@@ -162,7 +155,6 @@ class FakeFlashClient implements FlipperClient {
       ];
     }
     if (request.hasStorageMd5sumRequest()) {
-      md5Limits.add(timeout);
       await Future<void>.delayed(md5Takes);
       final md5 = md5Of(_read(request.storageMd5sumRequest.path));
       return [Main(storageMd5sumResponse: Md5sumResponse(md5sum: md5))];
@@ -181,30 +173,7 @@ class FakeFlashClient implements FlipperClient {
   );
 
   @override
-  Duration get reconnectTimeout => const Duration(seconds: 90);
-
-  @override
   Future<bool> waitForRpcSession(Duration timeout) async => returns.removeAt(0);
-
-  /// `callRpc` is a method on the client rather than an extension, so unlike
-  /// the storage and system API it does not route through `callRpcFrames` by
-  /// itself. Picking the items out of the frames is all the real one adds.
-  @override
-  Future<FlipperRpcBatch<T>> callRpc<T extends GeneratedMessage>(
-    Main request,
-    T? Function(Main frame) pick, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-  }) async {
-    final frames = await callRpcFrames(request, timeout: timeout);
-    return FlipperRpcBatch<T>(
-      commandId: 0,
-      request: request,
-      frames: frames,
-      items: [for (final frame in frames) ?pick(frame)],
-    );
-  }
 
   /// The reboot at the end of `runUpdate` tears the link down.
   @override
@@ -245,15 +214,8 @@ class FakeFlashClient implements FlipperClient {
     return const [];
   }
 
-  /// `transport` answers null rather than throwing: `storageWriteChunked`
-  /// reads it to pick a chunk size and to decide whether to pace its pings,
-  /// and `Transport` is not part of the package's public surface, so it
-  /// cannot be declared here. Everything else still fails loudly.
   @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      invocation.memberName == #transport
-      ? null
-      : super.noSuchMethod(invocation);
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 /// A source that hands back an archive already on disk - as one the user

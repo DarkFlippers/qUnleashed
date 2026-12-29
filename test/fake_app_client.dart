@@ -2,11 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
-import 'package:flipperlib/flipperlib.dart' as fl show File;
-import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/components/archive/category.dart';
 import 'package:qunleashed/components/archive/models/key.dart';
 
+import 'archive_fakes.dart';
 import 'quiet_device_title.dart';
 
 /// A Flipper that answers the calls `EmulateService` makes, and refuses
@@ -16,8 +15,13 @@ import 'quiet_device_title.dart';
 /// `storageReadChunked` are all extensions on `FlipperClient`, resolved
 /// statically, so every test that drives this service has to fake the same
 /// one method underneath them. Two files did before this was pulled out.
+class FakeAppClient with QuietDeviceTitle, FlipperRpcFake {
+  /// Hardly a test here writes, so one that starts to is told. A null
+  /// [writeFailure] lets it.
+  FakeAppClient() {
+    writeFailure = UnsupportedError('no write is answered here');
+  }
 
-class FakeAppClient with QuietDeviceTitle implements FlipperClient {
   final _frames = StreamController<Main>.broadcast();
   final _connection = StreamController<FlipperConnectionState>.broadcast();
 
@@ -140,28 +144,21 @@ class FakeAppClient with QuietDeviceTitle implements FlipperClient {
   FlipperSessionBinding bindCurrentSession() =>
       const FlipperSessionBinding.unbound();
 
-  /// The one method the whole app API runs through.
-  ///
-  /// `appStart`, `appLoadFile` and `appExit` are extensions on
-  /// `FlipperClient`, and an extension is resolved statically - declaring
-  /// them on a fake does nothing, the real bodies run. They all reach here,
-  /// so this is the boundary a fake belongs at.
   @override
-  Future<List<Main>> callRpcFrames(
-    Main request, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    void Function()? onSent,
-    bool retainFrames = true,
-    bool interleavable = false,
-    bool pipelined = true,
-  }) async {
+  void noteRequest(
+    Main request,
+    Duration timeout,
+    FlipperRequestPriority priority,
+  ) {
+    if (request.hasAppStartRequest()) startTimeouts.add(timeout.inSeconds);
+  }
+
+  @override
+  Future<List<Main>> framesFor(Main request) async {
     if (request.hasAppStartRequest()) {
       if (startGate case final gate?) await gate.future;
       final r = request.appStartRequest;
       calls.add('appStart(${r.name}, ${r.args})');
-      startTimeouts.add(timeout.inSeconds);
       final thrown = startThrowsFor[r.name] ?? startThrows;
       if (thrown != null) throw thrown;
       onStart?.call();
@@ -190,13 +187,7 @@ class FakeAppClient with QuietDeviceTitle implements FlipperClient {
     if (request.hasStorageReadRequest()) {
       calls.add('storageRead(${request.storageReadRequest.path})');
       if (readThrows != null) throw readThrows!;
-      final frame = Main(
-        storageReadResponse: ReadResponse(
-          file: fl.File(data: utf8.encode(fileBody)),
-        ),
-      );
-      onFrame?.call(frame);
-      return const [];
+      return [contentsOf(fileBody)];
     }
     if (request.hasStorageStatRequest()) {
       calls.add('storageStat(${request.storageStatRequest.path})');
@@ -215,32 +206,6 @@ class FakeAppClient with QuietDeviceTitle implements FlipperClient {
     }
     calls.add('unexpected ${request.whichContent()}');
     return const [];
-  }
-
-  /// A class member rather than an extension, so the fake has to answer it
-  /// itself: `storageStat` is one of the calls that go through it. Another
-  /// copy of the forwarder `FlipperRpcFake` in `archive_fakes.dart` carries;
-  /// moving this fake onto it is #267.
-  @override
-  Future<FlipperRpcBatch<T>> callRpc<T extends GeneratedMessage>(
-    Main request,
-    T? Function(Main frame) pick, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-  }) async {
-    final frames = await callRpcFrames(
-      request,
-      timeout: timeout,
-      priority: priority,
-      onFrame: onFrame,
-    );
-    return FlipperRpcBatch<T>(
-      commandId: request.commandId,
-      request: request,
-      frames: frames,
-      items: [for (final f in frames) ?pick(f)],
-    );
   }
 
   @override

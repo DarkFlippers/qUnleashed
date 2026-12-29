@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../../../services/exists_on_flipper.dart';
 import '../../../../services/flipper_activity.dart';
 import '../../../../services/logging.dart';
 import '../../../../services/native.dart';
@@ -81,11 +82,6 @@ enum SeedSaveBlock {
 /// [present] alone - that is the one that keeps the row - and treats [unknown]
 /// as good enough to drop it, saying so in the log and to the user rather than
 /// reporting a failure a successful delete would not have earned.
-///
-/// The firmware reports absence by refusing the stat, so classifying it is the
-/// boundary ADR 0008 describes. `flipperlib` has no `storageExists` to do it
-/// once, which is why this lives here for now; #268 is the ticket, and
-/// `_pathState` and this enum are what it retires.
 enum _PathState { present, absent, unknown }
 
 /// A capture file the device is holding, before it is read.
@@ -504,8 +500,9 @@ class SeedController extends ChangeNotifier {
         if (attempt.outcome != SeedOutcome.nothingMatched) break;
       }
     } on NativeEngineUnavailable catch (e) {
-      // The library did not load, or an entry point is missing from it - a
-      // packaging fault that has shipped in this repo before. Without this the
+      // The library did not load, an entry point is missing from it, or it was
+      // built from other structs - a packaging fault that has shipped in this
+      // repo before. Without this the
       // throw escapes a discarded future, the page sits on "Searching..."
       // forever with a dead Stop button, and the only trace is an uncaught
       // zone error naming no operation.
@@ -532,9 +529,9 @@ class SeedController extends ChangeNotifier {
   ///
   /// `seedResultIsMeaningful` says which outcomes carry figures at all; this
   /// says whether they arrived. The native result struct holds the seed, the
-  /// rebuilt frame and the hop count as plain integers, so a gap is a broken
-  /// bridge - an ABI mismatch, or a recoverer that is not the engine - and not
-  /// a thin answer about the remote. `engineFault` is the outcome documented
+  /// rebuilt frame and the hop count as plain integers, so a gap is a
+  /// recoverer that is not the native one, and not a thin answer about the
+  /// remote. `engineFault` is the outcome documented
   /// for "answered something this build does not know", and it is also the
   /// honest headline: reported as `found`, this put "Seed recovered" above a
   /// card with no figures, no Save button and nothing saying why, which is the
@@ -568,7 +565,7 @@ class SeedController extends ChangeNotifier {
     //
     // Not an ABI mismatch, whatever it looks like: the native fields are
     // `Uint32`/`Uint64` members of a `Struct` and cannot arrive null at all -
-    // drift there yields plausible garbage, and `_layoutMatches` is what
+    // drift there yields plausible garbage, and `requireNativeSizes` is what
     // catches that. What reaches here is a `FaaccrackRecoverer` that is not
     // the native one: a fake today, a second implementation tomorrow.
     LogService.error(
@@ -793,21 +790,13 @@ class SeedController extends ChangeNotifier {
 
   /// Whether the device holds [path].
   ///
-  /// Absence is the firmware *refusing* the stat rather than answering an empty
-  /// one, so the ordinary case arrives as an exception and is not worth a log
-  /// line. Anything else is a third answer rather than a second: not "absent",
-  /// but "nobody said". Before the check existed at all a save clobbered
-  /// silently (#264); folding "nobody said" into "absent" would bring half of
-  /// that back, because the user would never be asked.
+  /// No answer is not "absent": the save would replace the file that is there
+  /// without asking (#264).
   Future<_PathState> _pathState(String path) async {
     try {
-      await _client.storageStat(
-        StatRequest(path: path),
-        timeout: const Duration(seconds: 10),
-      );
-      return _PathState.present;
-    } on FlipperRpcStorageNotExistException {
-      return _PathState.absent;
+      return await existsOnFlipper(_client, path)
+          ? _PathState.present
+          : _PathState.absent;
     } catch (e) {
       LogService.warn('[Seed] could not stat $path: $e');
       return _PathState.unknown;

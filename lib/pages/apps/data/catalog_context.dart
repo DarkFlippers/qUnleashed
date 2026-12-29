@@ -88,8 +88,13 @@ class CatalogContext {
   Future<void> loadPreference() async {
     if (_preferenceLoaded) return;
     _preferenceLoaded = true;
-    final prefs = await SharedPreferences.getInstance();
-    _preference = CatalogModePreference.parse(prefs.getString(_prefMode));
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _preference = CatalogModePreference.parse(prefs.getString(_prefMode));
+    } catch (e) {
+      // The catalog works without it, in the mode a new install has. #224
+      LogService.warn('[AppsBackend] the catalog mode is unreadable: $e');
+    }
   }
 
   Future<void> setPreference(CatalogModePreference value) async {

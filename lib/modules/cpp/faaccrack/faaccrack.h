@@ -205,8 +205,8 @@ enum faaccrack_status {
 // why this is polled shared memory rather than an FFI callback, and why the
 // fields are `volatile` rather than `_Atomic`. Three of the four fields are the
 // same words, and the app reads both channels through one hand-written mirror:
-// `NativeProgress` in lib/services/native.dart declares all four, so under
-// hardnested the last one is slack it never touches.
+// `NativeProgress` in lib/services/native_progress.dart declares all four, so
+// under hardnested the last one is slack it never touches.
 //
 // The two C structs stay separate even so; the reasoning and the alternatives
 // are in `docs/adr/0015-hand-written-ffi-bindings.md`. What the shared mirror

@@ -135,12 +135,10 @@ done
 
 # `_android.aab`, with no second underscore, so it cannot be caught by any of
 # the `*_android_*` globs that collect the APKs - in this script, in
-# `verify_apks.sh`, in the release-asset upload or in `action-gh-release`'s
-# file list. The bundle is uploaded as its own CI artifact under a name the
-# publish job's `release-assets-*` pattern does not match, which is what keeps
-# it out of `SHA256SUMS` as well: that file hashes whatever is in `dist/`, so a
-# bundle reaching the publish job would be listed in a digest file for an asset
-# nobody can download.
+# `verify_apks.sh` or in the release-asset upload. The bundle is uploaded as its
+# own CI artifact under a name the publish job's `release-assets-*` pattern does
+# not match. One that got there all the same would stop the release:
+# `check_release_assets.sh` refuses a file that is not on its list.
 AAB="$AAB_OUT/app-release.aab"
 if [[ ! -f "$AAB" ]]; then
   echo "Expected App Bundle not found: $AAB" >&2

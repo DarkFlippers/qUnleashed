@@ -9,13 +9,14 @@
 //
 // Most of it is faaccrack's, which is the library with an allowlist and a keep
 // list. It stopped being only faaccrack's when a second library's header gained
-// a mirror in the same Dart file: see [nativeBindingPath] and
+// a mirror in the same Dart file: see [nativeProgressPath] and
 // `docs/adr/0015-hand-written-ffi-bindings.md`. A path added here rather than
 // spelled locally is one fewer place a move has to find.
 import 'dart:io';
 
-const faaccrackDir = 'lib/modules/cpp/faaccrack';
-const hardnestedDir = 'lib/modules/cpp/hardnested';
+const cppDir = 'lib/modules/cpp';
+const faaccrackDir = '$cppDir/faaccrack';
+const hardnestedDir = '$cppDir/hardnested';
 const faaccrackEnginePath = '$faaccrackDir/faaccrack.c';
 const faaccrackHeaderPath = '$faaccrackDir/faaccrack.h';
 const faaccrackNotesPath = '$faaccrackDir/BUILD_NOTES.md';
@@ -54,25 +55,33 @@ const faaccrackQuotedIncludes = {
 };
 
 /// Where the hand-written Dart mirror of `faaccrack_result` lives. Its sibling
-/// mirror of `faaccrack_progress` moved to [nativeBindingPath], because
+/// mirror of `faaccrack_progress` moved to [nativeProgressPath], because
 /// hardnested reads the same words - see
 /// `docs/adr/0015-hand-written-ffi-bindings.md`.
 const faaccrackRecovererPath =
     'lib/pages/tools/subghz/seed/faaccrack_recoverer.dart';
 
-/// The shared Dart mirror of both progress channels, and the plumbing every
-/// native feature loads its library through.
+/// The bindings that hand an engine [nativeProgressPath]'s struct, beside the
+/// one above.
+const hardnestedRecovererPath =
+    'lib/pages/tools/mifare/hardnested_recoverer.dart';
+const ulcbruteRecovererPath = 'lib/pages/tools/ulc/ulc_recoverer.dart';
+
+/// The plumbing every native feature loads its library through.
 const nativeBindingPath = 'lib/services/native.dart';
 
-/// The hardnested progress channel, whose struct [nativeBindingPath] mirrors
+/// The one Dart mirror of every progress channel.
+const nativeProgressPath = 'lib/services/native_progress.dart';
+
+/// The hardnested progress channel, whose struct [nativeProgressPath] mirrors
 /// the first three words of.
 const hardnestedProgressHeaderPath = '$hardnestedDir/qunleashed_hn_progress.h';
 
 /// The Ultralight-C key recovery library, whose progress channel is field for
-/// field faaccrack's so that [nativeBindingPath] serves all three engines with
+/// field faaccrack's so that [nativeProgressPath] serves all three engines with
 /// one mirror. That equality is the whole reason it needs a guard: it is a
 /// claim the C header makes in a comment and nothing else would notice losing.
-const ulcbruteDir = 'lib/modules/cpp/ulcbrute';
+const ulcbruteDir = '$cppDir/ulcbrute';
 const ulcbruteHeaderPath = '$ulcbruteDir/ulcbrute.h';
 
 String ulcbruteHeader() => File(ulcbruteHeaderPath).readAsStringSync();

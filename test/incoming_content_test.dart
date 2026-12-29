@@ -65,7 +65,12 @@ void main() {
     }
 
     test('a name that lost its extension gets it back', () {
-      expect(editable('DOC-20261225-WA0001.', sub)?.$1, contains('WA0001.sub'));
+      expect(
+        editable('DOC-20261225-WA0001.', sub)?.$1,
+        'DOC-20261225-WA0001.sub',
+      );
+      // Only the dot at the end: the other one is in the name.
+      expect(editable('Gate 433.92.', sub)?.$1, 'Gate 433.92.sub');
       expect(editable('Gate.sub.txt', sub)?.$1, 'Gate.sub');
       expect(editable('Gate.txt', sub)?.$1, 'Gate.sub');
       expect(editable('Gate.bin', sub)?.$1, 'Gate.sub');
@@ -117,8 +122,16 @@ void main() {
       expect(named('.sub'), 'sub.sub');
     });
 
+    test('no space around it', () {
+      expect(editable(' a.js ', text('whatever is in it'))?.$1, 'a.js');
+    });
+
     test('nothing a file system refuses', () {
       expect(named('a\u0000b:c?.sub'), 'a_b_c_.sub');
+      expect(
+        identifyIncoming('a:b?.fap', buildFap()),
+        isA<AppFile>().having((f) => f.name, 'name', 'a_b_.fap'),
+      );
     });
 
     test('and otherwise what it was', () {

@@ -3,16 +3,12 @@ import 'dart:io' as io;
 
 import 'package:flipperlib/flipperlib.dart' hide File;
 import 'package:flipperlib/flipperlib.dart' as fl show File;
-// Not exported by the package root, and storageWriteChunked reads it off the
-// client to size its frames, so a fake has to answer it by name.
-import 'package:flipperlib/src/transport/transport.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/pages/archive/browser/controller.dart';
 import 'package:qunleashed/services/flipper_activity.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 
-import 'archive_fakes.dart' show dir, listingOf, tag;
+import 'archive_fakes.dart';
 import 'documents_root_fakes.dart' show useTempRoot;
 import 'fake_device.dart';
 
@@ -24,16 +20,15 @@ import 'fake_device.dart';
 /// `refresh()` nulls that. A refresh is the first thing that follows an
 /// operation, so the page read the field after the one call guaranteed to
 /// have emptied it. #110.
-class _RefusingFlipper implements FlipperClient {
+class _RefusingFlipper with FlipperRpcFake {
   /// Raised instead of answering anything but a listing, when set.
   Object? refuses;
 
+  @override
+  Object? get writeFailure => refuses;
+
   /// Raised instead of answering a listing, when set.
   Object? listRefuses;
-
-  /// Runs as a write reaches the Flipper, refused or not - the one moment a
-  /// case can read what the app thinks is in flight.
-  void Function()? onWrite;
 
   @override
   bool get isConnected => true;
@@ -118,48 +113,11 @@ class _RefusingFlipper implements FlipperClient {
     return waitAnswer();
   }
 
-  /// Read after a link drop, for how long to wait for the session: by
-  /// flipperlib's chunked read and write, and by a move's delete.
-  /// flipperlib's own default.
-  @override
-  Duration reconnectTimeout = const Duration(seconds: 90);
-
-  @override
-  bool get isRpcReady => true;
-
-  @override
-  FlipperMode get mode => FlipperMode.rpc;
-
-  /// A client with no transport is the state the app is in before a link
-  /// comes up, and the only thing an upload reads it for is a frame size.
-  @override
-  Transport? get transport => null;
-
   @override
   bool isLinkDropError(Object e) => dropIsLinkDrop && identical(e, _dropped);
 
   @override
-  Future<T> runTask<T>(
-    FlipperRequestPriority priority,
-    Future<T> Function() body,
-  ) => body();
-
-  @override
-  Future<List<Main>> callRpcFramesMulti(
-    Future<void> Function(Future<void> Function(Main frame) sendFrame) send, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    bool retainFrames = true,
-    bool interleavable = false,
-  }) async {
-    onWrite?.call();
-    if (refuses != null) throw refuses!;
-    await send((_) async {});
-    return const [];
-  }
-
-  List<Main> _framesFor(Main request) {
+  List<Main> framesFor(Main request) {
     if (request.hasStorageListRequest()) {
       if (listRefuses != null) throw listRefuses!;
       return [listingOf(tree, request.storageListRequest.path)];
@@ -174,47 +132,6 @@ class _RefusingFlipper implements FlipperClient {
     }
     if (refuses != null) throw refuses!;
     return const [];
-  }
-
-  @override
-  Future<List<Main>> callRpcFrames(
-    Main request, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    void Function()? onSent,
-    bool retainFrames = true,
-    bool interleavable = false,
-    bool pipelined = true,
-  }) async {
-    final frames = _framesFor(request);
-    for (final frame in frames) {
-      onFrame?.call(frame);
-    }
-    return frames;
-  }
-
-  @override
-  Future<FlipperRpcBatch<T>> callRpc<T extends GeneratedMessage>(
-    Main request,
-    T? Function(Main frame) pick, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-  }) async {
-    final frames = _framesFor(request);
-    final items = <T>[];
-    for (final frame in frames) {
-      onFrame?.call(frame);
-      final picked = pick(frame);
-      if (picked != null) items.add(picked);
-    }
-    return FlipperRpcBatch<T>(
-      commandId: 0,
-      request: request,
-      frames: frames,
-      items: items,
-    );
   }
 
   @override

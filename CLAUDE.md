@@ -30,11 +30,15 @@ inside the build: `flutter gen-l10n` compiles `translations/*.arb` into
 widget's Android string resources, which cannot be Flutter strings - that file
 says why.
 
-Two generated files are gitignored and have to exist before the code
-compiles: `lib/services/notifications/firebase_options.dart`, for which
+One generated file is gitignored and has to exist before the code compiles:
+`lib/services/notifications/firebase_options.dart`, for which
 `.github/scripts/stub_firebase_config.sh` writes a placeholder on a checkout
-without secrets, and `lib/modules/cpp/faaccrack/faaccrack.c`, which is
-generated outside this repository and must never be committed.
+without secrets.
+
+`lib/modules/cpp/faaccrack/faaccrack.c` is generated too, but it is committed:
+it is the obfuscated engine, and the app is built from it. What must never be
+committed is its **non-obfuscated** source and the generator - `.gitignore`
+names them, and `faaccrack/BUILD_NOTES.md` says where they live.
 
 **The version is not yours to pick.** `pubspec.yaml` holds the version being
 built *toward*, every push to `main` publishes a dev build from it, and CI
@@ -90,7 +94,9 @@ Legacy, kept deliberately, not to be imitated:
   `test/unawaited_budget_test.dart` ratchets the count per area. What is left is
   either already handled a level down - `_chain` in the remote session is
   `guarded`, several callees catch their own - or `openRoute`, whose only throw
-  is synchronous. #23
+  is synchronous. #23. Dropping one with no `unawaited` at all - `_load();` in
+  `initState`, `onTap: _save` - is fine only when it cannot fail, and
+  `test/dropped_future_guard_test.dart` tells which can. #224
 
 ## BLE and transport invariants
 
@@ -131,7 +137,9 @@ there and why it was the first thing scheduled.
   `extension ... on FlipperClient`, and an extension is resolved statically -
   declaring one on a fake does nothing, the real body runs. Fake
   `callRpcFrames` and `notificationStream` instead; everything above them goes
-  through those two. `test/emulate_start_test.dart` is the worked example.
+  through those two. `FlipperRpcFake` in `test/archive_fakes.dart` fakes the
+  first: mix it in and give the answers in `framesFor`.
+  `test/emulate_start_test.dart` is the worked example.
 - **Connection errors are classified at the boundary**, and almost none of
   them are typed: `classifyConnectError` → `FlipperConnectErrorKind`, consumed
   by an exhaustive `switch`. It matches substrings from platform BLE stacks, so

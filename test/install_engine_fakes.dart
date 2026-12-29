@@ -25,9 +25,6 @@ class InstallFlipper with FlipperRpcFake {
   bool get isConnected => ready;
 
   @override
-  bool get isRpcReady => ready;
-
-  @override
   DeviceToken get deviceToken => DeviceToken.fixed(current: same);
 
   @override

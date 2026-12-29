@@ -9,8 +9,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter/material.dart';
 
+import '../../../../components/dialogs/confirm.dart';
 import '../../../../components/folder_pick.dart';
 import '../../../../components/format.dart';
+import '../../../../components/navigation.dart';
 import '../../../../components/path.dart';
 import '../../../../components/picked_file.dart';
 import '../../../../services/logging.dart';
@@ -79,18 +81,25 @@ class PaintPage extends StatefulWidget {
 class _PaintPageState extends State<PaintPage> {
   late final PaintController _ctrl;
 
-  // Draft autosave: the working frames are persisted to a `.drafts` folder so
-  // the project manager can surface unsaved work. [_baselineVersion] marks the
+  // Autosave: the working frames are persisted to [_draftDir], a `.drafts`
+  // folder so the project manager can surface unsaved work, or the folder of
+  // the project this editor is bound to. [_baselineVersion] marks the
   // controller's pixelVersion at which the canvas is considered "clean".
-  String? _draftId;
   String? _draftDir;
   int _baselineVersion = 0;
   Timer? _autosaveTimer;
   bool _savingDraft = false;
 
+  /// True from the tap on Save until the project is saved or the prompt is gone.
+  bool _saving = false;
+
+  /// True from the first tap on Close. The draft is saved first, and the page
+  /// takes a moment to slide out: no prompt may come up in that time.
+  bool _closing = false;
+
   // The saved Dolphin project this editor is bound to (folder + name). Null
-  // until the canvas is saved as a project; once set, Save overwrites it
-  // without prompting and autosave is redirected there.
+  // for a new drawing, a draft, and a project that could not be opened in full,
+  // until the canvas is saved as a project.
   String? _projectDir;
   String? _projectName;
 
@@ -111,28 +120,19 @@ class _PaintPageState extends State<PaintPage> {
     super.initState();
     _ctrl = PaintController();
     _ctrl.addListener(_onControllerChange);
-    final project = widget.project;
-    if (project != null) {
-      if (project.isDraft) {
-        // Editing an existing draft → keep writing to the same folder.
-        _draftId = project.id;
-        _draftDir = project.path;
-      } else {
-        // Opening a saved project → Save overwrites it in place and autosave
-        // writes straight to its folder.
-        _projectDir = project.path;
-        _projectName = project.name;
-        _draftDir = project.path;
-      }
-    }
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (project != null) {
+      if (widget.project case final project?) {
         await _loadProject(project);
       } else if (widget.remotePath != null) {
         await _loadRemoteFile(widget.remotePath!);
       }
+      if (!mounted) return;
       // Whatever we loaded (or the empty start) is the clean baseline.
       _baselineVersion = _ctrl.pixelVersion;
+      // And for a project, as far back as Undo goes. The step before it is the
+      // blank canvas from before the load, and autosave would write that over
+      // the project.
+      if (widget.project != null) _ctrl.clearHistory();
       // Stream the opening canvas; the session buffers it until the display has
       // started, so the first frame reliably reaches a connected device.
       _ctrl.schedulePush();
@@ -145,14 +145,18 @@ class _PaintPageState extends State<PaintPage> {
   }
 
   Future<void> _loadProject(PaintProject project) async {
-    try {
-      await _importDolphinFromPath(project.metaPath);
-    } catch (e) {
-      if (!mounted) return;
-      context.showNotification(
-        context.l10n.appOpenFailed('$e'),
-        type: QNotificationType.error,
-      );
+    // Not saved to otherwise: a save deletes every frame file in the folder,
+    // and one that is not on the canvas would be gone.
+    if (!await _importDolphinFromPath(
+      project.metaPath,
+      incomplete: l10n.paintProjectIncomplete,
+    )) {
+      return;
+    }
+    _draftDir = project.path;
+    if (!project.isDraft) {
+      _projectDir = project.path;
+      _projectName = project.name;
     }
   }
 
@@ -207,8 +211,9 @@ class _PaintPageState extends State<PaintPage> {
     if (_ctrl.pixelVersion == _baselineVersion) return;
     _savingDraft = true;
     try {
-      _draftId ??= PaintDraftStore.newDraftId();
-      _draftDir ??= await PaintDraftStore.dirPathForDraft(_draftId!);
+      _draftDir ??= await PaintDraftStore.dirPathForDraft(
+        PaintDraftStore.newDraftId(),
+      );
       await writeDolphinFolder(
         io.Directory(_draftDir!),
         frames: _ctrl.frames.map((f) => Uint8List.fromList(f)).toList(),
@@ -240,7 +245,8 @@ class _PaintPageState extends State<PaintPage> {
   }
 
   Future<void> _close() async {
-    if (_ctrl.isClosing) return;
+    if (_closing) return;
+    _closing = true;
     _autosaveTimer?.cancel();
     await _autosaveDraft(); // persist the latest edits as a draft before leaving
     // Awaited so the order is stated rather than incidental: close() stops
@@ -250,23 +256,29 @@ class _PaintPageState extends State<PaintPage> {
     // is what actually reaches disk.
     await _ctrl.close();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) Navigator.of(context).pop();
+      if (!mounted) return;
+      // A menu that came up while the draft was written is this page's own and
+      // goes with it. A file that another app opened meanwhile stays.
+      final route = ModalRoute.of(context);
+      if (route != null && !isUnderPage(context)) {
+        closeAbove(Navigator.of(context), route);
+      }
+      closeOwnRoute(context);
     });
   }
 
   /// The Save action (the app bar's save icon): persists the canvas as a
   /// Dolphin project (`meta.txt` + `.bm` frames) inside the app's animations
-  /// library. A brand-new project prompts for a folder name once; an already
-  /// saved project is overwritten silently.
+  /// library.
   Future<void> _saveProject() async {
-    // Always confirm the name: pre-filled with the current project's name when
-    // saved before. Keeping it saves in place; changing it forks a new folder.
-    final name = await _promptProjectName(
-      initial: _projectName ?? _suggestedName(),
-    );
-    if (name == null) return; // cancelled or empty
+    // The prompt comes up only after a look at the disk, so nothing covers the
+    // button until then.
+    if (_saving) return;
+    _saving = true;
     try {
       final base = await appProjectsDirectory();
+      final name = await _promptSaveName(base);
+      if (name == null) return; // cancelled or empty
       final dirPath = pathJoin([base.path, name]);
 
       await _writeDolphinTo(io.Directory(dirPath));
@@ -284,7 +296,59 @@ class _PaintPageState extends State<PaintPage> {
         context.l10n.paintSaveFailed('$e'),
         type: QNotificationType.error,
       );
+    } finally {
+      _saving = false;
     }
+  }
+
+  /// Asks for the name to save under in [base], until it is one that is free,
+  /// this project's own, or another project's that the user agrees to replace.
+  /// Null when cancelled or left empty.
+  Future<String?> _promptSaveName(io.Directory base) async {
+    // Always confirm the name: pre-filled with the current project's name when
+    // saved before. Keeping it saves in place; changing it forks a new folder.
+    var initial = _projectName ?? await _freeName(base);
+    while (true) {
+      final name = await _promptProjectName(initial: initial);
+      if (name == null) return null;
+      final target = io.Directory(pathJoin([base.path, name]));
+      if (!await target.exists() || await _isOwnFolder(target)) return name;
+      if (!mounted || _closing) return null;
+      final replace = await QConfirmDialog.show(
+        context,
+        title: context.l10n.paintReplaceTitle,
+        message: context.l10n.paintReplaceMessage(name),
+        confirmLabel: context.l10n.fmConflictReplace,
+      );
+      if (replace) return name;
+      initial = name;
+    }
+  }
+
+  /// The suggested name, with a number behind it when [base] has it already.
+  Future<String> _freeName(io.Directory base) async {
+    final suggested = _suggestedName();
+    var name = suggested;
+    for (
+      var i = 2;
+      await io.Directory(pathJoin([base.path, name])).exists();
+      i++
+    ) {
+      name = '${suggested}_$i';
+    }
+    return name;
+  }
+
+  /// Whether [target] is the folder of the project that is open.
+  ///
+  /// Not told by the name, in either direction: an animation from the Flipper
+  /// is in another folder, so a project can have the same name, and on some
+  /// systems "otter" and "Otter" are one folder.
+  Future<bool> _isOwnFolder(io.Directory target) async {
+    final own = _projectDir;
+    return own != null &&
+        await io.Directory(own).exists() &&
+        await io.FileSystemEntity.identical(own, target.path);
   }
 
   /// Export entry points (the "Export" sheet): resolve a project name (prompted
@@ -459,7 +523,8 @@ class _PaintPageState extends State<PaintPage> {
   }
 
   /// Prompts for a project (folder) name, sanitizing the result to a safe
-  /// folder name. Returns null when cancelled or left empty.
+  /// folder name. Returns null when cancelled, left empty, or when the page is
+  /// closing.
   ///
   /// The field lives in [_NamePrompt] so that its controller is disposed with
   /// the dialog's own route and not here. `showDialog`'s future completes when
@@ -477,7 +542,7 @@ class _PaintPageState extends State<PaintPage> {
   /// but the hazard is any rebuild, not that one, and a theme change or a
   /// controller tick still is one.
   Future<String?> _promptProjectName({String? initial}) async {
-    if (!mounted) return null;
+    if (!mounted || _closing) return null;
     final colors = context.appColors;
     final result = await showDialog<String>(
       context: context,
@@ -597,7 +662,10 @@ class _PaintPageState extends State<PaintPage> {
         // frame walk itself, in `_importDolphinFromPath`, because that is
         // where the bytes are - a two-line `meta.txt` can name 256 frames.
         await ensurePickedFileFits(path, limit: _metaTextLimit);
-        await _importDolphinFromPath(path);
+        await _importDolphinFromPath(
+          path,
+          incomplete: l10n.paintDolphinIncomplete,
+        );
         return;
       }
 
@@ -694,7 +762,13 @@ class _PaintPageState extends State<PaintPage> {
     );
   }
 
-  Future<void> _importDolphinFromPath(String path) async {
+  /// Puts the animation of the `meta.txt` at [path] on the canvas, and answers
+  /// whether every frame file beside it is there now. Shows [incomplete] when
+  /// only some are.
+  Future<bool> _importDolphinFromPath(
+    String path, {
+    required String incomplete,
+  }) async {
     try {
       final metaFile = io.File(path);
       final animDir = metaFile.parent;
@@ -757,13 +831,15 @@ class _PaintPageState extends State<PaintPage> {
       }
 
       if (newFrames.isEmpty) {
-        if (!mounted) return;
+        if (!mounted) return false;
         context.showNotification(
           context.l10n.paintNoValidFrames,
           type: QNotificationType.error,
         );
-        return;
+        return false;
       }
+      final files = await dolphinFrameFiles(animDir);
+      final complete = files.length == newFrames.length;
 
       _ctrl.importFramesFromPixels(
         newFrames,
@@ -774,17 +850,27 @@ class _PaintPageState extends State<PaintPage> {
         pfc: passiveFrames,
       );
 
-      if (!mounted) return;
-      context.showNotification(
-        context.l10n.paintDolphinImported(newFrames.length),
-        type: QNotificationType.good,
-      );
+      if (!mounted) return complete;
+      if (complete) {
+        context.showNotification(
+          context.l10n.paintDolphinImported(newFrames.length),
+          type: QNotificationType.good,
+        );
+      } else {
+        context.showNotification(
+          incomplete,
+          type: QNotificationType.error,
+          duration: const Duration(seconds: 6),
+        );
+      }
+      return complete;
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted) return false;
       context.showNotification(
         context.l10n.paintImportDolphinFailed('$e'),
         type: QNotificationType.error,
       );
+      return false;
     }
   }
 

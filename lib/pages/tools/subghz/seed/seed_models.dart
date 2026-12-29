@@ -251,7 +251,8 @@ enum SeedOutcome {
   /// fixed, so a retry is pointless.
   engineSelfTestFailed,
 
-  /// The native library did not load, or an entry point is missing from it.
+  /// The native library did not load, an entry point is missing from it, or it
+  /// was built from other structs.
   ///
   /// A packaging fault rather than anything about the remote or this capture,
   /// and distinct from [engineFault] because the thing to do about it is

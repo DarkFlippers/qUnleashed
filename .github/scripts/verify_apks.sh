@@ -101,7 +101,7 @@ fault() {
 shopt -s nullglob
 # `_android.aab` has no second underscore, which is what keeps the bundle out
 # of every `*_android_*` glob in this repository - including the one beside it
-# here, the release-asset upload and `action-gh-release`'s file list.
+# here and the release-asset upload.
 artifacts=("$dir"/$ANDROID_APK_GLOB "$dir"/$ANDROID_BUNDLE_GLOB)
 if (( ${#artifacts[@]} == 0 )); then
   echo "::error::No Android artifacts found in $dir." >&2

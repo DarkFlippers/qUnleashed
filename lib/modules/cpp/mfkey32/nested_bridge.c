@@ -3,34 +3,7 @@
 
 #include "../nfc-tools/mfkey32v2/crapto1/crapto1.h"
 #include "../nfc-tools/mfkey32v2/crapto1/parity.h"
-
-// The canonical note on QUNLEASHED_EXPORT; the other two bridges point here.
-//
-// `used` is what keeps these entry points in an Apple build, and it is not
-// redundant with `visibility`: visibility says who may see a symbol, `used`
-// says the compiler must emit it even though nothing in the translation unit
-// uses it. On Mach-O clang lowers that to `.no_dead_strip`, which is what makes
-// ld64 keep it. (On ELF it is not the answer to `--gc-sections` - that is
-// `retain` - but nothing here passes `--gc-sections`, and the shared-library
-// shape below means nothing needs to.)
-//
-// On Linux/Android this file builds as a shared library (CMakeLists.txt), where
-// an exported global is reachable from outside by construction. The _WIN32
-// branch below never needs `used` either - dllexport already implies it. On
-// macOS/iOS these sources compile straight into the Runner executable
-// (ios|macos/Runner.xcodeproj), and ld64 roots an executable's dead-stripping
-// at the entry point - so a global nothing in Swift or Obj-C references is
-// unreachable. Only Dart calls these, by name, through
-// DynamicLibrary.process(), which the linker cannot see. That is the bug this
-// shipped with: every MIFARE recovery path was dead on both Apple platforms.
-//
-// Two guards hold it: test/ffi_export_test.dart on every PR, and
-// .github/scripts/check_ffi_exports.sh against the linked bundle at release.
-#if defined(_WIN32)
-#define QUNLEASHED_EXPORT __declspec(dllexport)
-#else
-#define QUNLEASHED_EXPORT __attribute__((visibility("default"), used))
-#endif
+#include "../qunleashed_export.h"
 
 // Recover a MIFARE Classic sector key from nested nonces collected by the
 // Flipper and stored in `.nested.log`.
@@ -39,67 +12,50 @@
 // us a *plaintext* nonce `nt` and the first keystream word `ks = nt_enc ^ nt`.
 // The forward relation is `ks = crypto1_word(key_state, uid ^ nt, 0)` (verified
 // against the Unleashed mfkey app), so recovery is the inverse: recover the
-// state that produces `ks0` while `uid ^ nt0` is fed, roll that feed back to the
-// key, and — when a second sample for the same key is available — confirm the
-// candidate reproduces `ks1` from `nt1`.
+// states that produce `ks0` while `uid ^ nt0` is fed, roll that feed back to the
+// key, and keep the keys that also reproduce `ks1` from `nt1`.
 //
-// With two distinct samples the key is fully determined (a wrong candidate
-// reproduces a second 32-bit keystream word with probability ~2^-32). With a
-// single sample the keystream under-constrains the 48-bit state, so the
-// candidate-enumeration APIs below expose the parity-filtered candidate set for
-// external filtering (qunleashed_rf08s_reduce_pair narrows it further).
+// Every one of them, not the first. Two samples do not always pin the key, and
+// the first fit was often another one - so the run named a wrong key and the
+// real one was lost (#832). The caller puts every fit in the dictionary, and the
+// Flipper tries them on the card. lib/modules/cpp/mfkey32/test/nested_kat.c
+// holds this.
 //
-// Returns the 48-bit key value produced by PM3's crypto1_get_lfsr (the same
-// layout crypto1_init consumes). *found is set to 1 when a candidate satisfied
-// every sample; with a single sample that only means a candidate was produced
-// (not that the key is unique) — use qunleashed_static_candidates instead.
-// It is set to -1 when lfsr_recovery32 could not allocate: an attack that
-// failed, which 0 would report as one that found nothing (#578).
-QUNLEASHED_EXPORT uint64_t qunleashed_nested_recover_key(
+// Writes up to `capacity` keys into `out_keys`, in the layout crypto1_get_lfsr
+// produces and crypto1_init consumes, and returns how many fit - which may be
+// more than `capacity`, so the caller can ask again with room for all of them.
+// Returns -1 when lfsr_recovery32 could not allocate: an attack that failed,
+// which 0 would report as one that found nothing (#578).
+QUNLEASHED_EXPORT int32_t qunleashed_nested_recover_keys(
     uint32_t uid,
     uint32_t nt0,
     uint32_t ks0,
     uint32_t nt1,
     uint32_t ks1,
-    int32_t has_second,
-    int32_t* found) {
-  struct Crypto1State *s, *t;
-  uint64_t key = 0;
-
-  if (found != NULL) {
-    *found = 0;
-  }
-
-  s = lfsr_recovery32(ks0, uid ^ nt0);
+    uint64_t* out_keys,
+    uint32_t capacity) {
+  struct Crypto1State* s = lfsr_recovery32(ks0, uid ^ nt0);
   if (s == NULL) {
-    if (found != NULL) {
-      *found = -1;
-    }
-    return 0;
+    return -1;
   }
 
-  for (t = s; t->odd | t->even; ++t) {
+  uint32_t count = 0;
+  for (struct Crypto1State* t = s; t->odd | t->even; ++t) {
     lfsr_rollback_word(t, uid ^ nt0, 0);
-    crypto1_get_lfsr(t, &key);
-
-    if (!has_second) {
-      if (found != NULL) {
-        *found = 1;
-      }
-      break;
+    // t is at the key now. A copy replays the second nonce, so t stays there.
+    struct Crypto1State second = *t;
+    if (crypto1_word(&second, uid ^ nt1, 0) != ks1) {
+      continue;
     }
-
-    // t is positioned at the recovered key state; replay the second nonce.
-    if (ks1 == crypto1_word(t, uid ^ nt1, 0)) {
-      if (found != NULL) {
-        *found = 1;
-      }
-      break;
+    if (out_keys != NULL && count < capacity) {
+      crypto1_get_lfsr(t, &out_keys[count]);
     }
+    count++;
   }
 
   free(s);
-  return key;
+  // Fits: lfsr_recovery32 returns far fewer than 2^31 states.
+  return (int32_t)count;
 }
 
 // Enumerate the key candidates consistent with a single nested sample, filtered
@@ -305,12 +261,12 @@ QUNLEASHED_EXPORT int32_t qunleashed_rf08s_reduce_pair(
   return 0;
 }
 
-// Returns the index of the first key in `keys` that already opens this nonce,
-// or -1. The nested counterpart of qunleashed_mfkey32_known_key; see the note
-// there for why the dictionary is tried before the attack rather than after.
+// Returns the index of the first key in `keys` that fits this nonce, or -1. The
+// nested counterpart of qunleashed_mfkey32_known_key; see the note there for why
+// the dictionary is tried before the attack rather than after.
 //
-// Uses the same forward relation the recovery inverts: a key that opens this
-// sector reproduces ks from nt.
+// Uses the same forward relation the recovery inverts: a key that fits
+// reproduces ks from nt.
 QUNLEASHED_EXPORT int32_t qunleashed_nested_known_key(
     uint32_t uid,
     uint32_t nt,

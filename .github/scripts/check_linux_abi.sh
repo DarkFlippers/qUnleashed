@@ -571,11 +571,10 @@ case "${1:-}" in
     ;;
   *)
     # Resolved rather than taken as `build/linux/x64/...`: the architecture is
-    # in that path, build/linux.sh derives it from `uname -m`, and #45 is
-    # already about a hardcoded x64 drifting away from a build that computes
-    # it. Zero matches and two matches are both errors - "the bundle" has to
-    # mean one thing. auto-release.yml calls this with no argument on the
-    # build; build/linux_package.sh then names each packaged bundle.
+    # in that path, and build/linux.sh derives it from `uname -m`. Zero matches
+    # and two matches are both errors - "the bundle" has to mean one thing.
+    # auto-release.yml calls this with no argument on the build;
+    # build/linux_package.sh then names each packaged bundle.
     bundle="${1:-}"
     if [[ -z "$bundle" ]]; then
       candidates=()

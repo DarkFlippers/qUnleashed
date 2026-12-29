@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../components/cardlist.dart';
 import '../../../components/permission_notice.dart';
+import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../services/notifications/push_service.dart';
 import '../../../services/permissions/permission.dart';
@@ -41,7 +42,7 @@ class _NotificationsSettingsPageState extends State<NotificationsSettingsPage> {
   @override
   void initState() {
     super.initState();
-    _load();
+    unawaited(guarded('[Settings/Push] load settings', _load));
   }
 
   /// The shared route, which also tells the user when it cannot open.
@@ -64,24 +65,29 @@ class _NotificationsSettingsPageState extends State<NotificationsSettingsPage> {
     }
   }
 
+  /// Keeps a switch that has moved already, and what it subscribes to.
+  void _keep(Future<void> Function(bool) set, bool value) => unawaited(
+    guarded('[Settings/Push] changing a subscription', () => set(value)),
+  );
+
   void _setAppReleases(bool value) {
     setState(() => _appReleases = value);
-    PushService.instance.setAppReleasesEnabled(value);
+    _keep(PushService.instance.setAppReleasesEnabled, value);
   }
 
   void _setAppDev(bool value) {
     setState(() => _appDev = value);
-    PushService.instance.setAppDevEnabled(value);
+    _keep(PushService.instance.setAppDevEnabled, value);
   }
 
   void _setFirmwareReleases(bool value) {
     setState(() => _firmwareReleases = value);
-    PushService.instance.setFirmwareReleasesEnabled(value);
+    _keep(PushService.instance.setFirmwareReleasesEnabled, value);
   }
 
   void _setFirmwareDev(bool value) {
     setState(() => _firmwareDev = value);
-    PushService.instance.setFirmwareDevEnabled(value);
+    _keep(PushService.instance.setFirmwareDevEnabled, value);
   }
 
   Widget _tile(BuildContext context, _Toggle t) {

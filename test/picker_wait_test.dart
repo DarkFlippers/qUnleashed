@@ -322,14 +322,11 @@ void main() {
   }, variant: windows);
 
   testWidgets('a key whose save threw can be saved again', (tester) async {
+    recordKeptLines();
     _Keys.failures = 1;
     await pumpPage(tester, _keyButton('door'));
-    final thrown = <Object>[];
-    await runZonedGuarded(
-      () => tapIn(tester, find.text('door'), l10nGlobal.fmDownload),
-      (e, _) => thrown.add(e),
-    );
-    expect(thrown, hasLength(1), reason: 'premise');
+    await tapIn(tester, find.text('door'), l10nGlobal.fmDownload);
+    expect(keptAbout('[Archive] saving a copy'), hasLength(1));
 
     await tapIn(tester, find.text('door'), l10nGlobal.fmDownload);
     await tester.pump(_limit);

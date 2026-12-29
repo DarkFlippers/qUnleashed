@@ -10,15 +10,16 @@
 // its own visitor and its own budget - what they share is how a file list is
 // obtained, how a path becomes an area, and how two maps are compared.
 //
-// They do not all mean the same thing. Four - `bare_catch`, `build_io`,
-// `client_reach` and `log_level` - count legacy that a sweep is draining.
-// `unawaited` was the first whose budget went in before its sweep rather than
-// after, deliberately, so the figure could not climb while the sweep ran; that
-// sweep is done. `caught` is the only one meant to *rise*, once, as ADR 0013
-// §5's re-ruling lands.
+// They do not all mean the same thing. Three - `bare_catch`, `build_io` and
+// `client_reach` - count legacy that a sweep is draining. `log_level` did, and
+// its sweep is done. `unawaited` was the first whose budget went in before its
+// sweep rather than after, deliberately, so the figure could not climb while
+// the sweep ran; that sweep is done too. `caught` is the only one meant to
+// *rise*, once, as ADR 0013 §5's re-ruling lands.
 //
 // The guards have an empty budget everywhere and no legacy to drain -
-// `picker`, `picker_bytes`, `toolbar_sort`, `selection` and `sentry_import`.
+// `picker`, `picker_bytes`, `toolbar_sort`, `selection`, `dropped_future` and
+// `sentry_import`.
 // All but the last went in with their own final site already moved, so zero
 // was both the count and the target. `sentry_import` never had a site to move:
 // the dependency arrived with the folder allowed to hold it.
@@ -318,9 +319,8 @@ bool isCreationOfClass(InstanceCreationExpression node, String className) =>
 /// [isCallOnClass]; this stayed, because two ratchets read better for naming
 /// the class once than for passing it in.
 ///
-/// The visitors stay with their own tests, as this file's header says. They
-/// differ — one tracks catch depth and one does not — and only the predicate
-/// is common.
+/// The rest of each rule stays with its own test, as this file's header says:
+/// one asks what the call sits in and one does not.
 bool isLogServiceCall(MethodInvocation node) =>
     isCallOnClass(node, 'LogService');
 

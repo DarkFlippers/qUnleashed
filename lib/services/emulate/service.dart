@@ -5,6 +5,7 @@ import 'package:flipperlib/flipperlib.dart';
 
 import '../../components/archive/models/key.dart';
 import '../../components/archive/parser.dart';
+import '../exists_on_flipper.dart';
 import '../guarded.dart';
 import '../logging.dart';
 
@@ -113,12 +114,7 @@ class EmulateService {
       _closedThere = _client
           .appStateStream()
           .where((s) => s.state == AppState.APP_CLOSED)
-          .listen(
-            (_) => _closedOnFlipper(onClosed),
-            // The link's errors are the link's to report.
-            onError: (Object e) =>
-                LogService.info('[Emulate] watch for APP_CLOSED failed: $e'),
-          );
+          .listen((_) => _closedOnFlipper(onClosed));
     } else if (_stopFuture == null) {
       // Failed with nothing open: no stop is coming to let these go.
       _release();
@@ -264,14 +260,18 @@ class EmulateService {
     }
 
     // The stat is trusted over the refusal's mapping. The firmware's 125 kHz
-    // RFID app looks for the T5577 app the same way before handing it a
-    // dump. Inline until flipperlib can say whether a path exists (#268).
-    final statError = await _statFailure(appName);
-    if (statError is FlipperRpcStorageNotExistException) {
-      LogService.caught(
-        '[Emulate] the app for .${key.extension} is not on the SD card',
-      );
-      return EmulateResult.fail(EmulateError.appMissing);
+    // RFID app looks for the T5577 app the same way before handing it a dump.
+    String found;
+    try {
+      if (!await existsOnFlipper(_client, appName)) {
+        LogService.caught(
+          '[Emulate] the app for .${key.extension} is not on the SD card',
+        );
+        return EmulateResult.fail(EmulateError.appMissing);
+      }
+      found = 'the stat found the app';
+    } catch (e) {
+      found = 'the stat of the app: $e';
     }
     // The app is there, or the stat could not say: either way the start's
     // failure is the answer. What else was tried goes into its line rather
@@ -282,22 +282,25 @@ class EmulateService {
       failure,
       also: [
         if (legacyFailure != null) 'the start by $legacyName: $legacyFailure',
-        statError == null
-            ? 'the stat found the app'
-            : 'the stat of the app: $statError',
+        found,
       ],
     );
   }
 
   /// What starting [name] with [key]'s file threw, or null when it started.
-  Future<Object?> _appStartFailure(String name, ArchiveKey key) => _failureOf(
-    () => _client.appStart(
-      StartRequest(name: name, args: key.remotePath),
-      // A .fap is read off the SD card before the loader answers; every
-      // other start by path in the app gives it 15 seconds.
-      timeout: Duration(seconds: _isPath(name) ? 15 : 10),
-    ),
-  );
+  Future<Object?> _appStartFailure(String name, ArchiveKey key) async {
+    try {
+      await _client.appStart(
+        StartRequest(name: name, args: key.remotePath),
+        // A .fap is read off the SD card before the loader answers; every
+        // other start by path in the app gives it 15 seconds.
+        timeout: Duration(seconds: _isPath(name) ? 15 : 10),
+      );
+      return null;
+    } catch (e) {
+      return e;
+    }
+  }
 
   /// The result of a start that failed with [e], logged unless the Flipper
   /// was only busy. [by] names the start that failed when it was the retry by
@@ -328,25 +331,6 @@ class EmulateService {
 
   /// Whether [app] is a launch path rather than an app name.
   static bool _isPath(String app) => app.startsWith('/');
-
-  /// What a stat of [path] threw, or null when the Flipper answered it.
-  Future<Object?> _statFailure(String path) => _failureOf(
-    () => _client.storageStat(
-      StatRequest(path: path),
-      timeout: const Duration(seconds: 10),
-    ),
-  );
-
-  /// What [call] threw, or null when it completed: for a request whose
-  /// failure the caller reads rather than lets through.
-  static Future<Object?> _failureOf(Future<void> Function() call) async {
-    try {
-      await call();
-      return null;
-    } catch (e) {
-      return e;
-    }
-  }
 
   Future<String?> fetchProtocol(ArchiveKey key) async {
     try {
@@ -517,8 +501,8 @@ class EmulateService {
           .catchError((Object e) {
             // Stays at info: the five-second timeout above answers the case
             // this is here for - a device that simply does not say it closed -
-            // by returning APP_CLOSED itself. What reaches here is the state
-            // stream erroring, which the client reports where it happens.
+            // by returning APP_CLOSED itself. The state stream carries no
+            // errors, so what reaches here is it ending with the client.
             LogService.info('[Emulate] wait APP_CLOSED failed: $e');
             return AppStateResponse(state: AppState.APP_CLOSED);
           });

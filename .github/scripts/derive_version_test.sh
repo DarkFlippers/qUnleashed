@@ -450,6 +450,7 @@ has "a dev build's release says dev" \
 # other.
 has "and the asset name is the other spelling" \
   "QUNLEASHED_ASSET_VERSION=0.11.2-dev.118080"
+has "and publishes it as an output" "asset_version=0.11.2-dev.118080"
 
 # ADR 0014 §3: a build has to be able to name the commit it came from, and all
 # three of them, because a fault can be in a submodule. Pinned rather than read
