@@ -73,7 +73,8 @@ Four steps. The version is the only decision.
 1. **Decide the version** and make sure `pubspec.yaml` already holds it. If the
    cycle has been running toward `0.16.0` and that is what you are releasing,
    there is nothing to do. If you want a patch instead, change it to `0.16.1`
-   and push that commit to `main` first.
+   and push that commit to `main` first, and rename the cycle's milestone to
+   match — see [Milestones](#milestones).
 2. **Create the release in GitHub** with the tag set to the bare version —
    `0.16.0`. **No `dev-` prefix** (see the refusals below). A `v` prefix or any
    other letter prefix is accepted.
@@ -212,11 +213,12 @@ including that what it writes satisfies `check_changelog.sh`.
 **One open milestone per cycle, named after its version, plus `Backlog`.**
 This repository's decision, taken on 2026-10-13 and modelled on
 unleashed-firmware's milestones as they stood then. Two jobs in
-`auto-release.yml` hold the ends of a cycle so nobody has to remember:
+`auto-release.yml` hold the ends of a cycle so nobody has to remember, both
+through `cycle_milestone.sh`:
 
 | | |
 |---|---|
-| `close-release-milestone` | On a release, closes the milestone whose title is the released version. No such milestone, or one already closed, leaves the run green and says so in an annotation — the binaries are published and this is bookkeeping. Open items left in it are **named** in a `::warning::` and in the step summary, and it closes anyway. And if what it closed held **nothing at all**, it says so and lists what is still open: an empty milestone for the released version means the work is filed under another name — see the retarget below. |
+| `close-release-milestone` | On a release, closes the milestone whose title is the released version. No such milestone, or one already closed, leaves the run green and says so in an annotation — the binaries are published and this is bookkeeping. It closes with open items left in it too, and then **names** them in a `::warning::` and in the step summary. And if what it closed held **nothing at all**, and the warning below has not named the old milestone already, it says so and lists what is still open: an empty milestone for the released version means the work is filed under another name — see the change of version below. |
 | `ensure-cycle-milestone` | On every dev build that publishes, creates a milestone titled after the version in `pubspec.yaml`, with no description, unless one of that name already exists. One that exists but is **closed** gets a `::warning::` rather than being recreated: the close was somebody's decision, and a cycle with no open milestone has nowhere to file its work. |
 
 **Why the second runs per dev build rather than on the cycle pull request.**
@@ -235,18 +237,27 @@ moment: roughly an hour, and longer if a platform build fails, since the job
 hangs off `publish`. (The cycle opener always edits `pubspec.yaml`, which
 `paths-ignore` does not cover, so that push does always build.)
 
-**Retargeting a version mid-cycle leaves two milestones**, and the release says
-so rather than fixing it. Step 1 above has you push `0.16.1` to `main` before
-tagging it; that push is a dev build, so it creates an empty `0.16.1`
-alongside the `0.16.0` the cycle's work is already in, and the release closes
-the empty one. Renaming the old milestone instead would mean guessing which
-open milestone is the cycle's, which is wrong the first time somebody opens one
-early for triage — so the job warns, names what is still open, and leaves the
-move to you: file the work under the released version, or close the old
-milestone by hand. A Crowdin sync that runs between the push and the tag
-files its pull request in the new milestone, which is then not empty, so the
-release's warning that it held nothing stays quiet: after a retarget, check
-where the cycle's work is yourself.
+**If you change the version mid-cycle, rename the milestone right away.**
+`0.17.3` became `0.18.0` and `0.19.1` became `0.20.0` like that. The push that
+changes `pubspec.yaml` is a dev build like any other. If the milestone has its
+new name by the time that build publishes, `ensure-cycle-milestone` finds it and
+does nothing. If not, it creates a second, empty one, and the cycle's work stays
+under the old name.
+
+Both jobs **warn about an open milestone with a lower version than the one they
+published**. It has two possible causes, which look the same to the jobs, so
+nothing is renamed for you:
+
+- **The cycle changed its version.** Move what is already in the new milestone
+  to the old one - a Crowdin sync files its pull request there - delete the new
+  one, and give the old one its name. Close it if the release is already out.
+- **The lower version was released** and its milestone was never closed. Close
+  it.
+
+They say nothing about a milestone with a higher version, because that is
+usually a later cycle's, opened early to plan it. So after *lowering* a version,
+check yourself where the cycle's work is: only the release can notice, by a new
+milestone that held nothing, and one Crowdin pull request in it hides that.
 
 Nothing scheduled sits in a closed milestone, and nothing unscheduled sits in a
 version's one: that is `Backlog`.
@@ -781,6 +792,7 @@ Honest list, so nobody waits for something that is not coming.
 | `.github/scripts/check_changelog.sh` | The changelog's shape, including that its version line agrees with pubspec. Its tests are beside it. |
 | `docs/changelog-rules.md` | What goes in the changelog and in what shape - the rules `check_changelog.sh` enforces, and the judgement it cannot. |
 | `.github/scripts/open_next_cycle.sh` | The pubspec bump and changelog reset the release-day pull request carries. Its tests are beside it. |
+| `.github/scripts/cycle_milestone.sh` | The cycle's milestone: created on a dev build, closed on a release. Its tests are beside it. |
 | `.github/scripts/check_linux_abi.sh` | The Linux runtime floor, checked after every Linux build. `--print-floor` states it. Its tests are beside it. |
 | `.github/scripts/build/linux_package.sh` | The Linux downloads: a .deb, an .rpm, an Arch package and an AppImage per architecture, built from the stripped bundle with a pinned nfpm and AppImage runtime. It opens each package again, compares the bundle inside with the one built and runs `check_linux_abi.sh` over it. `linux_package_test.sh` is its test; [ADR 0019](adr/0019-linux-packages.md) is the decision. |
 | `linux/packaging/` | What the packages add around the bundle: the `.desktop` file that gives the window its icon, the AppStream metainfo, the udev rule for the USB serial port and DFU mode, the nfpm config and the AppImage's `AppRun`. |
