@@ -11,6 +11,9 @@
 ///     tag on the device (handled by a later step).
 library;
 
+/// The tag log: the nonces the Flipper collected from a tag.
+const pathNestedLog = '/ext/nfc/.nested.log';
+
 /// MIFARE Classic tops out at 40 sectors (4K) - the firmware's
 /// `MF_CLASSIC_TOTAL_SECTORS_MAX` (`mf_classic.h:27`).
 const mifareClassicMaxSectors = 40;

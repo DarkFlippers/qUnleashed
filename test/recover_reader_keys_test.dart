@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/tools/mifare/known_key_filter.dart';
-import 'package:qunleashed/pages/tools/mifare/mfkey32_api.dart';
 import 'package:qunleashed/pages/tools/mifare/mfkey32_models.dart';
 import 'package:qunleashed/pages/tools/mifare/mfkey32_recoverer.dart';
 import 'package:qunleashed/pages/tools/mifare/recover_controller.dart';
@@ -11,8 +10,7 @@ import 'package:qunleashed/services/native.dart';
 import 'package:qunleashed/services/storage/key_dict_storage.dart';
 
 import 'kept_lines.dart';
-import 'recover_controller_test.dart'
-    show FakeReaderApi, FakeTagApi, FakeUploadClient;
+import 'recover_controller_test.dart' show FakeUploadClient;
 
 /// Every key recoverable from the lines a reader left, and each only once.
 ///
@@ -894,8 +892,6 @@ ReaderParts buildRun(
   final filters = <FakeReaderKeys>[];
   final controller = RecoverController(
     client: client,
-    mfApi: FakeReaderApi(exists: true),
-    nestedApi: FakeTagApi(),
     mfRecoverer: reader,
     knownKeyFilter: (keys) {
       // The first filter a run builds is over its dictionaries; every later

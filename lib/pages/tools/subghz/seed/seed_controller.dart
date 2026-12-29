@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../../../services/exists_on_flipper.dart';
 import '../../../../services/flipper_activity.dart';
 import '../../../../services/logging.dart';
 import '../../../../services/native.dart';
@@ -81,11 +82,6 @@ enum SeedSaveBlock {
 /// [present] alone - that is the one that keeps the row - and treats [unknown]
 /// as good enough to drop it, saying so in the log and to the user rather than
 /// reporting a failure a successful delete would not have earned.
-///
-/// The firmware reports absence by refusing the stat, so classifying it is the
-/// boundary ADR 0008 describes. `flipperlib` has no `storageExists` to do it
-/// once, which is why this lives here for now; #268 is the ticket, and
-/// `_pathState` and this enum are what it retires.
 enum _PathState { present, absent, unknown }
 
 /// A capture file the device is holding, before it is read.
@@ -793,21 +789,13 @@ class SeedController extends ChangeNotifier {
 
   /// Whether the device holds [path].
   ///
-  /// Absence is the firmware *refusing* the stat rather than answering an empty
-  /// one, so the ordinary case arrives as an exception and is not worth a log
-  /// line. Anything else is a third answer rather than a second: not "absent",
-  /// but "nobody said". Before the check existed at all a save clobbered
-  /// silently (#264); folding "nobody said" into "absent" would bring half of
-  /// that back, because the user would never be asked.
+  /// No answer is not "absent": the save would replace the file that is there
+  /// without asking (#264).
   Future<_PathState> _pathState(String path) async {
     try {
-      await _client.storageStat(
-        StatRequest(path: path),
-        timeout: const Duration(seconds: 10),
-      );
-      return _PathState.present;
-    } on FlipperRpcStorageNotExistException {
-      return _PathState.absent;
+      return await existsOnFlipper(_client, path)
+          ? _PathState.present
+          : _PathState.absent;
     } catch (e) {
       LogService.warn('[Seed] could not stat $path: $e');
       return _PathState.unknown;

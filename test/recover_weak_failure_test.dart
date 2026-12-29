@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qunleashed/pages/tools/mifare/mfkey32_api.dart';
 import 'package:qunleashed/pages/tools/mifare/mfkey32_models.dart';
-import 'package:qunleashed/pages/tools/mifare/nested_api.dart';
+import 'package:qunleashed/pages/tools/mifare/nested_models.dart';
 import 'package:qunleashed/pages/tools/mifare/recover_controller.dart';
 import 'package:qunleashed/pages/tools/mifare/recover_models.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
@@ -10,7 +9,7 @@ import 'package:qunleashed/services/storage/key_dict_storage.dart';
 
 import 'kept_lines.dart';
 import 'recover_controller_test.dart'
-    show FakeKnownKeys, FakeNested, FakeReaderApi, FakeTagApi, FakeUploadClient;
+    show FakeKnownKeys, FakeNested, FakeUploadClient;
 import 'recover_reader_keys_test.dart' show FakeReaderCrack, line;
 
 /// A tag attack that throws costs its sector key, not the run - and a missing
@@ -35,8 +34,6 @@ void main() {
           '',
           byPath: {pathNestedLog: log, mfClassicKeyDict.user: ''},
         ),
-        mfApi: FakeReaderApi(),
-        nestedApi: FakeTagApi(exists: true),
         // Sector 1 is the first attacked: the log's order.
         nestedRecoverer: FakeNested(
           key,
@@ -77,8 +74,6 @@ void main() {
           mfClassicKeyDict.user: '',
         },
       ),
-      mfApi: FakeReaderApi(exists: true),
-      nestedApi: FakeTagApi(exists: true),
       mfRecoverer: FakeReaderCrack(onAttack: (_) => throw unavailable),
       nestedRecoverer: FakeNested(
         BigInt.zero,

@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../../services/exists_on_flipper.dart';
 import '../../../services/flipper_activity.dart';
 import '../../../services/logging.dart';
 import '../../../services/native.dart';
@@ -15,10 +16,8 @@ import '../../../services/storage/key_dict_storage.dart';
 import 'hardnested_recoverer.dart';
 import 'known_key_filter.dart';
 import 'key_nonce_parser.dart';
-import 'mfkey32_api.dart';
 import 'mfkey32_models.dart';
 import 'mfkey32_recoverer.dart';
-import 'nested_api.dart';
 import 'nested_models.dart';
 import 'nested_nonce_parser.dart';
 import 'nested_recoverer.dart';
@@ -36,16 +35,12 @@ import 'static_encrypted_recoverer.dart';
 class RecoverController extends ChangeNotifier {
   RecoverController({
     required this._client,
-    MfKey32Api? mfApi,
-    NestedApi? nestedApi,
     MfKey32Recoverer? mfRecoverer,
     NestedRecoverer? nestedRecoverer,
     StaticEncryptedRecoverer? staticRecoverer,
     HardnestedRecoverer? hardnestedRecoverer,
     KnownKeyFilter Function(Iterable<String> keys)? knownKeyFilter,
   }) : _knownKeyFilter = knownKeyFilter ?? nativeKnownKeyFilter,
-       _mfApi = mfApi ?? MfKey32ApiImpl(),
-       _nestedApi = nestedApi ?? NestedApiImpl(),
        _mfRecoverer = mfRecoverer ?? NativeMfKey32Recoverer(),
        _nestedRecoverer = nestedRecoverer ?? NativeNestedRecoverer(),
        _staticRecoverer = staticRecoverer ?? NativeStaticEncryptedRecoverer(),
@@ -55,8 +50,6 @@ class RecoverController extends ChangeNotifier {
   }
 
   final FlipperClient _client;
-  final MfKey32Api _mfApi;
-  final NestedApi _nestedApi;
   final MfKey32Recoverer _mfRecoverer;
   final NestedRecoverer _nestedRecoverer;
   final StaticEncryptedRecoverer _staticRecoverer;
@@ -300,64 +293,64 @@ class RecoverController extends ChangeNotifier {
 
     _emit(const RecoverWaitingForDevice());
 
-    final bool hasReaderLog;
-    final bool hasTagLog;
+    // Null is the Flipper saying that there is no such log.
+    final int? readerSize;
+    final int? tagSize;
     try {
-      await _mfApi.checkBruteforceFileExist(_client);
-      hasReaderLog = _mfApi.isBruteforceFileExist;
-      hasTagLog = await _nestedApi.nonceFileExists(_client);
+      readerSize = await sizeOnFlipper(_client, pathNonceLog);
+      tagSize = await sizeOnFlipper(_client, pathNestedLog);
     } catch (e, st) {
-      // A device RPC failure here (disconnect, BLE drop) is a connection
-      // problem - not the catch-all "recovery unavailable" error below.
-      LogService.error('[Recover] file-existence probe failed: $e\n$st');
-      _emit(const RecoverError(RecoverErrorType.flipperConnection));
+      // Not "no logs found", which sends the user off to collect nonces that
+      // may be on the card already. #825
+      LogService.error('[Recover] could not look for the logs: $e\n$st');
+      _emit(
+        RecoverError(
+          _client.isConnected && !_client.isLinkDropError(e)
+              ? RecoverErrorType.readWrite
+              : RecoverErrorType.flipperConnection,
+        ),
+      );
+      trace.failed('could not look for the nonce logs');
       return;
     }
     // The attack kind, which is what §6 allows: a reader log feeds mfkey32,
     // a tag log feeds nested and hardnested. Two bools rather than a name,
     // because a run can have both.
-    trace.note('mfkey32', hasReaderLog);
-    trace.note('nested', hasTagLog);
+    trace.note('mfkey32', readerSize != null);
+    trace.note('nested', tagSize != null);
 
-    if (!hasReaderLog && !hasTagLog) {
+    if (readerSize == null && tagSize == null) {
       _emit(const RecoverError(RecoverErrorType.notFoundFile));
       trace.failed('no nonce log on the device');
       return;
     }
 
     _emit(const RecoverDownloading());
-    final readerSize = hasReaderLog ? await _fileSize(pathNonceLog) : 0;
-    final tagSize = hasTagLog ? await _fileSize(pathNestedLog) : 0;
-    final totalBytes =
-        (hasReaderLog && readerSize == 0) || (hasTagLog && tagSize == 0)
-        ? 0
-        : readerSize + tagSize;
+    final totalBytes = (readerSize ?? 0) + (tagSize ?? 0);
     final throttle = ProgressThrottle();
     var doneBytes = 0;
-    void report(int fileBytes) {
-      if (totalBytes == 0) return;
-      final progress = ((doneBytes + fileBytes) / totalBytes).clamp(0.0, 1.0);
-      if (throttle.shouldEmit(progress)) _emit(RecoverDownloading(progress));
+    Future<String?> download(String path, int? size) async {
+      if (size == null) return null;
+      final text = await _download(
+        path,
+        expectedSize: size,
+        onProgress: (p) {
+          // After a Stop the rest of the window still comes in, and must not
+          // put "Downloading" back over the end of the run.
+          if (totalBytes == 0 || _stopping) return;
+          final done = ((doneBytes + p * size) / totalBytes).clamp(0.0, 1.0);
+          if (throttle.shouldEmit(done)) _emit(RecoverDownloading(done));
+        },
+      );
+      doneBytes += size;
+      return text;
     }
 
     final String? readerText;
     final String? tagText;
     try {
-      readerText = hasReaderLog
-          ? await _download(
-              pathNonceLog,
-              expectedSize: readerSize,
-              onProgress: (p) => report((p * readerSize).round()),
-            )
-          : null;
-      doneBytes += readerSize;
-      tagText = hasTagLog
-          ? await _download(
-              pathNestedLog,
-              expectedSize: tagSize,
-              onProgress: (p) => report((p * tagSize).round()),
-            )
-          : null;
+      readerText = await download(pathNonceLog, readerSize);
+      tagText = await download(pathNestedLog, tagSize);
     } on FlipperCancelledException catch (e) {
       // Our own Stop, not a fault: the only cancel this read can see is the
       // one _stopping asked for. Nothing has been attacked yet, so there is
@@ -1026,8 +1019,8 @@ class RecoverController extends ChangeNotifier {
 
   Future<String> _download(
     String path, {
-    int expectedSize = 0,
-    void Function(double progress)? onProgress,
+    required int expectedSize,
+    required void Function(double progress) onProgress,
   }) async {
     final bytes = await _client.storageReadChunked(
       path,
@@ -1042,17 +1035,6 @@ class RecoverController extends ChangeNotifier {
       isCancelled: () => _stopping,
     );
     return const Utf8Decoder().convert(bytes);
-  }
-
-  Future<int> _fileSize(String path) async {
-    try {
-      final batch = await _client.storageStat(StatRequest(path: path));
-      final response = batch.firstOrNull;
-      return response != null && response.hasFile() ? response.file.size : 0;
-    } catch (e) {
-      LogService.error('[Recover] stat $path failed: $e');
-      return 0;
-    }
   }
 
   /// Finishes [units] of the run's planned work.
