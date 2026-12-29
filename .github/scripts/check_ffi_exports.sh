@@ -4,21 +4,17 @@
 #
 # This is the backstop, not the first line of defence: test/ffi_export_test.dart
 # catches on every PR, on Linux, the regressions that are visible in source
-# text: a lost `used`, a source dropped from the Runner targets, a pod dropped
-# from a Podfile. What only a linked bundle can answer is whether ld64 kept the
-# symbols -
-# see the note on QUNLEASHED_EXPORT in lib/modules/cpp/mfkey32/nested_bridge.c
-# for why that is in doubt on Apple and nowhere else. Dart resolves these by
-# name through DynamicLibrary.process(), which nothing in `flutter test` can
-# exercise: that suite never links a Mach-O.
+# text: a lost `used`, a pod dropped from a Podfile. What only a linked bundle
+# can answer is whether ld64 kept the symbols - see the note in
+# lib/modules/cpp/qunleashed_export.h for when that is in doubt. Dart resolves
+# these by name through DynamicLibrary.process(), which nothing in `flutter test`
+# can exercise: that suite never links a Mach-O.
 #
 # The rule it enforces is the one dyld will apply: for every architecture the
 # main executable is built for, each symbol must be exported by some image the
-# bundle ships for that architecture. Deliberately not "which binary" - the two
-# libs are wired differently on Apple (qunleashed_mfkey32 compiles into Runner
-# via the pbxproj, qunleashed_hardnested ships as a pod) and the repo disagrees
-# with itself about where the pod's code ends up. A guard that does not need the
-# answer cannot be wrong about it.
+# bundle ships for that architecture. Deliberately not "which binary": every
+# library is a framework of its own today, one of them was compiled into the
+# executable before that, and Dart cannot tell the difference.
 #
 # `nm` reads the symbol table, while DynamicLibrary.process() resolves through
 # dyld's export trie. They agree for the artifact checked here, which is the
@@ -154,10 +150,10 @@ done
 
 if ((${#missing[@]} > 0)); then
   echo "::error::Dart FFI entry points missing from $BUNDLE: ${missing[*]}" >&2
-  echo "::error::The linker dropped them, so the MIFARE recovery tools will fail" >&2
-  echo "::error::at runtime. Check QUNLEASHED_EXPORT in lib/modules/cpp/*/*.c, the" >&2
-  echo "::error::source entries in ios|macos/Runner.xcodeproj/project.pbxproj, and" >&2
-  echo "::error::that the hardnested pod is still embedded." >&2
+  echo "::error::The key and seed recovery tools that use them will fail at runtime." >&2
+  echo "::error::Check lib/modules/cpp/qunleashed_export.h, that the library's" >&2
+  echo "::error::apple/*_unity.c includes the source, and that its pod is still in" >&2
+  echo "::error::ios|macos/Podfile and embedded in the bundle." >&2
   exit 1
 fi
 

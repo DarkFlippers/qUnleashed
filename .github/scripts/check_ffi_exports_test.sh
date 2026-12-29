@@ -94,7 +94,7 @@ else
 fi
 
 # A symbol living in an embedded framework rather than the executable still
-# satisfies dyld, and must satisfy the guard - this is the hardnested case.
+# satisfies dyld, and must satisfy the guard - every library here ships so.
 export STUB_MAIN_arm64="0000000000000000 T _qunleashed_alpha"
 export STUB_FRAMEWORK_arm64="0000000000000008 T _qunleashed_beta"
 if out="$(run)"; then pass "symbol in an embedded framework counts"; else fail "symbol in an embedded framework counts" "$out"; fi

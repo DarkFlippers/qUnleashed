@@ -59,7 +59,7 @@ DynamicLibrary openNativeLibrary(String base) {
 /// broken.
 ///
 /// It has happened: the Apple builds shipped without these symbols at all. See
-/// the note on `QUNLEASHED_EXPORT` in `lib/modules/cpp/mfkey32/nested_bridge.c`.
+/// the note in `lib/modules/cpp/qunleashed_export.h`.
 /// Takes the lookup as a callback rather than the symbol name because
 /// `lookupFunction` will not accept a type variable for its native signature -
 /// the analyzer requires both types to be written out at the call site.

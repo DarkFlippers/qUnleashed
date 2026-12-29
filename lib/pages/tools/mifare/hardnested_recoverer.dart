@@ -303,7 +303,7 @@ class NativeHardnestedRecoverer implements HardnestedRecoverer {
       // never fails, so a build carrying the engine but *not these two symbols*
       // lands here - and the isolate then looks up a different, older symbol,
       // succeeds, and reports nothing. That exact fault has shipped before (see
-      // the note on QUNLEASHED_EXPORT in mfkey32/nested_bridge.c), and without
+      // the note in lib/modules/cpp/qunleashed_export.h), and without
       // this line the only trace of a silently disabled gate would be an app
       // that disappears.
       LogService.warn(

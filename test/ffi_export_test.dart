@@ -2,17 +2,16 @@
 // Apple.
 //
 // The bug this was written for shipped: on iOS and macOS the qunleashed_mfkey32
-// sources compile straight into the Runner executable rather than into a shared
-// library, and ld64 roots an executable's dead-stripping at the entry point, not
-// at its exported globals. Nothing in Swift or Obj-C calls these - only Dart
-// does, by name, at runtime, through DynamicLibrary.process() - so the linker
-// saw four unreachable functions and dropped them. Every MIFARE recovery path
-// was dead on both Apple platforms, and the one that said anything blamed the
-// build. `used` on QUNLEASHED_EXPORT is what keeps them.
+// sources used to compile straight into the Runner executable, and the linker
+// dropped every function in them, because only Dart calls them and it does so by
+// name at runtime. Every MIFARE recovery path was dead on both Apple platforms,
+// and the one that said anything blamed the build. The note in
+// `lib/modules/cpp/qunleashed_export.h` has the mechanism.
 //
-// That fix is two tokens in a macro and five source entries in two pbxproj
-// files, and nothing else in the tree notices if either goes. The release job
-// checks the linked binary (`.github/scripts/check_ffi_exports.sh`), but that
+// Two things keep them now: every library is a pod, and so a framework of its
+// own, and QUNLEASHED_EXPORT carries `used`. That is one macro and four lines in
+// two Podfiles, and nothing else in the tree notices if either goes. The release
+// job checks the linked binary (`.github/scripts/check_ffi_exports.sh`), but that
 // runs on no pull request, on a machine this project does not have, after a
 // full Xcode build - so it is the backstop. These are the checks that can run
 // on every PR on Linux, which is where a "simplification" of the macro would
@@ -26,9 +25,9 @@
 //
 //  * Whether the linker actually kept the symbols. That is the whole point of
 //    the release-time check; this one only pins the inputs.
-//  * Whether the hardnested, faaccrack and ulcbrute pods end up embedded in
-//    the bundle. They are wired through CocoaPods rather than the pbxproj, and
-//    all this reads is that the Podfiles name them.
+//  * Whether the pods end up embedded in the bundle. All this reads is that the
+//    Podfiles name them. That a pod's unity file includes every source is
+//    `hardnested_sources_wired_test.dart`'s.
 //  * An entry point added to the C without a Dart caller, or the reverse.
 //    The release-time guard derives its list from the C, so it would cover the
 //    first; neither covers the second.
@@ -39,81 +38,38 @@ import 'package:flutter_test/flutter_test.dart';
 import 'native_sources.dart';
 import 'source_files.dart';
 
-/// The bridges whose exported symbols Dart resolves at runtime. They all share
-/// the macro, so they all carry the same risk the day one of them stops being
-/// built as a shared library.
-///
-/// `ulcbrute.h` is the odd one out: that library has no separate bridge
-/// translation unit - its entry points are the library - so the macro is
-/// defined in its header and applied to the definitions directly. The check
-/// below reads a file for the `#define`, so a header serves.
-const _bridges = [
-  'lib/modules/cpp/mfkey32/mfkey32_bridge.c',
-  'lib/modules/cpp/mfkey32/nested_bridge.c',
-  'lib/modules/cpp/hardnested/qunleashed_hardnested_bridge.c',
-  'lib/modules/cpp/faaccrack/faaccrack_bridge.c',
-  'lib/modules/cpp/ulcbrute/ulcbrute.h',
-];
-
-/// The sources the Apple Runner targets must still compile. Dropping one is
-/// silent: the app builds, installs and runs, and only the MIFARE tools fail.
-const _appleSources = ['mfkey32_bridge.c', 'nested_bridge.c'];
-
-const _appleProjects = [
-  'ios/Runner.xcodeproj/project.pbxproj',
-  'macos/Runner.xcodeproj/project.pbxproj',
-];
+/// The one definition of the macro every exported function carries.
+const _exportHeader = 'lib/modules/cpp/qunleashed_export.h';
 
 void main() {
   group('QUNLEASHED_EXPORT', () {
-    for (final path in _bridges) {
-      test('$path keeps `used`', () {
-        final source = File(path).readAsStringSync();
-        // The _WIN32 branch is dllexport, which already implies retention; it
-        // is the else branch that has to say so.
-        final attribute = RegExp(
-          r'#define\s+QUNLEASHED_EXPORT\s+__attribute__\(\((.*)\)\)',
-        ).firstMatch(source);
-        expect(
-          attribute,
-          isNotNull,
-          reason: 'no __attribute__ form of QUNLEASHED_EXPORT in $path',
-        );
-        expect(
-          attribute!.group(1),
-          contains('used'),
-          reason:
-              'Dropping `used` strips these symbols out of the Apple Runner '
-              'binary. visibility("default") does not keep them - it says who '
-              'may see the symbol, not that the linker must emit it.',
-        );
-      });
-    }
-  });
+    test('is defined in $_exportHeader and nowhere else', () {
+      // Each library had a copy once, held together by a test case per file.
+      final define = RegExp(r'#\s*define\s+QUNLEASHED_EXPORT\b');
+      final sources = gitVisibleFiles('lib/modules/cpp/*')
+          .where((path) => path.endsWith('.c') || path.endsWith('.h'));
+      expect(
+        sources.where((path) => define.hasMatch(File(path).readAsStringSync())),
+        [_exportHeader],
+      );
+    });
 
-  group('Apple Runner targets', () {
-    for (final project in _appleProjects) {
-      for (final source in _appleSources) {
-        test('$project still compiles $source', () {
-          final text = File(project).readAsStringSync();
-          // Counting the bare filename is not enough: it appears four times,
-          // and two of those (the PBXFileReference and the group listing) are
-          // just the file being visible in Xcode's navigator. Only `<name> in
-          // Sources` tracks compilation - once declaring the PBXBuildFile, once
-          // listing that build file in the target's Sources phase. Drop either
-          // and the file stops being compiled while still reading, to anyone
-          // skimming the project, as though it were.
-          expect(
-            '$source in Sources'.allMatches(text).length,
-            2,
-            reason:
-                '$source must be declared as a PBXBuildFile and listed in the '
-                'Sources build phase of $project, or it is not compiled into '
-                'Runner and its symbols cannot be looked up at runtime.',
-          );
-        });
-      }
-    }
+    test('keeps `used`', () {
+      // The _WIN32 branch is dllexport, which already implies retention; it
+      // is the else branch that has to say so.
+      final attribute = RegExp(
+        r'#define\s+QUNLEASHED_EXPORT\s+__attribute__\(\((.*)\)\)',
+      ).firstMatch(File(_exportHeader).readAsStringSync());
+      expect(
+        attribute?.group(1),
+        contains('used'),
+        reason:
+            'Dropping `used` lets the linker strip these symbols from any '
+            'library that is linked into the Apple app itself. '
+            'visibility("default") does not keep them - it says who may see '
+            'the symbol, not that the linker must emit it.',
+      );
+    });
   });
 
   // #341. The app opens its libraries by name in `native.dart`, the CMake files
@@ -203,13 +159,10 @@ void main() {
     });
 
     for (final platform in ['ios', 'macos']) {
-      // mfkey32 is compiled into Runner itself: the group above.
-      test('are all pods of the $platform app, but for mfkey32', () {
+      test('are all pods of the $platform app', () {
         expect(
           named('$platform/Podfile', r"^ *pod 'qunleashed_.*$", r"'(\w+)'"),
-          unorderedEquals(
-            opened.where((library) => library != 'qunleashed_mfkey32'),
-          ),
+          unorderedEquals(opened),
         );
       });
     }

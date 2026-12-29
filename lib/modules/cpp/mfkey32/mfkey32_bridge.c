@@ -2,16 +2,7 @@
 #include <stdlib.h>
 
 #include "../nfc-tools/mfkey32v2/crapto1/crapto1.h"
-
-// `used` is load-bearing on Apple, where this file links into the Runner
-// executable rather than a shared library and the linker would otherwise drop a
-// global no Swift or Obj-C calls - see the note on the same macro in
-// nested_bridge.c.
-#if defined(_WIN32)
-#define QUNLEASHED_EXPORT __declspec(dllexport)
-#else
-#define QUNLEASHED_EXPORT __attribute__((visibility("default"), used))
-#endif
+#include "../qunleashed_export.h"
 
 // Every state the reader's cipher could have been in, given one attempt, each
 // rolled back to just after the card's nonce went in, with their number in

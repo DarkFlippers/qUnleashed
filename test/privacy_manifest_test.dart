@@ -386,18 +386,26 @@ void main() {
 
     /// Which manifest answers for a source file.
     ///
-    /// Two outcomes, because two are all this can decide. The hardnested pod
-    /// is its own dynamic framework. Everything else git lists under `ios/`,
-    /// `macos/` or `lib/modules/cpp/` is the app's own binary - the mfkey32
-    /// and nested bridges are in the Runner target's `Sources` phase rather
-    /// than in any pod, so they genuinely are. A submodule hit is neither: it
-    /// belongs to a framework this repository does not build, so it has to be
-    /// pinned above with a reason or fail - which is also the only honest
-    /// remedy, a pull request there plus a submodule bump here. A third pod
-    /// under `lib/modules/cpp/` would need a branch here the day its podspec
-    /// lands.
-    String manifestFor(String path) =>
-        path.startsWith('$hardnestedDir/') ? hardnestedManifest : appManifest;
+    /// Every library under `lib/modules/cpp/` is a pod and so a dynamic
+    /// framework of its own, which its own manifest answers for: the one beside
+    /// its podspec. A library with no manifest has declared nothing, so a hit in
+    /// it fails. `nfc-tools` is compiled into the mfkey32 pod.
+    ///
+    /// Everything else git lists under `ios/` or `macos/` is the app's own
+    /// binary. A submodule hit is neither: it belongs to a framework this
+    /// repository does not build, so it has to be pinned above with a reason or
+    /// fail - which is also the only honest remedy, a pull request there plus a
+    /// submodule bump here.
+    String manifestFor(String path) {
+      final library = RegExp(r'^lib/modules/cpp/([^/]+)/')
+          .firstMatch(path)
+          ?.group(1);
+      return switch (library) {
+        null => appManifest,
+        'nfc-tools' => 'lib/modules/cpp/mfkey32/apple/$podResource',
+        _ => 'lib/modules/cpp/$library/apple/$podResource',
+      };
+    }
 
     test('are declared by the manifest of the binary they land in', () {
       // Two `git ls-files` calls rather than nine, and no walk of the

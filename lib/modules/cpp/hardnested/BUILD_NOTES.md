@@ -96,21 +96,11 @@ the `_WIN32` path.
 Note: this lib bundles its own crapto1 (from the CUG fork), the same as the
 `nfc-tools` submodule crapto1 used by `qunleashed_mfkey32` - except that the
 fork's `lfsr_recovery32` returns NULL on every allocation failure (#578), and
-nothing in this lib calls `lfsr_recovery32`. On Windows/Linux/
-Android they are separate DLLs/SOs (no clash). On Apple the two end up in one
-process either way, so `hn_namespace.h` renames this lib's 17 crapto1 symbols
-with an `hn_` prefix (force-included via the CMake and the podspec). The exported
-bridge is untouched.
-
-The renaming was written down here as avoiding a *link-time* clash in a single
-Runner binary. That reason is only right if the pod links statically; with a bare
-`use_frameworks!` CocoaPods builds it as a dynamic framework and there is no
-link-time clash to avoid. Which of the two actually happens has never been
-observed - see the validation note at the end of this file - and the renaming is
-worth keeping under either, because two images exporting the same 17 names in one
-process make a `dlsym` lookup ambiguous. What changed is that nothing now depends
-on knowing: `.github/scripts/check_ffi_exports.sh` looks for each FFI entry point
-across the main executable *and* every framework the bundle embeds.
+nothing in this lib calls `lfsr_recovery32`. The two are separate binaries on
+every platform: DLLs, SOs, and on Apple one framework each. `hn_namespace.h`
+still renames this lib's 17 crapto1 symbols with an `hn_` prefix (force-included
+via the CMake and the podspec), because linked into one binary they would clash.
+The exported bridge is untouched.
 
 ## Build wiring (all platforms)
 `lib/modules/cpp/CMakeLists.txt` builds this library and the others beside it.
@@ -118,26 +108,25 @@ Windows/Linux runner CMake `add_subdirectory` it (and bundle them); Android's gr
 Apple (macOS/iOS) uses a development **CocoaPods pod** in `apple/`
 (`qunleashed_hardnested.podspec` + `qunleashed_hardnested_unity.c` - a forwarder
 that `#include`s the shared sources into one TU, with `hn_namespace.h`
-force-included); both `ios/Podfile` and `macos/Podfile` reference it. Dart loads
-the symbols via `DynamicLibrary.process()` on Apple, which resolves across every
-image loaded into the process - so it does not matter whether the pod's code sits
-in the Runner binary or in an embedded framework beside it.
+force-included); both `ios/Podfile` and `macos/Podfile` reference it. The other
+three libraries are wired the same way.
 
-`qunleashed_mfkey32` is wired differently on Apple, and deliberately not as a pod:
-its sources are listed directly in `ios/Runner.xcodeproj` and
-`macos/Runner.xcodeproj`, so they compile into the Runner executable. That is why
-`QUNLEASHED_EXPORT` carries `used` - an executable's unreferenced globals are not
-dead-strip roots, and shipping without it cost every MIFARE recovery path on both
-Apple platforms. The note on the macro in `../mfkey32/nested_bridge.c` is the
-canonical account.
+Where the pods' code lands is settled. The published 0.20.0 Mac build and the
+0.20.1-dev iPhone build were read with `llvm-nm`: each pod is a dynamic framework
+of its own under `Frameworks/`, as a bare `use_frameworks!` says it should be,
+and none of its code is in the Runner binary. Dart loads the symbols via
+`DynamicLibrary.process()`, which resolves across every image loaded into the
+process, and `.github/scripts/check_ffi_exports.sh` looks across the same set, so
+neither depends on that.
 
-Validated (MinGW gcc 13), when there were two libraries: the top-level CMake
-builds this one and `qunleashed_mfkey32` and exports their bridges; the Apple
-unity forwarder compiles as one TU and recovers a known key. The
-**podspec/Podfile Ruby glue is only exercised by an Xcode build** (no Mac here):
-the macOS/iOS job of `auto-release.yml`, on `main` and on tags, is the check.
-Likely first-adjustment points if it fails: the pod's `HEADER_SEARCH_PATHS`
-/ `OTHER_CFLAGS` in the podspec, or the `:path` in the Podfiles.
+`qunleashed_mfkey32` was the exception until #230: its sources were listed in
+both `Runner.xcodeproj`, so they compiled into the executable. That cost every
+MIFARE recovery path on both Apple platforms once (#229); the note in
+`../qunleashed_export.h` is the account.
+
+No machine here can run Xcode, so the podspecs and Podfiles are only exercised by
+the macOS/iOS job of `auto-release.yml`: on `main`, on tags, and on any branch
+when it is started by hand, which publishes nothing.
 
 ## Remaining work
 1. **Dart**: a `.nested.log` hardnested-line parser + routing (by nonce count)

@@ -19,13 +19,16 @@ import 'package:flutter_test/flutter_test.dart';
 /// `ffi_export_test.dart`: it runs on any machine, needs nothing built, and
 /// fails in the same second as the omission.
 ///
-/// Parameterised over both libraries rather than copied, because faaccrack has
-/// the identical two-list problem and a second copy of this file would drift
-/// from the first.
+/// Parameterised over the libraries rather than copied, because each has the
+/// identical two-list problem and a second copy of this file would drift from
+/// the first.
 typedef NativeLibrary = ({
   String name,
   String dir,
   String unity,
+
+  /// Another directory whose every source the library compiles.
+  String? vendored,
 
   /// Files that are `.c` but deliberately in neither list: the unity file,
   /// which *is* the Apple list, and anything built only by a test.
@@ -34,31 +37,50 @@ typedef NativeLibrary = ({
 
 const _libraries = <NativeLibrary>[
   (
+    name: 'mfkey32',
+    dir: 'lib/modules/cpp/mfkey32',
+    unity: 'lib/modules/cpp/mfkey32/apple/qunleashed_mfkey32_unity.c',
+    vendored: 'lib/modules/cpp/nfc-tools/mfkey32v2/crapto1',
+    notBuilt: {'qunleashed_mfkey32_unity.c'},
+  ),
+  (
     name: 'hardnested',
     dir: 'lib/modules/cpp/hardnested',
     unity: 'lib/modules/cpp/hardnested/apple/qunleashed_hardnested_unity.c',
+    vendored: null,
     notBuilt: {'qunleashed_hardnested_unity.c'},
   ),
   (
     name: 'faaccrack',
     dir: 'lib/modules/cpp/faaccrack',
     unity: 'lib/modules/cpp/faaccrack/apple/qunleashed_faaccrack_unity.c',
+    vendored: null,
     // The probe is compiled by .github/scripts/check_faaccrack_engine.sh, never
     // into the shipped library - it carries its own `main`.
     notBuilt: {'qunleashed_faaccrack_unity.c', 'faaccrack_abi_probe.c'},
+  ),
+  (
+    name: 'ulcbrute',
+    dir: 'lib/modules/cpp/ulcbrute',
+    unity: 'lib/modules/cpp/ulcbrute/apple/qunleashed_ulcbrute_unity.c',
+    vendored: null,
+    // The desktop front end, built by hand.
+    notBuilt: {'qunleashed_ulcbrute_unity.c', 'ulcbrute_cli.c'},
   ),
 ];
 
 void main() {
   for (final library in _libraries) {
     group(library.name, () {
-      final sources = Directory(library.dir)
-          .listSync(recursive: true)
-          .whereType<File>()
-          .map((f) => f.path.replaceAll(r'\', '/'))
-          .where((p) => p.endsWith('.c'))
-          .where((p) => !library.notBuilt.contains(p.split('/').last))
-          .toList(growable: false);
+      /// The sources in [dir], relative to it.
+      List<String> sourcesIn(String dir) =>
+          Directory(dir)
+              .listSync(recursive: true)
+              .whereType<File>()
+              .map((f) => f.path.replaceAll(r'\', '/').split('$dir/').last)
+              .where((p) => p.endsWith('.c'))
+              .where((p) => !library.notBuilt.contains(p.split('/').last))
+              .toList(growable: false);
 
       late String cmake;
       late String unity;
@@ -69,24 +91,27 @@ void main() {
       });
 
       test('the two build lists agree with what is on disk', () {
-        expect(
-          sources,
-          isNotEmpty,
-          reason: 'the glob has to find the sources for this to mean anything',
-        );
-
         final missing = <String>[];
-        for (final path in sources) {
-          final relative = path.split('${library.dir}/').last;
-          final name = relative.split('/').last;
-          // CMake lists paths relative to its own directory; the unity file
-          // uses `../` prefixes. Matching on the tail of each covers both
-          // without caring how either spells the prefix.
-          if (!cmake.contains(relative)) {
-            missing.add('CMakeLists.txt: $relative');
-          }
-          if (!unity.contains('/$name') && !unity.contains('"$name')) {
-            missing.add('unity: $relative');
+        for (final dir in [library.dir, ?library.vendored]) {
+          final sources = sourcesIn(dir);
+          expect(
+            sources,
+            isNotEmpty,
+            reason:
+                'the glob has to find the sources in $dir for this to '
+                'mean anything',
+          );
+          for (final relative in sources) {
+            final name = relative.split('/').last;
+            // CMake lists paths relative to its own directory; the unity file
+            // uses `../` prefixes. Matching on the tail of each covers both
+            // without caring how either spells the prefix.
+            if (!cmake.contains(relative)) {
+              missing.add('CMakeLists.txt: $relative');
+            }
+            if (!unity.contains('/$name') && !unity.contains('"$name')) {
+              missing.add('unity: $relative');
+            }
           }
         }
 

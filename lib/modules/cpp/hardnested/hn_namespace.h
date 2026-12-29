@@ -2,15 +2,16 @@
 // Namespace this lib's vendored crapto1/crypto1/bucketsort symbols with an `hn_`
 // prefix. They are the same (Proxmark3-derived) symbols as the crapto1 in
 // qunleashed_mfkey32 - whose lfsr_recovery32 has since been fixed to return
-// NULL on every allocation failure, which nothing here calls - and on Apple
-// every FFI library is linked into the single Runner binary - without
-// renaming, the 17 shared symbols (crypto1_word, lfsr_recovery32, ...) would
-// be duplicate-symbol link errors.
+// NULL on every allocation failure, which nothing here calls.
+//
+// The two libraries are separate binaries on every platform, Apple's frameworks
+// included, so nothing needs the prefix today. It is what keeps the 17 shared
+// names (crypto1_word, lfsr_recovery32, ...) from being duplicate-symbol link
+// errors the day both are linked into one, as a static pod would do.
 //
 // Force-included into every hardnested source (see CMakeLists.txt / the Apple
 // podspec), so both the definitions and all internal callers are renamed
-// consistently. The only exported symbol - qunleashed_hardnested_recover - is
-// not touched, so the FFI surface is unchanged.
+// consistently. The functions Dart looks up are not among them.
 //-----------------------------------------------------------------------------
 #ifndef QUNLEASHED_HN_NAMESPACE_H
 #define QUNLEASHED_HN_NAMESPACE_H
