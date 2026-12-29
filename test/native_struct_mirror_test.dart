@@ -14,18 +14,17 @@
 // built, which is the only thing that can see a field the regexes below cannot
 // parse.
 //
-// Three pairings, because `NativeProgress` is one Dart mirror shared by two
-// libraries whose C structs are deliberately separate - hardnested declares
-// three words, faaccrack four. So faaccrack's struct must *equal* the mirror and
+// `NativeProgress` is one Dart mirror shared by three libraries whose C structs
+// are deliberately separate - hardnested declares three words, the other two
+// four. So faaccrack's and ulcbrute's structs must *equal* the mirror and
 // hardnested's must be a *prefix* of it, which `extraDartFields` names. The two
 // together say something neither says alone: that hardnested's struct is a
 // prefix of faaccrack's.
 //
 // It also checks that the assertions it relies on are present and say what they
 // should, rather than trusting that a compiler ran. On a pull request no
-// compiler has: CI's only native compile is
-// `.github/scripts/check_faaccrack_engine.sh`, which builds faaccrack's three
-// sources and never includes `qunleashed_hn_progress.h`. For that library this
+// compiler has read `qunleashed_hn_progress.h`: none of the
+// `check_*_engine.sh` builds includes it. For that library this
 // file and its sibling are the whole of the cover until a release build.
 //
 // What it cannot see:
@@ -42,14 +41,15 @@
 //    on one line. That is `native_progress_layout_test.dart`'s job.
 //  * Whether the compiler laid a C struct out as its declaration reads. That is
 //    what the `_Static_assert`s are for.
-//  * Whether a shipped library matches the header it was built from. For
-//    faaccrack that is the release-path size check in `faaccrack_recoverer.dart`;
-//    hardnested exports no size, so nothing covers that for it.
+//  * Whether a shipped library matches the header it was built from. That is
+//    `requireNativeSizes`, at runtime; what is held here is that every library
+//    exports the size and that its binding asks for it (#272).
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
 import 'native_sources.dart';
+import 'source_files.dart';
 
 /// A C struct and the Dart `Struct` that reads it.
 typedef _Mirror = ({
@@ -72,6 +72,14 @@ typedef _Mirror = ({
   /// word being renamed or re-widened, which is how hardnested would start
   /// reading a field that is no longer the one it was measured against.
   List<String> extraDartFields,
+
+  /// The function that exports `sizeof` the C struct, and the source it is in.
+  String sizeExport,
+  String exportedIn,
+
+  /// The binding that hands the engine this struct, and what it expects there.
+  String checkedIn,
+  String expected,
 });
 
 const _mirrors = <_Mirror>[
@@ -81,6 +89,10 @@ const _mirrors = <_Mirror>[
     dartName: '_FaaccrackResult',
     binding: faaccrackRecovererPath,
     extraDartFields: [],
+    sizeExport: 'qunleashed_faaccrack_result_size',
+    exportedIn: '$faaccrackDir/faaccrack_bridge.c',
+    checkedIn: faaccrackRecovererPath,
+    expected: 'sizeOf<_FaaccrackResult>()',
   ),
   (
     cName: 'faaccrack_progress',
@@ -88,6 +100,10 @@ const _mirrors = <_Mirror>[
     dartName: 'NativeProgress',
     binding: nativeProgressPath,
     extraDartFields: [],
+    sizeExport: 'qunleashed_faaccrack_progress_size',
+    exportedIn: '$faaccrackDir/faaccrack_bridge.c',
+    checkedIn: faaccrackRecovererPath,
+    expected: 'sizeOf<NativeProgress>()',
   ),
   (
     cName: 'ulcbrute_progress',
@@ -98,6 +114,10 @@ const _mirrors = <_Mirror>[
     // Dart mirror serve three engines. Its header says so in a comment, and
     // this entry is what holds the comment to the code.
     extraDartFields: [],
+    sizeExport: 'qunleashed_ulc_progress_size',
+    exportedIn: '$ulcbruteDir/ulcbrute.c',
+    checkedIn: ulcbruteRecovererPath,
+    expected: 'sizeOf<NativeProgress>()',
   ),
   (
     cName: 'qunleashed_hn_progress',
@@ -107,6 +127,10 @@ const _mirrors = <_Mirror>[
     // faaccrack's `threads_started`, which this engine has no equivalent of and
     // cannot reach - it only ever holds a pointer to its own three words.
     extraDartFields: ['32:threadsStarted'],
+    sizeExport: 'qunleashed_hn_progress_size',
+    exportedIn: '$hardnestedDir/qunleashed_hardnested_bridge.c',
+    checkedIn: hardnestedRecovererPath,
+    expected: 'hardnestedProgressBytes',
   ),
 ];
 
@@ -206,6 +230,35 @@ void main() {
   String read(String path) =>
       sources[path] ??= _stripComments(File(path).readAsStringSync());
 
+  // What a new library would forget. Both lists are read off the code, so one
+  // that is not in [_mirrors] is red here without anybody adding it.
+  test('every struct Dart shares with an engine is in this list', () {
+    final code = {
+      for (final path in dartFilesUnderLib())
+        if (!path.startsWith('lib/modules/')) path: read(path),
+    };
+    final declared = RegExp(r'class (\w+) extends (?:Struct|Union)\b');
+    expect(
+      {
+        for (final source in code.values)
+          for (final match in declared.allMatches(source)) match[1]!,
+      },
+      {for (final mirror in _mirrors) mirror.dartName},
+    );
+    expect(
+      [
+        for (final MapEntry(key: path, value: source) in code.entries)
+          if (path != nativeProgressPath &&
+              source.contains('Pointer<NativeProgress>'))
+            path,
+      ],
+      unorderedEquals([
+        for (final mirror in _mirrors)
+          if (mirror.dartName == 'NativeProgress') mirror.checkedIn,
+      ]),
+    );
+  });
+
   for (final mirror in _mirrors) {
     group('${mirror.cName} / ${mirror.dartName}', () {
       final header = read(mirror.header);
@@ -260,6 +313,32 @@ void main() {
           native.fold<int>(0, (total, field) => total + _widthOf(field)),
           reason: 'the asserted size does not match the declared fields',
         );
+      });
+
+      test('the library exports its size, and the binding checks it', () {
+        expect(
+          read(mirror.exportedIn),
+          matches(
+            RegExp(
+              'QUNLEASHED_EXPORT uint32_t ${mirror.sizeExport}'
+              r'\(void\) \{\s*return \(uint32_t\)sizeof\((?:struct )?'
+              '${mirror.cName}'
+              r'\);\s*\}',
+            ),
+          ),
+        );
+        final binding = read(mirror.checkedIn);
+        final check = RegExp(r'requireNativeSizes\(library, \{([^}]*)\}\);')
+            .firstMatch(binding);
+        expect(check, isNotNull, reason: mirror.checkedIn);
+        expect(
+          check![1],
+          contains("'${mirror.sizeExport}': ${mirror.expected}"),
+        );
+        // Before the engine is handed anything.
+        final engine = binding.indexOf('Pointer<NativeProgress>.fromAddress(');
+        expect(engine, isNonNegative, reason: mirror.checkedIn);
+        expect(check.start, lessThan(engine), reason: mirror.checkedIn);
       });
 
       test('every declared field has an offset assertion of its own', () {

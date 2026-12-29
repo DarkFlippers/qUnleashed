@@ -71,6 +71,36 @@ F lookupNativeFunction<F extends Function>(F Function() lookup) {
   }
 }
 
+/// Raises [NativeEngineUnavailable] unless [library] was built from the C
+/// structs this app mirrors by hand.
+///
+/// [sizes] has, for each struct that crosses, the function that exports its size
+/// and the bytes the Dart mirror expects. Nothing else notices a library from
+/// another build: on Windows [openNativeLibrary] falls back to the system search
+/// path, and one from there is read at the wrong offsets with no error at all -
+/// Stop does nothing, or a wrong word is handed out as the answer.
+///
+/// Asked in release too, before the engine is given a pointer. The same
+/// exception as a library that is missing or too old to export a size: either
+/// way this build cannot use it, and every caller already says so.
+void requireNativeSizes(DynamicLibrary library, Map<String, int> sizes) {
+  final wrong = [
+    for (final MapEntry(key: symbol, value: mirrored) in sizes.entries)
+      if (lookupNativeFunction(
+            () => library.lookupFunction<Uint32 Function(), int Function()>(
+              symbol,
+            ),
+          )()
+          case final native when native != mirrored)
+        '$symbol says $native bytes, the Dart mirror has $mirrored',
+  ];
+  if (wrong.isNotEmpty) {
+    throw NativeEngineUnavailable(
+      StateError('built from other structs: ${wrong.join('; ')}'),
+    );
+  }
+}
+
 // The libraries this app ships, one opener each.
 //
 // Named here rather than beside the feature that uses each one because
@@ -98,10 +128,11 @@ DynamicLibrary openFaaccrackNativeLibrary() =>
 DynamicLibrary openUlcbruteNativeLibrary() =>
     openNativeLibrary('qunleashed_ulcbrute');
 
-/// A bundled native library, or a symbol in it, could not be loaded.
+/// A bundled native library could not be loaded, lacks a symbol, or was built
+/// from other structs ([requireNativeSizes]).
 ///
-/// Distinct from a failure while running an engine: this one means the build is
-/// missing a component, and nothing the user does will help.
+/// Distinct from a failure while running an engine: either way this build cannot
+/// use it, and nothing the user does will help.
 class NativeEngineUnavailable implements Exception {
   const NativeEngineUnavailable(this.cause);
 

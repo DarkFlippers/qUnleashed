@@ -35,3 +35,4 @@
 - Tools: **The key and seed recovery engines share one progress and Stop loop** (by @mishamyte | PR #820 | Closes #271, #821, #822)
 - Tools: **MIFARE key recovery no longer says that there are no logs when the Flipper did not answer** (by @mishamyte | PR #827 | Closes #825, #268)
 - Fixed: **After a Stop, MIFARE key recovery no longer goes back to saying that it is downloading** (by @mishamyte | PR #827)
+- Tools: **MIFARE key recovery no longer loses the real key when nested samples fit several** (by @mishamyte | PR #833 | Closes #832, #272)

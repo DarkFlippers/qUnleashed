@@ -110,9 +110,10 @@ class RecoverController extends ChangeNotifier {
   // not be generated/written) though the run still completes - the summary then
   // shows a partial-failure headline instead of a clean success.
   bool _hadFailure = false;
-  // The attacks that have found the native engine missing, each logged once.
-  // Per attack rather than one flag: mfkey32 and nested look up different
-  // symbols, and a build missing both would otherwise report only the first.
+  // The attacks that have found the native engine unusable - missing, or built
+  // from other structs - each logged once. Per attack rather than one flag:
+  // mfkey32, nested and hardnested look up their own symbols, and a build
+  // missing several would otherwise report only the first.
   // Never cleared: a build without them is still without them on a rerun.
   final _engineMissingFor = <String>{};
 
@@ -640,30 +641,34 @@ class RecoverController extends ChangeNotifier {
       if (_stopping) return;
       await Future.wait(
         weak.skip(i).take(maxConcurrent).map((n) async {
-          final known = _known.nestedMatch(
-            cuid: n.cuid,
-            nt: n.samples[0].nt,
-            ks: n.samples[0].ks,
-          );
-          if (known != null) _skippedKnown++;
-          var key = known;
+          // Attacked even when the dictionary already has a key that fits.
+          // Two samples can fit several keys, and a build before #832 saved
+          // one of them in place of the real one: that key would answer here
+          // on every run, and the real one would never be found. The attack
+          // takes a fraction of a second, unlike the ones the dictionary
+          // spares.
+          var keys = const <BigInt>[];
           String? note;
-          if (key == null) {
-            try {
-              key = await _nestedRecoverer.recoverKey(n);
-            } catch (e, st) {
-              note = _attackFailed('nested', n.sectorName, n.keyName, e, st);
-            }
+          try {
+            keys = await _nestedRecoverer.recoverKeys(n);
+          } catch (e, st) {
+            note = _attackFailed('nested', n.sectorName, n.keyName, e, st);
           }
-          _recordKey(
-            source: RecoverSource.tag,
-            kind: weakKind(n),
-            cuid: n.cuid,
-            sectorName: n.sectorName,
-            keyName: n.keyName,
-            key: key,
-            note: note,
-          );
+          // One row per key that fits, all of them for the dictionary, and one
+          // unit for the sector key.
+          for (final (i, key)
+              in (keys.isEmpty ? const <BigInt?>[null] : keys).indexed) {
+            _recordKey(
+              source: RecoverSource.tag,
+              kind: weakKind(n),
+              cuid: n.cuid,
+              sectorName: n.sectorName,
+              keyName: n.keyName,
+              key: key,
+              note: note,
+              counted: i == 0,
+            );
+          }
         }),
       );
     }
@@ -714,13 +719,10 @@ class RecoverController extends ChangeNotifier {
           _hadFailure = true;
           note = l10n.mfHardnestedFailed;
         case HardnestedOutcome.engineFault:
-          // The engine's own fault, not an answer about the card. Logged
-          // because an unknown status means this build and the native side
-          // disagree, which nothing else would record.
-          LogService.error(
-            '[Recover] hardnested engine returned an unknown '
-            'status for ${first.sectorName}/${first.keyName}',
-          );
+          // The engine's own fault, not an answer about the card. Its status is
+          // logged where it was read, in the attack's isolate, and not again
+          // here: a line naming the sector between two identical ones would
+          // keep the fold from merging them.
           _hadFailure = true;
           note = l10n.mfHardnestedFailed;
         case HardnestedOutcome.stopped:
@@ -753,13 +755,21 @@ class RecoverController extends ChangeNotifier {
       // A missing/broken native engine must not abort the whole run and discard
       // the reader/weak keys already recovered - degrade this group to a note
       // and carry on to the user-dict upload.
-      LogService.error('[Recover] hardnested engine failed: $e\n$st');
       _hadFailure = true;
-      // Only a load failure means the build is at fault; anything else is this
-      // group failing, and saying otherwise sends the user after the wrong fix.
-      note = e is NativeEngineUnavailable
-          ? l10n.mfHardnestedUnavailable
-          : l10n.mfHardnestedFailed;
+      // Only a library this build cannot use means the build is at fault;
+      // anything else is this group failing, and saying otherwise sends the
+      // user after the wrong fix.
+      if (e is NativeEngineUnavailable) {
+        // Once per page, as _attackFailed does: every group after this one
+        // fails the same way, and a line naming each is a burst.
+        if (_engineMissingFor.add('hardnested')) {
+          LogService.error('[Recover] hardnested engine unavailable: $e\n$st');
+        }
+        note = l10n.mfHardnestedUnavailable;
+      } else {
+        LogService.error('[Recover] hardnested engine failed: $e\n$st');
+        note = l10n.mfHardnestedFailed;
+      }
     }
     _recordKey(
       source: RecoverSource.tag,

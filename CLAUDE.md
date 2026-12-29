@@ -30,11 +30,15 @@ inside the build: `flutter gen-l10n` compiles `translations/*.arb` into
 widget's Android string resources, which cannot be Flutter strings - that file
 says why.
 
-Two generated files are gitignored and have to exist before the code
-compiles: `lib/services/notifications/firebase_options.dart`, for which
+One generated file is gitignored and has to exist before the code compiles:
+`lib/services/notifications/firebase_options.dart`, for which
 `.github/scripts/stub_firebase_config.sh` writes a placeholder on a checkout
-without secrets, and `lib/modules/cpp/faaccrack/faaccrack.c`, which is
-generated outside this repository and must never be committed.
+without secrets.
+
+`lib/modules/cpp/faaccrack/faaccrack.c` is generated too, but it is committed:
+it is the obfuscated engine, and the app is built from it. What must never be
+committed is its **non-obfuscated** source and the generator - `.gitignore`
+names them, and `faaccrack/BUILD_NOTES.md` says where they live.
 
 **The version is not yours to pick.** `pubspec.yaml` holds the version being
 built *toward*, every push to `main` publishes a dev build from it, and CI

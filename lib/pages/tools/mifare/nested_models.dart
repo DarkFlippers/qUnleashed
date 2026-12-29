@@ -5,7 +5,7 @@
 /// carries a plaintext nonce [nt] and the first keystream word [ks]
 /// (`ks = nt_enc ^ nt`). A line has either:
 ///   * two samples with distinct nonces — a weak-PRNG nested collection,
-///     uniquely recoverable, or
+///     recoverable to the keys that fit both, usually one, or
 ///   * one sample (or two identical nonces) — an FM11RF08S static-encrypted
 ///     nonce, which needs a per-CUID candidate dictionary verified against the
 ///     tag on the device (handled by a later step).
@@ -31,7 +31,8 @@ bool isMifareSector(int sector) =>
 enum NestedKeyType { a, b }
 
 enum NestedAttackKind {
-  /// Two samples with distinct nonces — uniquely recoverable on its own.
+  /// Two samples with distinct nonces — recoverable on its own, to the keys
+  /// that fit both (usually one).
   weakNested,
 
   /// Single static-encrypted sample — under-constrained without extra data.
@@ -57,8 +58,8 @@ class NestedSample {
   ///
   /// Only the single-sample attacks read it: static-encrypted uses the low bit
   /// to halve the candidate set, and hardnested consumes the whole nibble. A
-  /// weak-nested pair recovers from `nt`/`ks` alone and verifies itself against
-  /// its second sample, so it does not need parity at all.
+  /// weak-nested pair recovers from `nt`/`ks` alone and checks each candidate
+  /// against its second sample, so it does not need parity at all.
   final int? par;
 }
 
@@ -91,7 +92,7 @@ class NestedNonce {
   final int? dist;
 
   /// True only when there are two samples with *distinct* nonces — the case a
-  /// weak-nested key is uniquely recoverable from. Two identical nonces add no
+  /// weak-nested attack recovers from on its own. Two identical nonces add no
   /// extra constraint, so such a line is treated as static-encrypted instead.
   bool get hasPair => samples.length >= 2 && samples[0].nt != samples[1].nt;
 

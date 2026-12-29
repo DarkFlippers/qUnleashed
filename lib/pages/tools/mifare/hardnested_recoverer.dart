@@ -116,6 +116,11 @@ HardnestedResult hardnestedResultFor(int status, int foundKey) =>
 /// had concluded it was hung, and Stop was read on the same boundary.
 const _pollInterval = Duration(milliseconds: 500);
 
+/// What `qunleashed_hn_progress` measures: the first three words of
+/// [NativeProgress], which is shared with two engines that have a fourth.
+@visibleForTesting
+const hardnestedProgressBytes = 12;
+
 typedef _BytesNative = Uint64 Function();
 typedef _BytesDart = int Function();
 
@@ -301,8 +306,9 @@ class NativeHardnestedRecoverer implements HardnestedRecoverer {
       // Logged all the same, because the case that gets here is not only a
       // missing library. On Apple the lookup is DynamicLibrary.process(), which
       // never fails, so a build carrying the engine but *not these two symbols*
-      // lands here - and the isolate then looks up a different, older symbol,
-      // succeeds, and reports nothing. That exact fault has shipped before (see
+      // lands here - and the isolate then fails on `qunleashed_hn_progress_size`
+      // and reports the engine unavailable, but nothing says the gate was
+      // skipped. That exact fault has shipped before (see
       // the note in lib/modules/cpp/qunleashed_export.h), and without
       // this line the only trace of a silently disabled gate would be an app
       // that disappears.
@@ -352,12 +358,15 @@ class NativeHardnestedRecoverer implements HardnestedRecoverer {
   }
 
   static HardnestedResult _recoverInIsolate(_HardnestedPayload p) {
+    final library = openHardnestedNativeLibrary();
     final recover = lookupNativeFunction(
-      () => openHardnestedNativeLibrary()
-          .lookupFunction<_RecoverNative, _RecoverDart>(
-            'qunleashed_hardnested_recover',
-          ),
+      () => library.lookupFunction<_RecoverNative, _RecoverDart>(
+        'qunleashed_hardnested_recover',
+      ),
     );
+    requireNativeSizes(library, {
+      'qunleashed_hn_progress_size': hardnestedProgressBytes,
+    });
     final count = p.ntEnc.length;
     final ntPtr = calloc<Uint32>(count);
     final parPtr = calloc<Uint8>(count);
@@ -373,7 +382,13 @@ class NativeHardnestedRecoverer implements HardnestedRecoverer {
         found,
         Pointer<NativeProgress>.fromAddress(p.channelAddress),
       );
-      return hardnestedResultFor(result, found.value);
+      final answer = hardnestedResultFor(result, found.value);
+      if (answer.outcome == HardnestedOutcome.engineFault) {
+        // The raw code, which the outcome cannot carry. Forwarded to the
+        // calling isolate by spawnAttackIsolate.
+        LogService.error('[Recover] hardnested engine returned status $result');
+      }
+      return answer;
     } finally {
       calloc.free(ntPtr);
       calloc.free(parPtr);

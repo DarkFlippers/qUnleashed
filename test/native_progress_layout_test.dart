@@ -9,11 +9,11 @@
 //
 // after `permille` leaves every one of that file's assertions green while
 // `sizeOf` goes 16 to 20 and `abort`, `started` and `threadsStarted` each shift
-// four bytes. Under faaccrack the release-path size check in
-// `faaccrack_recoverer.dart` would refuse the search as an ABI mismatch. Under
-// hardnested nothing would: that library exports no size, so Stop would be
-// written into a word the engine does not read, the button would do nothing and
-// the bar would never move - in release, with no log line.
+// four bytes. Under faaccrack and ulcbrute the size check before each search
+// would refuse it. Under hardnested that check has its own number, which is
+// shorter than the mirror, so Stop would be written into a word the engine does
+// not read, the button would do nothing and the bar would never move - in
+// release, with no log line.
 //
 // So this file asks Dart what it built rather than what it was told. It needs no
 // native build, no device and no toolchain: `sizeOf` and `calloc` resolve with
@@ -34,6 +34,7 @@ import 'dart:ffi';
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/pages/tools/mifare/hardnested_recoverer.dart';
 import 'package:qunleashed/services/native.dart';
 
 /// What `qunleashed_faaccrack_progress_size` returns, and what
@@ -42,17 +43,11 @@ import 'package:qunleashed/services/native.dart';
 /// header it is checking would agree with itself.
 const _faaccrackProgressBytes = 16;
 
-/// What `_Static_assert(sizeof(qunleashed_hn_progress) == 12)` pins. The
-/// hardnested engine only ever sees a pointer to three words, so this is the
-/// prefix of the mirror it may touch - and the reason the remaining four bytes
-/// are slack rather than corruption.
-const _hardnestedProgressBytes = 12;
-
 void main() {
   test('the mirror is the size both the bridge and faaccrack.h agree on', () {
-    // The faaccrack binding compares this against the bridge's exported size
-    // before it reads any result, in release. If this drifts, every seed search
-    // is refused as an engine fault - which reads to the user as a broken
+    // The faaccrack and ulcbrute bindings hand this to `requireNativeSizes`
+    // before the engine starts, in release. If it drifts, every search is
+    // refused as an unavailable engine - which reads to the user as a broken
     // build, not as a wrong answer, and is the safe half of the failure.
     expect(sizeOf<NativeProgress>(), _faaccrackProgressBytes);
   });
@@ -62,8 +57,11 @@ void main() {
     // over-allocating safe. Dart hands the engine 16 bytes where its header
     // declares 12, so the engine reads and writes strictly inside what was
     // allocated. The opposite - under-declaring - would corrupt the heap.
-    expect(_hardnestedProgressBytes, lessThan(sizeOf<NativeProgress>()));
-    expect(sizeOf<NativeProgress>() - _hardnestedProgressBytes, 4);
+    //
+    // 12 is what `_Static_assert(sizeof(qunleashed_hn_progress) == 12)` pins,
+    // and what the binding expects the library to say.
+    expect(hardnestedProgressBytes, 12);
+    expect(sizeOf<NativeProgress>() - hardnestedProgressBytes, 4);
   });
 
   test('each field lands on the offset the headers assert for it', () {

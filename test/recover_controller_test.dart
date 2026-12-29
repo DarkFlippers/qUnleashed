@@ -745,23 +745,26 @@ class FakeHardnested implements HardnestedRecoverer {
   }
 }
 
-/// Answers every weak-nested nonce with [key], so a test can get a key into the
+/// Answers every weak-nested nonce with [keys], so a test can get a key into the
 /// run before the step it means to interrupt.
 ///
 /// [onFirstCall] fires once, as the first nonce is attacked, for a test that
 /// wants to stop the run from inside the sweep and then read [calls] to see how
 /// many more the sweep went on to attack.
 class FakeNested implements NestedRecoverer {
-  FakeNested(this.key, {this.onFirstCall});
+  FakeNested(BigInt key, {this.onFirstCall}) : keys = [key];
 
-  final BigInt key;
+  /// For samples that fit several keys.
+  FakeNested.several(this.keys, {this.onFirstCall});
+
+  final List<BigInt> keys;
   final void Function()? onFirstCall;
   int calls = 0;
 
   @override
-  Future<BigInt?> recoverKey(NestedNonce nonce) async {
+  Future<List<BigInt>> recoverKeys(NestedNonce nonce) async {
     if (++calls == 1) onFirstCall?.call();
-    return key;
+    return keys;
   }
 }
 
@@ -1592,6 +1595,93 @@ void _unitAccountingGroup() {
       expect(controller.totalUnits, 2, reason: 'two cards, two units');
       expect(controller.doneUnits, controller.totalUnits);
     });
+
+    // Nested samples that fit more than one key: every one is a row and goes to
+    // the dictionary, since the Flipper can try them on the card and this
+    // cannot tell which is real. One sector key, so one unit.
+    test('every key a nested nonce fits is kept, as one unit', () async {
+      const weak =
+          'Sec 1 key A cuid e37aa759 nt0 aaaaaaaa ks0 11111111 par0 1111 '
+          'nt1 bbbbbbbb ks1 22222222 par1 1111 dist 0';
+      final keys = [
+        BigInt.parse('A0A1A2A3A4A5', radix: 16),
+        BigInt.parse('B0B1B2B3B4B5', radix: 16),
+      ];
+      final controller = RecoverController(
+        client: FakeUploadClient(weak),
+        nestedRecoverer: FakeNested.several(keys),
+        knownKeyFilter: (_) => FakeKnownKeys(),
+      );
+      addTearDown(controller.dispose);
+
+      await controller.start();
+
+      expect(
+        [for (final entry in controller.entries) entry.key],
+        ['A0A1A2A3A4A5', 'B0B1B2B3B4B5'],
+      );
+      expect(
+        (controller.state as RecoverSaved).keys,
+        containsAll(['A0A1A2A3A4A5', 'B0B1B2B3B4B5']),
+      );
+      expect(controller.totalUnits, 1);
+      expect(controller.doneUnits, 1);
+    });
+
+    // No key is an answer, not a failure: the sector key keeps its row, with
+    // nothing on it, and its unit.
+    test(
+      'a nested nonce that fits no key keeps its row and its unit',
+      () async {
+        const weak =
+            'Sec 1 key A cuid e37aa759 nt0 aaaaaaaa ks0 11111111 par0 1111 '
+            'nt1 bbbbbbbb ks1 22222222 par1 1111 dist 0';
+        final controller = RecoverController(
+          client: FakeUploadClient(weak),
+          nestedRecoverer: FakeNested.several(const []),
+          knownKeyFilter: (_) => FakeKnownKeys(),
+        );
+        addTearDown(controller.dispose);
+
+        await controller.start();
+
+        expect(controller.entries.map((e) => (e.sectorName, e.key, e.note)), [
+          ('1', null, null),
+        ]);
+        expect(controller.totalUnits, 1);
+        expect(controller.doneUnits, 1);
+      },
+    );
+
+    // A build before #832 saved one of the keys that fit, often not the real
+    // one. A key in the dictionary must not stop the attack, or the real key
+    // is never found.
+    test(
+      'a nested nonce is attacked even when a key that fits is known',
+      () async {
+        const weak =
+            'Sec 1 key A cuid e37aa759 nt0 aaaaaaaa ks0 11111111 par0 1111 '
+            'nt1 bbbbbbbb ks1 22222222 par1 1111 dist 0';
+        final wrong = BigInt.parse('B0B1B2B3B4B5', radix: 16);
+        final real = BigInt.parse('A0A1A2A3A4A5', radix: 16);
+        final nested = FakeNested.several([wrong, real]);
+        final controller = RecoverController(
+          client: FakeUploadClient(weak),
+          nestedRecoverer: nested,
+          knownKeyFilter: (_) => FakeKnownKeys(nested: wrong),
+        );
+        addTearDown(controller.dispose);
+
+        await controller.start();
+
+        expect(nested.calls, 1);
+        expect(
+          (controller.state as RecoverSaved).keys,
+          contains('A0A1A2A3A4A5'),
+        );
+        expect((controller.state as RecoverSaved).skippedKnown, 0);
+      },
+    );
 
     // A key answered by the dictionary was removed from the plan, so it must
     // not advance the counter either.
