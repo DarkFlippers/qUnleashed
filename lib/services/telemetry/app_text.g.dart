@@ -1062,6 +1062,7 @@ List<String> constantTexts(L10n l) => [
   l.paintExportGifTitle,
   l.paintExportPngSubtitle,
   l.paintExportPngTitle,
+  l.paintExportReplaceMessage,
   l.paintFileEmpty,
   l.paintFlipHorizontal,
   l.paintFlipVertical,

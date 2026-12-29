@@ -277,12 +277,25 @@ class _PaintPageState extends State<PaintPage> {
     _saving = true;
     try {
       final base = await appProjectsDirectory();
-      final name = await _promptSaveName(base);
+      io.Directory folder(String name) =>
+          io.Directory(pathJoin([base.path, name]));
+      // Always confirm the name: pre-filled with the current project's name
+      // when saved before. Keeping it saves in place; changing it forks a new
+      // folder.
+      final name = await _settleName(
+        await _promptProjectName(
+          initial: _projectName ?? await _freeName(base),
+        ),
+        taken: (name) async =>
+            await folder(name).exists() && !await _isOwnFolder(folder(name)),
+        title: (_) => l10n.paintReplaceTitle,
+        message: l10n.paintReplaceMessage,
+      );
       if (name == null) return; // cancelled or empty
-      final dirPath = pathJoin([base.path, name]);
+      final dir = folder(name);
 
-      await _writeDolphinTo(io.Directory(dirPath));
-      await _adoptProjectFolder(dirPath, name);
+      await _writeDolphinTo(dir);
+      await _adoptProjectFolder(dir.path, name);
       _baselineVersion = _ctrl.pixelVersion;
 
       if (!mounted) return;
@@ -301,28 +314,26 @@ class _PaintPageState extends State<PaintPage> {
     }
   }
 
-  /// Asks for the name to save under in [base], until it is one that is free,
-  /// this project's own, or another project's that the user agrees to replace.
-  /// Null when cancelled or left empty.
-  Future<String?> _promptSaveName(io.Directory base) async {
-    // Always confirm the name: pre-filled with the current project's name when
-    // saved before. Keeping it saves in place; changing it forks a new folder.
-    var initial = _projectName ?? await _freeName(base);
-    while (true) {
-      final name = await _promptProjectName(initial: initial);
-      if (name == null) return null;
-      final target = io.Directory(pathJoin([base.path, name]));
-      if (!await target.exists() || await _isOwnFolder(target)) return name;
+  /// [name], or one typed in its place, once it is not [taken] or the user
+  /// agrees to replace what has it. Null when cancelled or left empty.
+  Future<String?> _settleName(
+    String? name, {
+    required Future<bool> Function(String name) taken,
+    required String Function(String name) title,
+    required String Function(String name) message,
+  }) async {
+    while (name != null && await taken(name)) {
       if (!mounted || _closing) return null;
       final replace = await QConfirmDialog.show(
         context,
-        title: context.l10n.paintReplaceTitle,
-        message: context.l10n.paintReplaceMessage(name),
+        title: title(name),
+        message: message(name),
         confirmLabel: context.l10n.fmConflictReplace,
       );
       if (replace) return name;
-      initial = name;
+      name = await _promptProjectName(initial: name);
     }
+    return name;
   }
 
   /// The suggested name, with a number behind it when [base] has it already.
@@ -351,81 +362,77 @@ class _PaintPageState extends State<PaintPage> {
         await io.FileSystemEntity.identical(own, target.path);
   }
 
-  /// Export entry points (the "Export" sheet): resolve a project name (prompted
-  /// only when the project is new), then let the user pick a destination folder
-  /// via the system file picker before writing the chosen format there.
-  Future<void> _exportDolphin() async {
-    final name = await _resolveExportName();
-    if (name == null) return;
-    await _intoDestination((dest) async {
-      try {
-        final animDir = io.Directory(pathJoin([dest, name]));
-        await _writeDolphinTo(animDir);
-        if (!mounted) return;
-        context.showNotification(
-          context.l10n.paintDolphinExported(animDir.path),
-          type: QNotificationType.good,
-        );
-      } catch (e) {
-        if (!mounted) return;
-        context.showNotification(
-          context.l10n.paintExportDolphinFailed('$e'),
-          type: QNotificationType.error,
-        );
-      }
-    });
-  }
+  // The entries of the "Export" sheet.
 
-  Future<void> _exportGif() async {
-    final name = await _resolveExportName();
-    if (name == null) return;
-    await _intoDestination((dest) async {
-      try {
-        final delays = List.filled(_ctrl.frames.length, kAnimFrameDelay);
-        final gif = FlipperGifEncoder.encode(
-          width: kCanvasWidth,
-          height: kCanvasHeight,
-          frames: _ctrl.frames.map((f) => Uint8List.fromList(f)).toList(),
-          delaysMs: delays,
-          color0: const Color(0xFFDFDFDF).toARGB32(),
-          color1: const Color(0xFF000000).toARGB32(),
-        );
-        final file = io.File(pathJoin([dest, '$name.gif']));
-        await file.writeAsBytes(gif, flush: true);
-        if (!mounted) return;
-        context.showNotification(
-          context.l10n.paintSavedTo(file.path),
-          type: QNotificationType.good,
-        );
-      } catch (e) {
-        if (!mounted) return;
-        context.showNotification(
-          context.l10n.paintExportGifFailed('$e'),
-          type: QNotificationType.error,
-        );
-      }
-    });
-  }
+  Future<void> _exportDolphin() => _export(
+    write: (path) => _writeDolphinTo(io.Directory(path)),
+    done: l10n.paintDolphinExported,
+    failed: l10n.paintExportDolphinFailed,
+  );
 
-  Future<void> _exportPng() async {
-    final name = await _resolveExportName();
-    if (name == null) return;
+  Future<void> _exportGif() => _export(
+    extension: '.gif',
+    write: (path) => io.File(path).writeAsBytes(
+      FlipperGifEncoder.encode(
+        width: kCanvasWidth,
+        height: kCanvasHeight,
+        frames: _ctrl.frames.map((f) => Uint8List.fromList(f)).toList(),
+        delaysMs: List.filled(_ctrl.frames.length, kAnimFrameDelay),
+        color0: const Color(0xFFDFDFDF).toARGB32(),
+        color1: const Color(0xFF000000).toARGB32(),
+      ),
+      flush: true,
+    ),
+    done: l10n.paintSavedTo,
+    failed: l10n.paintExportGifFailed,
+  );
+
+  Future<void> _exportPng() => _export(
+    extension: '.png',
+    write: (path) async => io.File(path).writeAsBytes(
+      await BmCodec.frameToPng(_ctrl.frames[_ctrl.currentFrame]),
+      flush: true,
+    ),
+    done: l10n.paintSavedTo,
+    failed: l10n.paintExportPngFailed,
+  );
+
+  /// Has [write] put the canvas in a folder the user picks, as a file with
+  /// [extension] or, without one, as a folder of its own.
+  ///
+  /// The name is the project's, or asked for before the pick when it has none.
+  /// When it is taken in the picked folder, the user agrees to replace what has
+  /// it or types another one.
+  Future<void> _export({
+    String extension = '',
+    required Future<void> Function(String path) write,
+    required String Function(String path) done,
+    required String Function(String error) failed,
+  }) async {
+    final wanted = await _resolveExportName();
+    if (wanted == null) return;
     await _intoDestination((dest) async {
+      String target(String name) => pathJoin([dest, '$name$extension']);
       try {
-        final png = await BmCodec.frameToPng(_ctrl.frames[_ctrl.currentFrame]);
-        final file = io.File(pathJoin([dest, '$name.png']));
-        await file.writeAsBytes(png, flush: true);
+        final name = await _settleName(
+          wanted,
+          taken: (name) => extension.isEmpty
+              ? io.Directory(target(name)).exists()
+              : io.File(target(name)).exists(),
+          title: (name) => l10n.paintExportReplaceTitle('$name$extension'),
+          message: (_) => l10n.paintExportReplaceMessage,
+        );
+        if (name == null) return;
+        _lastExportName = name;
+        await write(target(name));
         if (!mounted) return;
         context.showNotification(
-          context.l10n.paintSavedTo(file.path),
+          done(target(name)),
           type: QNotificationType.good,
         );
       } catch (e) {
         if (!mounted) return;
-        context.showNotification(
-          context.l10n.paintExportPngFailed('$e'),
-          type: QNotificationType.error,
-        );
+        context.showNotification(failed('$e'), type: QNotificationType.error);
       }
     });
   }
@@ -462,28 +469,28 @@ class _PaintPageState extends State<PaintPage> {
   /// Opens the system folder picker and runs [write] on the chosen folder. Does
   /// nothing when it was cancelled and when the picker refused.
   ///
-  /// The three export entry points await this *outside* their own `try`, and
-  /// each is reached from a sheet entry - so a rejection from here would have
-  /// no listener anywhere and would land in the zone as a fatal uncaught
-  /// error, which is the mechanism of QUNLEASHED-K. [pickFolder] is where that
-  /// is held now: it never rejects, it reports the failure itself, and on
-  /// Android and iOS it sees the refusal the plugin's own call swallowed.
+  /// [_export] awaits this *outside* its own `try`, and is reached from a
+  /// sheet entry - so a rejection from here would have no listener anywhere and
+  /// would land in the zone as a fatal uncaught error, which is the mechanism
+  /// of QUNLEASHED-K. [pickFolder] is where that is held now: it never rejects,
+  /// it reports the failure itself, and on Android and iOS it sees the refusal
+  /// the plugin's own call swallowed.
   ///
-  /// **A cancel and a refusal are not distinguishable, and the callers rely on
-  /// that.** All three do nothing more after either, which is right only
-  /// because the refusal is reported before it answers. What they do keep
-  /// across either one is the name [_resolveExportName] prompted for.
+  /// **A cancel and a refusal are not distinguishable, and the caller relies on
+  /// that.** It does nothing more after either, which is right only because the
+  /// refusal is reported before it answers. What it does keep across either one
+  /// is the name [_resolveExportName] prompted for.
   Future<void> _intoDestination(
     Future<void> Function(String dest) write,
   ) async {
-    // Mounted first, because this one is reached *after* an await - the three
-    // export paths resolve a name through a dialog above it - and the title is
-    // read from the context here rather than inside the pick. On a page the
-    // user left while the name prompt was open, `context.l10n` trips
-    // `dependOnInheritedWidgetOfExactType`'s active-ancestor assertion, and
-    // the three entry points are invoked bare from a sheet entry: nothing
-    // would be listening to that throw. The other five sites read their title
-    // synchronously from a tap.
+    // Mounted first, because this one is reached *after* an await - [_export]
+    // resolves a name through a dialog above it - and the title is read from
+    // the context here rather than inside the pick. On a page the user left
+    // while the name prompt was open, `context.l10n` trips
+    // `dependOnInheritedWidgetOfExactType`'s active-ancestor assertion, and an
+    // export is invoked bare from a sheet entry: nothing would be listening to
+    // that throw. The other five sites read their title synchronously from a
+    // tap.
     if (!mounted) return;
     await withPickedFolder(
       context,
