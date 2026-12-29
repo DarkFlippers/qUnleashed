@@ -36,6 +36,18 @@ fi
 
 "$ROOT_DIR/.github/scripts/check_ffi_exports.sh" "$BUILD_APP/$APP_NAME" "$BUILD_APP"
 
+# permission_handler_apple builds through Swift Package Manager since #283 and
+# compiles a permission in only when its Package.swift finds the app's
+# Info.plist (the comment above post_install in ios/Podfile says how). When it
+# does not, every permission is compiled out, the build stays green, and
+# `Permission.locationAlways.request()` asks for nothing. This string is in
+# the compiled-in branch of its LocationPermissionStrategy.m, and in nothing
+# else the app links.
+if ! LC_ALL=C grep -q -a MISSING_WHENINUSE_PERMISSION "$BUILD_APP/$APP_NAME"; then
+  echo "::error::$BUILD_APP/$APP_NAME has no location permission code: permission_handler_apple did not find ios/Runner/Info.plist. See the comment above post_install in ios/Podfile." >&2
+  exit 1
+fi
+
 OUT_FILE="$DIST_DIR/${FILE_NAME}_${VERSION_NAME}_ios_arm64.ipa"
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/${FILE_NAME}-ipa.XXXXXX")"
 trap 'rm -rf "$TMP_DIR"' EXIT

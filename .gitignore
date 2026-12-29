@@ -123,10 +123,12 @@ app.*.map.json
 /macos/Podfile.lock
 
 # Swift Package Manager's pins, which Xcode writes into each workspace, the
-# same file twice per platform. Left out for the reason above, and less is
-# lost: firebase_core and sentry_flutter pin their SDKs exactly, so only
-# Firebase's own dependencies float within the ranges it declares. The same
-# artifact carries them. #283.
+# same file twice per platform. Left out because, like the Podfile locks,
+# only a release run can regenerate them, and less floats: firebase_core and
+# sentry_flutter pin their SDKs exactly, so only Firebase's own dependencies
+# move within the ranges it declares - where a dev build and a release built
+# from the same commit can differ. The same artifact records what each got.
+# #283.
 /ios/Runner.xcworkspace/xcshareddata/swiftpm/Package.resolved
 /ios/Runner.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 /macos/Runner.xcworkspace/xcshareddata/swiftpm/Package.resolved

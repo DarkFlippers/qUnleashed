@@ -42,16 +42,17 @@ target 'Runner' do
   end
 end
 
+# This hook used to add PERMISSION_LOCATION=1 to every pod, for
+# permission_handler_apple. Since #283 that plugin builds through Swift Package
+# Manager, which no hook here reaches: its Package.swift turns a permission on
+# when it finds the matching key in ios/Runner/Info.plist - location from
+# NSLocationAlwaysAndWhenInUseUsageDescription - and notifications by default.
+# It finds that file by walking up from the build's working directory, which an
+# archive started from Xcode.app does not have; the top of that Package.swift
+# names the PERMISSION_HANDLER_INFO_PLIST it then needs.
+# .github/scripts/build/ios.sh fails a release build that lost location.
 post_install do |installer|
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
-    target.build_configurations.each do |config|
-      definitions = config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] || ['$(inherited)']
-      definitions = [definitions] unless definitions.is_a?(Array)
-      unless definitions.include?('PERMISSION_LOCATION=1')
-        definitions << 'PERMISSION_LOCATION=1'
-      end
-      config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] = definitions
-    end
   end
 end

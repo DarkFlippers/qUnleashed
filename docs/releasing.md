@@ -733,7 +733,7 @@ flipperlib's position, and stops being true the day it gains native iOS code -
 and `Package.swift` is read as the build manifest it is rather than as product
 code.
 
-**One category is used and declared nowhere, and it is not ours to declare.**
+**One category is used and declared nowhere.**
 `device_info_plus` 11.5.0 reads `NSFileSystemSize` and `NSFileSystemFreeSize`
 unconditionally in `FPPDeviceInfoPlusPlugin.m`, and ships a manifest whose
 `NSPrivacyAccessedAPITypes` is an empty array. That call **is** reached on iOS:
@@ -747,9 +747,9 @@ like.
 
 No disk-space reason is declared here, because none of Apple's four describes
 fetching a number and discarding it. Until #283 the symbol was also in
-`device_info_plus.framework` rather than the app's binary; Swift Package
-Manager now links the plugin into the app's executable, so by Apple's rule as
-written this manifest is the one missing the declaration. Three ways out, in
+`device_info_plus.framework` rather than the app's binary. Swift Package
+Manager now links the plugin into the app's executable, so the declaration is
+arguably this manifest's to make: the code sits in the app's own binary. Three ways out, in
 the order they are worth trying: guard that call in our fork of
 `super_native_extensions` (a pull request there plus a submodule bump here);
 `device_info_plus` 13, which the `win32` 6 chain will bring, may declare it;

@@ -38,14 +38,16 @@ import 'source_files.dart';
 ///    for itself; a plugin with a Swift package is linked into the app's
 ///    executable since #283, so the app's manifest answers for it. Checked
 ///    twice: over the Apple sources in this checkout, and over every iOS
-///    plugin Flutter resolved.
+///    plugin Flutter resolved. The plugin half reads plugin sources only,
+///    not the SDKs Swift Package Manager downloads, and still lets a
+///    plugin's own manifest clear a finding.
 ///
 /// The last of those is the half that moves. This repository's own Apple code
 /// uses exactly one such API and now ships a manifest beside it; the plugin set
 /// changes on every dependency bump, which is how the app came to need
 /// `CA92.1` at all. Pinning the plugin findings is therefore the part of this
-/// file with a future, and it is what justifies the app's conservative entries
-/// with something other than prose.
+/// file with a future, and it is what justifies the app's `CA92.1` entry with
+/// something other than prose.
 void main() {
   const appManifest = 'ios/Runner/PrivacyInfo.xcprivacy';
   const pbxproj = 'ios/Runner.xcodeproj/project.pbxproj';
@@ -187,8 +189,8 @@ void main() {
         // is what permits sending a duration off-device. The call this
         // repository owns is declared in hardnested's own manifest; this entry
         // is conservative cover for the engine, which declares 35F9.1 itself,
-        // and for Sentry's Cocoa SDK, which CocoaPods downloads and nothing
-        // here can read.
+        // and the formal answer for Sentry's Cocoa SDK, which Swift Package
+        // Manager links into the app's executable since #283.
         ...accessed('SystemBootTime', ['35F9.1']),
         // C617.1, metadata of files inside the app container. Conservative in
         // the same way: the first-party `File.stat()` reads call through
@@ -472,11 +474,10 @@ void main() {
     /// changes whenever a dependency does - `CA92.1` is in the app's manifest
     /// because of two entries here, and neither was anybody's decision.
     ///
-    /// Apple says a third-party SDK "can't rely on the privacy manifest files
-    /// for apps that link the third-party SDK", so strictly each of these is
-    /// its author's to fix. The app declares the category anyway where it
-    /// honestly can, because a rejection names our upload and not their
-    /// package.
+    /// Since #283 these plugins are linked into the app's executable, so the
+    /// app's manifest is the one that answers for them, and it declares a
+    /// category wherever that is honest. A rejection would name our upload,
+    /// not their package.
     const expectedFindings = {
       // Covered by the app's `CA92.1`.
       'flutter_foreground_task:UserDefaults',

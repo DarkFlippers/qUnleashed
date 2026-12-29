@@ -697,14 +697,14 @@ jobs:
           retention-days: ${{ env.ASSET_RETENTION }}
 
       # `pod install` writes `ios/Podfile.lock` and `macos/Podfile.lock`, and
-      # Swift Package Manager writes a `Package.resolved` into each Xcode
-      # workspace - the same file twice per platform, since #283 - and this
-      # job is the only place in this project's automation that runs either:
-      # both build scripts refuse a non-Darwin host outright, and no job on a
-      # pull request builds iOS or macOS at all. So when the locks are not in
-      # git - which is where this commit leaves them, and why - a release run
-      # is the only thing that can produce a pair to commit. This hands them
-      # out so that decision can be made from real files.
+      # since #283 Swift Package Manager writes a `Package.resolved` into each
+      # Xcode workspace (the same file twice per platform). This job is the
+      # only place in this project's automation that runs either: both build
+      # scripts refuse a non-Darwin host outright, and no job on a pull
+      # request builds iOS or macOS at all. So when the locks are not in git -
+      # which is where this commit leaves them, and why - a release run is the
+      # only thing that can produce the files to commit. This hands them out
+      # so that decision can be made from real files.
       #
       # Deliberately the last steps in the job, and deliberately
       # `continue-on-error`. Everything above has already produced the DMG and

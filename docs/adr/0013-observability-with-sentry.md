@@ -958,18 +958,19 @@ gate it.
 9.30.0 is the floor: it fixed a native worker leaked per engine, reported by a
 BLE app with a headless engine — the home widget's shape (sentry-dart#3960).
 
-**10.0 has shipped**, and the reason to stay on 9 is narrower than it was.
+**10.0 has shipped**, and since #283 nothing holds the app on 9.
 Every floor 10 raises is already met here: Flutter 3.47.1 against its 3.44,
 Dart 3.13.1
 against 3.12, Android `minSdk` 29 against API 26, iOS 15.0 and macOS 12.0
 against 15 and 12. Nothing in the app is below the bar.
 
-Swift Package Manager was the last of them: 10 requires it because it drops
-CocoaPods for the native Cocoa SDK. The Apple builds use it since #283.
-`pubspec.yaml` turns it on for the project, a key Flutter reads before any
-machine's own setting, and a release build on GitHub's Macs built and started
-with it. The plugins that ship no Swift package, and the four engine pods, stay
-on CocoaPods beside it. So 10 is now a version bump plus the one line below.
+Swift Package Manager was the one requirement left: 10 needs it because it
+drops CocoaPods for the native Cocoa SDK. **Amended 2026-12-29, #283:** the
+Apple builds use it now. `pubspec.yaml` turns it on for the project, a key
+Flutter reads before any machine's own setting; a release build on GitHub's
+Macs built both platforms with it, and the macOS app started. The plugins that
+ship no Swift package, and the four engine pods, stay on CocoaPods beside it.
+So 10 is now a version bump plus the `enableLogs` line below.
 
 9.30.1 pins `jni` to 0.14.2 exactly. Measured rather than predicted
 (2026-10-09): the lockfile moves `jni` from 1.0.0 to 0.14.2 and
