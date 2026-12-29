@@ -25,9 +25,9 @@
 //
 //  * Whether the linker actually kept the symbols. That is the whole point of
 //    the release-time check; this one only pins the inputs.
-//  * Whether the pods end up embedded in the bundle. All this reads is that the
-//    Podfiles name them. That a pod's unity file includes every source is
-//    `hardnested_sources_wired_test.dart`'s.
+//  * Whether the pods end up embedded in the bundle. All this reads is the
+//    Podfiles, and that each podspec they point at exists. That a pod's unity
+//    file includes every source is `hardnested_sources_wired_test.dart`'s.
 //  * An entry point added to the C without a Dart caller, or the reverse.
 //    The release-time guard derives its list from the C, so it would cover the
 //    first; neither covers the second.

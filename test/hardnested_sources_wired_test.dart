@@ -29,7 +29,7 @@ void main() {
   const notShipped = {
     // Compiled by .github/scripts/check_faaccrack_engine.sh, with its own `main`.
     'faaccrack_abi_probe.c',
-    // The desktop front end, built by hand.
+    // The desktop front end: .github/scripts/check_ulcbrute_engine.sh, or by hand.
     'ulcbrute_cli.c',
   };
 

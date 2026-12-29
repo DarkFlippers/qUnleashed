@@ -10,12 +10,13 @@
 # these by name through DynamicLibrary.process(), which nothing in `flutter test`
 # can exercise: that suite never links a Mach-O.
 #
-# The rule it enforces is the one dyld will apply: for every architecture the
-# main executable is built for, each symbol must be exported by the executable or
-# by a framework that the bundle ships and the executable links, because one it
-# only ships is never loaded. Deliberately not "which binary": every library is a
-# framework of its own today, one of them was compiled into the executable before
-# that, and Dart cannot tell the difference.
+# The rule: for every architecture the main executable is built for, each symbol
+# must be exported by the executable or by a framework that the bundle ships and
+# the executable links, because one that nothing links is never loaded. (dyld
+# would also load what those frameworks link; no library here is wired that way.)
+# Deliberately not "which binary": every library is a framework of its own today,
+# one of them was compiled into the executable before that, and Dart cannot tell
+# the difference.
 #
 # `nm` reads the symbol table, while DynamicLibrary.process() resolves through
 # dyld's export trie. They agree for the artifact checked here, which is the
