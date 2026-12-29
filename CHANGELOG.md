@@ -29,6 +29,7 @@
 - Pixel Draw: **Editing an animation that could not be opened in full no longer deletes the frames that did not open** (by @mishamyte | PR #834 | Closes #831)
 - Pixel Draw: **Undo right after opening an animation no longer deletes its frames, and saving under a taken name asks first** (by @mishamyte | PR #837 | Closes #835, #836)
 - Pixel Draw: **Export asks before it replaces a file or animation of the same name** (by @mishamyte | PR #840 | Closes #839)
+- Diagnostics: **Crash reporting no longer runs a second program beside the app on Windows and Linux, and turning it on or off no longer holds up the window on Windows** (by @mishamyte | PR #841)
 - Archive: **On Android, the emulate page, the map and the infrared settings no longer close a file opened over them** (by @mishamyte | PR #812 | Closes #811)
 - Apps: **The update check follows the catalog mode, so no app is marked by mistake or left out** (by @mishamyte | PR #802 | Closes #801)
 - Editor: **Cut no longer loses text that is too long for the clipboard** (by @mishamyte | PR #814)
