@@ -30,3 +30,4 @@
 - Editor: **Cut no longer loses text that is too long for the clipboard** (by @mishamyte | PR #814)
 - Fixed: **A paste, a save or a download that fails says why** (by @mishamyte | PR #815 | Closes #224)
 - Tests: **The fake Flippers in the tests share one base** (by @mishamyte | PR #816 | Closes #267)
+- Connection: **With two Flippers on Bluetooth, disconnecting one really disconnects it, whichever connected first** (by @mishamyte | PR #818)
