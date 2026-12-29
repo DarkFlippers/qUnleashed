@@ -315,7 +315,7 @@ flutter:
   # says: Flutter reads this key before the machine's setting. It is also
   # Flutter's default since 3.44, and what `sentry_flutter` 10 requires.
   # Plugins that ship a Swift package are linked into the app; the rest, and
-  # the four engine pods in the Podfiles, stay on CocoaPods beside them.
+  # the native libraries in lib/modules/cpp, stay on CocoaPods beside them.
   # Off would also mean an older Firebase: its last CocoaPods release is
   # 12.19.3, while firebase_core pins 13.2.0 exactly for Swift Package
   # Manager. test/apple_spm_guard_test.dart holds this line. #283.

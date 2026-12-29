@@ -746,11 +746,10 @@ sibling call in `super_context_menu` is guarded with
 like.
 
 No disk-space reason is declared here, because none of Apple's four describes
-fetching a number and discarding it. Until #283 the symbol was also in
-`device_info_plus.framework` rather than the app's binary. Swift Package
-Manager now links the plugin into the app's executable, so the declaration is
-arguably this manifest's to make: the code sits in the app's own binary. Three ways out, in
-the order they are worth trying: guard that call in our fork of
+fetching a number and discarding it. Since #283 the symbol is in the app's
+executable rather than `device_info_plus.framework`, so the declaration is
+arguably this manifest's to make. Three ways out, in the order they are worth
+trying: guard that call in our fork of
 `super_native_extensions` (a pull request there plus a submodule bump here);
 `device_info_plus` 13, which the `win32` 6 chain will bring, may declare it;
 failing both, declaring `85F4.1` or `E174.1` is a statement whoever submits has
