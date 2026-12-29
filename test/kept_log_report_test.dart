@@ -6,7 +6,6 @@
 // sees the level a line is sent at or the scrub `_reportKept` does on the way.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/logging.dart';
-import 'package:qunleashed/services/telemetry/options.dart';
 import 'package:qunleashed/services/telemetry/scrub.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -50,20 +49,25 @@ void main() {
   });
 
   test(
-    'a scrubber that throws is counted, and what it held is not sent',
+    'a scrub that throws is counted, and what it held is not sent',
     () async {
       final seen = await captureSignals();
-
-      final out = scrubOrCount<SentryLog>(
-        'log',
-        () => throw StateError('the scrub broke'),
+      // Breadcrumb data is scrubbed in place, which an unmodifiable map
+      // refuses: a real way for `scrubEvent` to throw. Through the app's own
+      // hook, so one left calling the scrubber bare fails here.
+      final event = SentryEvent(
+        breadcrumbs: [
+          Breadcrumb(data: const {'path': r'C:\Users\Myte\badge.nfc'}),
+        ],
       );
+
+      final out = await appOptions().beforeSend!(event, Hint());
       await settleAndClose(seen, until: () => seen.metrics.isNotEmpty);
 
       expect(out, isNull);
       expect(seen.metric.name, 'telemetry.scrub_failed');
-      expect(seen.attributes, containsPair('kind', 'log'));
-      expect(seen.attributes, containsPair('error', 'StateError'));
+      expect(seen.attributes, containsPair('kind', 'event'));
+      expect(seen.attributes, containsPair('error', 'UnsupportedError'));
     },
   );
 }

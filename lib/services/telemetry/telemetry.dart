@@ -128,8 +128,8 @@ class Telemetry {
   ///
   /// The sample rates are read once, by `SentryFlutter.init`, so a replay
   /// switch that moved while the SDK is up is applied by taking it down and
-  /// bringing it back - `options.dart` says why not `SentryFlutter.replay`
-  /// yet. [_reconcile] compares
+  /// bringing it back - `options.dart` has the note on
+  /// `SentryFlutter.replay`. [_reconcile] compares
   /// against this to know whether that is needed, exactly as it compares
   /// `shareLogs` against [_running].
   ///
@@ -337,8 +337,9 @@ class Telemetry {
       }
       // After `tagScope`, which is the barrier: on Windows sentry_flutter 10
       // runs sentry-native's init on a worker, every native scope call waits
-      // for it, and that init is what writes the file. `version` makes a tag
-      // in every build that knows its version. `install_id.dart`.
+      // for it, and that init is what writes the file. Every shipped build
+      // has a tag to set - `version`, and `commit` from its defines - and a
+      // build with none reads without the wait. `install_id.dart`.
       if (installIdNeeded) {
         final id = await readNativeInstallId(plan.nativeDatabasePath);
         if (id != null) await nameInstall(id);
@@ -620,8 +621,9 @@ class Telemetry {
   /// unlabelled `[uncaught]`.
   void _reportKept(KeptLevel level, String body) {
     // One of the things that can leave something in the SDK's buffers, and so
-    // make the exit flush worth paying for. §2's two counters are the others.
-    // See [closeForExit].
+    // make the exit flush worth paying for. §2's two counters are the others;
+    // `telemetry.scrub_failed` is not, and is lost at a desktop quit when it
+    // is all there is. See [closeForExit].
     _batchedSinceStart = true;
     final text = Scrub.outbound(body);
     _guard('a kept log line was not sent', () async {
@@ -1177,7 +1179,7 @@ class Telemetry {
     if (settings.shareLogs == _running) {
       // The main switch agrees with reality. The replay one may not, and the
       // rates are read once at `init` - so the way to apply it is to bring the
-      // SDK down. `options.dart` says why not `SentryFlutter.replay` yet.
+      // SDK down. `options.dart` has the note on `SentryFlutter.replay`.
       //
       // `stop` and not a restart of its own: stopping leaves `_running` false
       // against a switch that still says on, which is the disagreement this

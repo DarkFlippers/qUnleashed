@@ -957,7 +957,7 @@ gate it.
 ### 7. `sentry_flutter` 10.10.0, moved from 9.30.1
 
 Every floor 10 raises is met here: Flutter 3.47.1 against its 3.44, Dart 3.13.1 against 3.12, Android
-`minSdk` 29 against API 26, iOS 15.0 and macOS 12.0 against 15 and 12.
+`minSdk` 29 against API 24, iOS 15.0 and macOS 12.0 against 15 and 12.
 
 Swift Package Manager was the one requirement left: 10 needs it because it
 drops CocoaPods for the native Cocoa SDK. **Amended 2026-12-29, #283:** the
@@ -978,8 +978,9 @@ What the move changed in the app:
   nothing - and every span the app makes goes through those two. Moving to
   `Sentry.startSpan` is a task of its own.
 - **`enableLogs` is gone**: 10 always sends Sentry Logs.
-- `beforeSendLog` and `beforeSendMetric` take a `Hint`, and the logger's
-  methods return nothing, so `_reportKept` no longer awaits them.
+- `beforeSendLog` takes a `Hint`, as does `beforeSendMetric`, which only the
+  tests set; and the logger's methods return nothing, so `_reportKept` no
+  longer awaits them.
 - `mask<T>()`, `unmask<T>()`, `maskCallback<T>()` and `attachViewHierarchy`
   are no longer experimental. The `// ignore:` lines went, and
   `attachViewHierarchy` is now set to false beside the rest of §6.1.
@@ -1007,12 +1008,12 @@ What else it changed:
 - **Windows starts sentry-native on a worker** since 10.6.0, so the platform
   thread no longer freezes during it or during a close, and a native crash
   before that start finishes is not caught. The app still waits for it once,
-  at launch: `tagScope` awaits a native `setTag`, which queues behind the
+  at launch and before the first frame: `tagScope` awaits a native `setTag`, which queues behind the
   start, and the install-ID read relies on that (`install_id.dart`).
 - **Android and iOS send an `app.start` transaction** on every cold start, as
   a root of its own: 10 removed `enableStandaloneAppStartTracing`, and it is
   on whenever tracing is. One more transaction per launch against §8.
-- Native failed-request capture on Android and Apple is opt-in in 10, and not
+- Native failed-request capture on iOS and macOS is opt-in in 10, and not
   turned on: the app's HTTP is `dart:io`, which it never saw.
 - Error sampling runs after `beforeSend`; `sampleRate` is unset, so nothing is
   sampled out either way.
@@ -1210,8 +1211,8 @@ continuous profiler that is experimental and covers the same two.
   `flushTimeoutMillis` TODO. `AppShutdown` closes the SDK before the window
   goes, so a desktop quit gets its last lines out. In 9 nothing else did. 10's
   `SentryWidgetsBindingObserver` flushes the buffers on every `inactive` and
-  `paused` - 9 did so only without `SentryNavigatorObserver`, which §2
-  installs - so a phone sent to the background drains them too, and a desktop
+  `paused` - 9 flushed only on `inactive`, and only without
+  `SentryNavigatorObserver`, which §2 installs - so a phone sent to the background drains them too, and a desktop
   window drains them each time it loses focus. The headless isolate
   `widgetMain()` starts never reaches `_runApp`, so it has no flush on any
   platform. Issues are unbatched and unaffected.

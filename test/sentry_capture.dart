@@ -24,11 +24,9 @@ import 'telemetry_sinks.dart';
 /// The project a test reports to, which no test reads back.
 const String _testDsn = 'https://key@o0.ingest.sentry.io/0';
 
-/// The trace lifecycle the app runs, read from `configureOptions` rather than
-/// copied. Under 10's default no span is made at all, so a hub brought up
-/// here with another one than the app's would test spans the app never
-/// sends - or pass while the app sends none.
-SentryTraceLifecycle get appTraceLifecycle {
+/// Options as `configureOptions` leaves them, for a test that runs one of
+/// the app's hooks, or reads one of its settings, rather than a copy of it.
+SentryFlutterOptions appOptions() {
   final options = SentryFlutterOptions();
   configureOptions(
     options,
@@ -39,8 +37,13 @@ SentryTraceLifecycle get appTraceLifecycle {
       stamp: fakeStamp('0.0.0', '1', BuildChannel.local),
     ),
   );
-  return options.traceLifecycle;
+  return options;
 }
+
+/// The trace lifecycle the app runs. Under 10's default no span is made at
+/// all, so a hub brought up here with another one than the app's would test
+/// spans the app never sends - or pass while the app sends none.
+SentryTraceLifecycle get appTraceLifecycle => appOptions().traceLifecycle;
 
 /// A transport that accepts everything and sends nothing.
 class NowhereTransport implements Transport {

@@ -619,7 +619,13 @@ void main() {
         await transaction.finish();
         await Sentry.close();
 
-        final child = scrubTransaction(sent.single).childSpans.single;
+        // Through the app's own hook, so one that drops or skips the scrub
+        // fails here as well as a scrub that misses.
+        final scrubbed = await appOptions().beforeSendTransaction!(
+          sent.single,
+          Hint(),
+        );
+        final child = scrubbed!.childSpans.single;
         expect(child['description'], r'reading ~\<name>.nfc');
         final data = child['data'] as Map<String, dynamic>;
         expect(data['path'], r'~\<name>.nfc');

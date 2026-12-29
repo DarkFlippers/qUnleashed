@@ -352,9 +352,10 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   options.addInAppInclude('flipperlib');
   options.addInAppInclude('dartufbt');
 
-  // The SDK's own diagnostics follow QLOG in a debug run, so one told to be
-  // quiet is quiet. A release build hears nothing from them whatever this
-  // says: since 10 the SDK compiles its logger out there.
+  // The SDK's own diagnostics follow QLOG rather than the build type, so a
+  // debug run told to be quiet is quiet. Since 10 the Dart half is compiled
+  // out of a release build, so there this reaches only the native SDKs,
+  // which still print when told to.
   options.debug = LogService.printing;
 }
 

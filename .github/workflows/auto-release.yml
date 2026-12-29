@@ -314,10 +314,11 @@ jobs:
           # fetch-depth: see build-android.
           fetch-depth: 0
 
-      # Linux needs one too, for the same reason Windows does and not for
-      # Gradle: `jni` is in linux/flutter/generated_plugins.cmake. This was
-      # invisible while Linux shared the Android job, which had a JDK for
-      # Gradle - splitting the jobs is what made it this job's problem.
+      # Linux sets one up for the same reason Windows does, and not for
+      # Gradle: `jni` is in linux/flutter/generated_plugins.cmake. While a
+      # missing JDK still failed the configure step, under sentry_flutter 9,
+      # that stayed hidden as long as Linux shared the Android job, which had
+      # one for Gradle.
       #
       # Microsoft's build on arm64. The x64 image carries a Temurin of its own
       # and downloads nothing; the arm64 one does not, so every run asked

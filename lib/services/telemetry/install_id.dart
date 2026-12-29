@@ -56,7 +56,8 @@ const String _nativeDefaultDatabase = '.sentry-native';
 /// scope call queues behind it, so a `setTag` that has returned means init
 /// has, and the file is whole - sentry-native writes it in place, so before
 /// that it could exist and be empty. Linux inits on the calling isolate.
-/// `sentry__run_load_installation_id` keeps a UUIDv4 on line 1 and the
+/// `sentry__run_load_installation_id` keeps the ID on line 1 - a UUIDv4,
+/// as no integration of sentry_flutter's supplies one of its own - and the
 /// DSN's public key on line 2, and writes a new UUID when the key differs.
 /// Line 2 is not checked here, so this trusts that rewrite to have landed. The
 /// format is documented in sentry-native's own `sentry_database.h` but is not
