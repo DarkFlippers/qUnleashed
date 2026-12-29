@@ -162,6 +162,22 @@ void main() {
       expect(at(0, 1), 1, reason: 'the oldest strokes fell off the stack');
     });
 
+    // What opening an animation does, so that Undo stops there.
+    test('ends at the canvas as it is once the history is cleared', () {
+      tap(1, 1);
+      tap(2, 2, pointer: 2);
+      paint.undo();
+      var told = 0;
+      paint.addListener(() => told++);
+
+      paint.clearHistory();
+
+      expect(paint.canUndo, isFalse);
+      expect(paint.canRedo, isFalse);
+      expect(at(1, 1), 1);
+      expect(told, 1, reason: 'the two buttons are drawn from this');
+    });
+
     // The stack holds copies. Sharing the buffers would mean the next stroke
     // edited the history along with the canvas.
     test('is not edited by what happens after it', () {
