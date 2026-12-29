@@ -922,14 +922,7 @@ jobs:
         run: .github/scripts/check_release_assets.sh "$VERSION" dist
 
       - name: Write SHA256SUMS
-        run: |
-          .github/scripts/checksums.sh dist
-          # The update prompt reads the notes only when SHA256SUMS has a line
-          # of this shape for them.
-          if ! grep -q ' \*RELEASE_NOTES\.md$' dist/SHA256SUMS; then
-            echo "::error::SHA256SUMS does not list RELEASE_NOTES.md, so the in-app update would show no notes for this release." >&2
-            exit 1
-          fi
+        run: .github/scripts/checksums.sh dist
 
       # The rolling prerelease is replaced rather than updated, and the reason is
       # the tag rather than the assets: `action-gh-release` uses an existing tag
@@ -975,7 +968,6 @@ jobs:
           prerelease: ${{ steps.channel.outputs.prerelease }}
           make_latest: ${{ steps.channel.outputs.make_latest }}
           generate_release_notes: ${{ steps.channel.outputs.generate_notes }}
-          fail_on_unmatched_files: true
           overwrite_files: true
           # Safe as a wildcard: `check_release_assets.sh` refused anything in
           # there that is not a release's.

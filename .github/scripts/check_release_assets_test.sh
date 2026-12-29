@@ -71,25 +71,20 @@ dist 0.20.1-dev.121490
 run 0 "a whole dev build passes" 0.20.1-dev.121490 "$TMP/dist"
 
 missed=""
+dist 0.20.0
 while IFS= read -r name; do
-  dist 0.20.0
   rm "$TMP/dist/$name"
   if out="$(bash "$SCRIPT" 0.20.0 "$TMP/dist" 2>&1)" ||
-     ! grep -Fxq "::error::The release has no $name." <<<"$out"; then
+     [[ "$(grep '^::error::' <<<"$out")" != "::error::The release has no $name." ]]; then
     missed+="$name"$'\n'
   fi
+  : > "$TMP/dist/$name"
 done < <(release_files 0.20.0)
 if [[ -z "$missed" ]]; then
-  pass "a release without any one of its files is refused, by name"
+  pass "a release without any one of its files is refused, for that file only"
 else
-  fail "missing, and not reported" "$missed"
+  fail "missing, and not what was reported" "$missed"
 fi
-
-# The two cases of #45.
-dist 0.20.0
-rm "$TMP/dist/qunleashed_0.20.0_linux_arm64.deb"
-run 1 "one architecture's package missing is refused" 0.20.0 "$TMP/dist"
-says_only "and named" "The release has no qunleashed_0.20.0_linux_arm64.deb."
 
 dist 0.20.0
 : > "$TMP/dist/qunleashed_0.20.0_android.aab"
