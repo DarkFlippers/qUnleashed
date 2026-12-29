@@ -74,27 +74,8 @@ void main() {
       expect(requested, ['.sentry-native/installation_id']);
     });
 
-    test('a file written after the read began is still read', () async {
-      // On Windows 10 runs sentry-native's init on a worker and returns
-      // before it is done, so on a first launch the file comes later.
-      final folder = nativeDatabase(null);
-
-      final read = readNativeInstallId(folder);
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      File('$folder/installation_id').writeAsStringSync(nativeIdFile);
-
-      expect(await read, nativeId);
-      expect(keptLines, isEmpty, reason: 'a read that worked says nothing');
-    });
-
     test('a missing file is no ID, and says so at caught', () async {
-      expect(
-        await readNativeInstallId(
-          nativeDatabase(null),
-          patience: Duration.zero,
-        ),
-        isNull,
-      );
+      expect(await readNativeInstallId(nativeDatabase(null)), isNull);
       expect(keptAbout('no sentry-native install id'), isNotEmpty);
       expect(keptLevels, everyElement(KeptLevel.caught));
     });

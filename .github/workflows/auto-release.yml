@@ -315,12 +315,7 @@ jobs:
           fetch-depth: 0
 
       # Linux needs one too, for the same reason Windows does and not for
-      # Gradle: `sentry_flutter` depends on `jni`, which is in
-      # linux/flutter/generated_plugins.cmake. 0.14.2, which sentry_flutter 9
-      # pinned, called `find_package(JNI REQUIRED COMPONENTS JVM)`, so without a
-      # JDK the configure step failed before anything was compiled. 1.3.0 only
-      # looks, and leaves its desktop library out without one - which nothing
-      # here loads, so this keeps the bundle the same either way. This was
+      # Gradle: `jni` is in linux/flutter/generated_plugins.cmake. This was
       # invisible while Linux shared the Android job, which had a JDK for
       # Gradle - splitting the jobs is what made it this job's problem.
       #
@@ -362,8 +357,6 @@ jobs:
       # libcurl4-openssl-dev is sentry-native's, which sentry_flutter builds
       # from source during the Flutter build: libcurl is its Linux transport
       # (`find_package(CURL REQUIRED)`, which is where this job once stopped).
-      # zlib was crashpad's, and Breakpad, sentry_flutter 10's backend, needs
-      # none.
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
@@ -437,8 +430,7 @@ jobs:
       # without one; this keeps the bundle the same either way. The runner
       # image happens to ship one, but an image default is
       # not something a build should rest on, and this pins the same version the
-      # Android job does. ADR 0013 Consequences listed "a JDK on the Windows
-      # runner" as a thing to verify: it is required, and this is it.
+      # Android job does.
       - name: Set up Java
         uses: actions/setup-java@v4
         with:

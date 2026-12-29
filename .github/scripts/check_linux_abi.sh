@@ -344,12 +344,9 @@ check_artifact() {
     die "Could not list the files under $bundle."
   fi
 
-  # Programs the app starts rather than loads. None ships today: up to
-  # sentry_flutter 9 the crash handler was one, which the app spawned to write
-  # a native crash's minidump, and 10 catches crashes inside the app's own
-  # process instead (Breakpad). Without its execute bit that spawn failed with
-  # EACCES on every start; the build said nothing, and the app's only trace
-  # was a `failed to spawn` line on stderr (#625). This stays for the next one.
+  # Programs the app starts rather than loads. None ships today; sentry_flutter
+  # 9's crash handler was one, and shipped without its execute bit (#625).
+  # This stays for the next one.
   #
   # A program is an ELF image whose name is not a library's - `.so`, or `.so`
   # and a version, at its end - anywhere in the bundle but the app binary:
@@ -361,7 +358,6 @@ check_artifact() {
   # since a program that cannot start on the floor is the same failure one
   # process later.
   local -a libraries=() programs=()
-  local -A is_program=()
   local line answer
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
@@ -388,7 +384,6 @@ check_artifact() {
       "that needs its execute bit is unknown. Refusing to pass."
     ((answer == 0)) || continue
     programs+=("$line")
-    is_program[$line]=1
   done <<<"$listed"
 
   # The bundle always ships libflutter_linux_gtk.so beside the plugin
@@ -399,13 +394,11 @@ check_artifact() {
     "The bundle layout changed; this guard would check almost nothing." \
     "Fix its find before trusting a green build."
 
-  local program
-
   # The mode, not `-x`: that asks whether whoever runs this guard may execute
   # the file, and root may whenever anyone may. What ships is the mode, and
   # the user who starts the app is not always the file's owner - a package
   # installs it as root's - so all three bits are required.
-  local mode
+  local mode program
   for program in "${programs[@]}"; do
     mode="$(stat -c %a -- "$program")" ||
       die "Could not read the mode of $program."
@@ -589,8 +582,8 @@ esac
 
 ((failures == 0)) || die \
   "The Linux build would not start on the floor this project supports, a" \
-  "program the app starts is missing from it or may not start, or it holds a" \
-  "link - the faults above say which." \
+  "program the app starts may not start, or it holds a link - the faults" \
+  "above say which." \
   "See the header of this script, #280 and #625."
 
 echo "Linux ABI floor holds."

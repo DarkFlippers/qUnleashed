@@ -1,10 +1,9 @@
 // What one `guarded()` failure becomes, and the one thing it must not be.
 //
 // ADR 0013 §6 turns on a fact about the SDK: replay keys on an event with a
-// non-empty `exceptions` list (`ReplayIntegration` in 10). It flushes the
-// replay buffer on both platforms, and on iOS it also converts the session to
-// a recorded one,
-// so the rest of the run keeps uploading. `_reportGuarded` is wired against
+// non-empty `exceptions` list. It flushes the replay buffer on both
+// platforms, and on iOS it also converts the session to a recorded one, so
+// the rest of the run keeps uploading. `_reportGuarded` is wired against
 // every `guarded()` call site in the app, so while it sent an exception event,
 // every handled and recovered-from failure uploaded a replay - against §8's
 // `sessionSampleRate: 0`, and against what `diagnosticsReplaySubtitle` tells

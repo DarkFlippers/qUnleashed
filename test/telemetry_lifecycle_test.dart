@@ -536,7 +536,6 @@ void main() {
       // Not the SDK's own 1000 and 30; `options.dart` says why. #771
       expect(options.maxSpans, 500);
       expect(options.maxCacheItems, 100);
-      expect(options.attachViewHierarchy, isFalse);
       // 10's default makes every span the app starts a no-op. `options.dart`.
       expect(options.traceLifecycle, SentryTraceLifecycle.static);
       expect(options.enableFramesTracking, isFalse);

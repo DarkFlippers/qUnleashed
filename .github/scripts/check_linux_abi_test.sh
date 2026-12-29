@@ -462,15 +462,14 @@ expect_red "a program with .so inside its name, or ending in so, is a program" \
   "lib/helper_also is a program without its execute bit" \
   -- 2.72.4 "$ON_FLOOR"
 
-# No program at all is the real bundle's shape, and is not a reason to
-# refuse it - nor to claim something was checked.
+# No program at all is the real bundle's shape, and passes (the green case
+# above) without claiming something was checked.
 SUT_BUNDLE="$BUNDLE"
-if ! out="$(run 2.72.4 "$ON_FLOOR")"; then
-  fail "a bundle with no program passes" "$out"
-elif grep -qF "Programs checked" <<<"$out"; then
+out="$(run 2.72.4 "$ON_FLOOR")" || true
+if grep -qF "Programs checked" <<<"$out"; then
   fail "a bundle with no program names none" "$out"
 else
-  pass "a bundle with no program passes, and names none"
+  pass "a bundle with no program names none"
 fi
 
 # Tab completion adds a trailing slash, and a bundle can be reached through a

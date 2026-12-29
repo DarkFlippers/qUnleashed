@@ -607,18 +607,7 @@ void main() {
         //
         // `spans` is what `scrubEvent` cannot reach, and it is where every
         // `traced` fact and every HTTP target lives.
-        final sent = <SentryTransaction>[];
-        await Sentry.init((options) {
-          options.dsn = 'https://key@o0.ingest.sentry.io/0';
-          options.tracesSampleRate = 1.0;
-          options.traceLifecycle = appTraceLifecycle;
-          options.transport = NowhereTransport();
-          options.beforeSendTransaction = (transaction, hint) {
-            sent.add(scrubTransaction(transaction));
-            return transaction;
-          };
-        });
-        addTearDown(Sentry.close);
+        final sent = await captureTransactions();
 
         final transaction = Sentry.startTransaction('ext-read', 'storage.read');
         final span = transaction.startChild('storage.read')
@@ -630,7 +619,7 @@ void main() {
         await transaction.finish();
         await Sentry.close();
 
-        final child = sent.single.childSpans.single;
+        final child = scrubTransaction(sent.single).childSpans.single;
         expect(child['description'], r'reading ~\<name>.nfc');
         final data = child['data'] as Map<String, dynamic>;
         expect(data['path'], r'~\<name>.nfc');

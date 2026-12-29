@@ -135,9 +135,6 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   // the highest-volume outbound channel in the feature - was held by a
   // single `Scrub.outbound` call in `_reportKept`, and span text by
   // per-call-site discipline.
-  //
-  // Each through [scrubOrCount], for what a throw does since 10: the SDK
-  // drops what was being scrubbed and says so nowhere a release build sees.
   options.beforeSend = (event, hint) =>
       scrubOrCount('event', () => scrubEvent(event));
   options.beforeSendTransaction = (transaction, hint) =>
@@ -151,9 +148,6 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   // go through, and the HTTP span in `telemetry.dart` - so this keeps them as
   // the transactions they were. Moving to `Sentry.startSpan` is a task of its
   // own. ADR 0013 §7.
-  //
-  // Sentry Logs, which §2 feeds from `LogService`'s kept entries, need no
-  // line here any more: 10 took `enableLogs` away and always sends them.
   options.traceLifecycle = SentryTraceLifecycle.static;
 
   // §8: everything at 100%, revisited after a month of real volume. The
@@ -367,12 +361,13 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
 /// [scrub], or null when it throws, counted as `telemetry.scrub_failed`.
 ///
 /// A send hook that throws makes 10 drop the event, the transaction or the log
-/// it was handed - 9 sent it unscrubbed, which was the worse of the two - and
-/// the SDK tells only its own logger, which a release build compiles out. So
-/// the drop stays, and is counted: as a metric and not a kept line, which
-/// would come straight back through `beforeSendLog`. [kind] says which of the
-/// three, and the error's type says what went wrong without its message,
-/// which is what was being scrubbed.
+/// it was handed - 9 sent it unscrubbed, which was the worse of the two. The
+/// SDK counts the drop in its client reports as `before_send`, which says
+/// nothing of why, and tells the why only to its own logger, which a release
+/// build compiles out. So the drop stays, and is counted with its why: as a
+/// metric and not a kept line, which would come straight back through
+/// `beforeSendLog`. [kind] says which of the three, and the error's type says
+/// what went wrong without its message, which is what was being scrubbed.
 T? scrubOrCount<T>(String kind, T Function() scrub) {
   try {
     return scrub();

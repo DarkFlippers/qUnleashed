@@ -124,10 +124,8 @@ once and is not in this phase.
 
 What is left of the phase is the `FlipperRpcObserver` PR in flipperlib, §3.
 
-Three things about it are uncomfortable and are written down rather than
-smoothed over. `privacy.mask<T>()` was `@experimental` in 9.30.1, so every call
-carried `// ignore: experimental_member_use`; 10 made it stable and the ignores
-went with the bump (§7). Masking by widget type means
+Two things about it are uncomfortable and are written down rather than
+smoothed over. Masking by widget type means
 `telemetry/options.dart` imports three pages for their types, pointing a
 service at the UI; the alternative, `SentryMask` in the pages, puts the SDK
 outside this folder and breaks §2. And the first version of this shipped with
@@ -958,11 +956,7 @@ gate it.
 
 ### 7. `sentry_flutter` 10.10.0, moved from 9.30.1
 
-9.30.0 was the floor: it fixed a native worker leaked per engine, reported by a
-BLE app with a headless engine — the home widget's shape (sentry-dart#3960).
-
-**Amended 2026-12-29: the app is on 10.10.0.** Every floor 10 raises is met
-here: Flutter 3.47.1 against its 3.44, Dart 3.13.1 against 3.12, Android
+Every floor 10 raises is met here: Flutter 3.47.1 against its 3.44, Dart 3.13.1 against 3.12, Android
 `minSdk` 29 against API 26, iOS 15.0 and macOS 12.0 against 15 and 12.
 
 Swift Package Manager was the one requirement left: 10 needs it because it
@@ -989,8 +983,12 @@ What the move changed in the app:
 - `mask<T>()`, `unmask<T>()`, `maskCallback<T>()` and `attachViewHierarchy`
   are no longer experimental. The `// ignore:` lines went, and
   `attachViewHierarchy` is now set to false beside the rest of §6.1.
+- **A send hook that throws drops what it held.** 9 sent it unscrubbed; 10
+  drops it, and says why only to its own logger, which a release build
+  compiles out. `scrubOrCount` keeps the drop and counts it as
+  `telemetry.scrub_failed`, with the error's type.
 
-What it changed without a line of code:
+What else it changed:
 
 - **Windows and Linux catch native crashes with Breakpad**, 10's default, in
   the crashed process itself, instead of a `crashpad_handler` process beside
@@ -1006,10 +1004,11 @@ What it changed without a line of code:
   `SENTRY_NATIVE_BACKEND=crashpad` at build time is the way back, with zlib
   back on the Linux runner and the handler required by name again in
   `check_linux_abi.sh`.
-- **Windows starts sentry-native on a worker** since 10.6.0, so the window no
-  longer waits for it - the freeze it caused at start and at every close is
-  gone - and a native crash before that start finishes is not caught.
-  `readNativeInstallId` waits for the file that start writes.
+- **Windows starts sentry-native on a worker** since 10.6.0, so the platform
+  thread no longer freezes during it or during a close, and a native crash
+  before that start finishes is not caught. The app still waits for it once,
+  at launch: `tagScope` awaits a native `setTag`, which queues behind the
+  start, and the install-ID read relies on that (`install_id.dart`).
 - **Android and iOS send an `app.start` transaction** on every cold start, as
   a root of its own: 10 removed `enableStandaloneAppStartTracing`, and it is
   on whenever tracing is. One more transaction per launch against §8.
@@ -1022,17 +1021,12 @@ What it changed without a line of code:
   SDK's; crash-free rates there go up from this build without anything being
   fixed. The event itself is still `fatal`. Windows and Linux sessions are
   sentry-native's and never saw a Dart error.
-- **A send hook that throws drops what it held.** 9 sent it unscrubbed; 10
-  drops it and tells only its own logger, which a release build compiles out.
-  `scrubOrCount` keeps the drop and counts it as `telemetry.scrub_failed`.
 - The native SDKs: Cocoa 9.38.0 from 8.58.4, Android 8.69.1 from 8.56.0,
   sentry-native 0.17.8 from 0.16.6.
 
 10 also has `SentryFlutter.replay` - start, stop, pause and resume a recording
 without a restart. The replay switch still restarts the SDK; moving it onto
-those is a task of its own. The feedback widgets do not come up at all - §1
-took the "send to developers" action out, because sending is not something
-the user does.
+those is a task of its own.
 
 ### 8. Sampling
 

@@ -169,7 +169,6 @@ Future<CapturedSignals> captureSignals() async {
   final seen = CapturedSignals();
   await Sentry.init((options) {
     options.dsn = _testDsn;
-    options.traceLifecycle = appTraceLifecycle;
     options.transport = NowhereTransport();
     options.beforeSendLog = (log, hint) {
       seen.logs.add(log);

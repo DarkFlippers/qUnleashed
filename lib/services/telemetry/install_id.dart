@@ -50,11 +50,12 @@ const String _nativeDefaultDatabase = '.sentry-native';
 /// The installation ID sentry-native keeps in [databasePath], or null when it
 /// cannot be read. **Never throws.**
 ///
-/// Read after the SDK is up, because sentry-native's init is what makes the
-/// file - and waited for, up to [patience], because on Windows that init runs
-/// on a worker 10 does not wait for (`sentry_native_worker.dart`, since
-/// 10.6.0), so a first launch can get here before the file exists. Linux inits
-/// on the calling isolate and finds it at once, as does every later launch.
+/// Read after `tagScope`, because sentry-native's init is what makes the
+/// file, and on Windows sentry_flutter 10 runs that init on a worker it does
+/// not wait for (`sentry_native_worker.dart`, since 10.6.0). Every native
+/// scope call queues behind it, so a `setTag` that has returned means init
+/// has, and the file is whole - sentry-native writes it in place, so before
+/// that it could exist and be empty. Linux inits on the calling isolate.
 /// `sentry__run_load_installation_id` keeps a UUIDv4 on line 1 and the
 /// DSN's public key on line 2, and writes a new UUID when the key differs.
 /// Line 2 is not checked here, so this trusts that rewrite to have landed. The
@@ -77,19 +78,11 @@ const String _nativeDefaultDatabase = '.sentry-native';
 /// A file that is missing or is not in this shape is logged at `caught`: what
 /// the Dart side sends still goes, without a user, as it did before. Once per
 /// start, which is a launch or a turn of the switch.
-Future<String?> readNativeInstallId(
-  String? databasePath, {
-  Duration patience = const Duration(seconds: 5),
-}) async {
+Future<String?> readNativeInstallId(String? databasePath) async {
   final folder = databasePath ?? _nativeDefaultDatabase;
-  final file = File('$folder/installation_id');
-  final deadline = DateTime.now().add(patience);
-  while (!await file.exists() && DateTime.now().isBefore(deadline)) {
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-  }
   String reason;
   try {
-    final text = await file.readAsString();
+    final text = await File('$folder/installation_id').readAsString();
     final id = _uuid.matchAsPrefix(text)?[0];
     if (id != null) return id;
     reason = 'the file does not start with a UUID';

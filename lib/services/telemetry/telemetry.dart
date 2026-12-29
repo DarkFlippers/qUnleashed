@@ -335,9 +335,10 @@ class Telemetry {
           '${settings.loaded ? 'the store refused it' : 'the store would not open'}',
         );
       }
-      // After `_init`, because the scope it goes on is the one `_init` made.
-      // sentry-native's init is what writes the file, and on Windows it can
-      // still be running here; `readNativeInstallId` waits for it.
+      // After `tagScope`, which is the barrier: on Windows sentry_flutter 10
+      // runs sentry-native's init on a worker, every native scope call waits
+      // for it, and that init is what writes the file. `version` makes a tag
+      // in every build that knows its version. `install_id.dart`.
       if (installIdNeeded) {
         final id = await readNativeInstallId(plan.nativeDatabasePath);
         if (id != null) await nameInstall(id);
@@ -487,9 +488,9 @@ class Telemetry {
   /// `sentry_close()`, which flushes and joins sentry-native's transport
   /// worker under its own two-second shutdown timeout. A synchronous call
   /// cannot be interrupted by `Future.timeout` - the timer cannot even fire
-  /// while it runs - so the caller's budget does not bound it. On Windows 10
-  /// runs it on a worker and waits up to five seconds, which a budget does
-  /// bound. Paying either on every quit to drain a batcher that is provably
+  /// while it runs - so the caller's budget does not bound it. On Windows
+  /// sentry_flutter 10 runs it on a worker and waits up to five seconds,
+  /// which a budget does bound. Paying either on every quit to drain a batcher that is provably
   /// empty is the wrong trade, and skipping it leaves the exit exactly as it
   /// was before the flush existed.
   ///
@@ -525,16 +526,10 @@ class Telemetry {
   Future<void> _tearDown() async {
     try {
       await _shutdown();
-      // The recorder's hook did not come off with the SDK in 9:
-      // `ReplayIntegration` registered an `onBuild` callback into a **static**
-      // list on `SentryScreenshotWidget` and never unregistered, and
-      // `Sentry.close()` did not clear that list. 10's `close()` takes its own
-      // hook off; this stays as the backstop, and also clears the widget's
-      // status. Left alone in 9, turning sharing off kept the dead options
-      // graph alive for the process - the DSN, every masking rule, all three
-      // `beforeSend` closures - and fired `setReplayConfig` at a closed SDK
-      // once per rotation. Nothing left the device, but holding the DSN and
-      // the privacy rules after the user said no is the wrong thing to keep.
+      // A backstop. In 9 the recorder's `onBuild` hook stayed in this static
+      // list after `Sentry.close()`, holding the DSN and every masking rule
+      // after the user said no; 10's `close()` takes its own hook off. This
+      // also clears the widget's status.
       //
       // Only on the success path: a shutdown that failed may leave the native
       // recorder up, and taking its hook off would then be the lie this
@@ -780,20 +775,16 @@ class Telemetry {
   /// `captureException` to several hundred catch sites.
   ///
   /// **An event with a message, and deliberately not an exception event.**
-  /// The SDK keys replay on an event with a non-empty `exceptions` list
-  /// (`ReplayIntegration` in 10, `ReplayEventProcessor` in 9): it flushes the
-  /// replay buffer and converts the session to a recorded one, so the rest of
-  /// the run keeps uploading, up to an hour of it. This
+  /// The SDK keys replay on an event with a non-empty `exceptions` list: it
+  /// flushes the replay buffer and converts the session to a recorded one, so
+  /// the rest of the run keeps uploading, up to an hour of it. This
   /// sink stands against every `guarded()` call site in the app - around a
   /// hundred and fifty of them - so as an exception event it made every
   /// handled, recoverable failure upload a replay, which §8 sets
   /// `sessionSampleRate: 0` precisely to prevent and which
   /// `diagnosticsReplaySubtitle` tells the user does not happen. #332 fixed
-  /// the loudest call site; this is the mechanism behind it. In 9 no filter
-  /// downstream could take it back - event processors ran before
-  /// `beforeSend`. 10 decides after `beforeSend`, so one could now, and the
-  /// lever stays here anyway: at the call, one place, rather than a rule over
-  /// every event. #333.
+  /// the loudest call site; this is the mechanism behind it, and the lever is
+  /// the call rather than a filter - ADR 0013 §6 has why. #333.
   ///
   /// `captureMessage` is the obvious candidate and is the wrong one: it takes
   /// no stack trace. `captureEvent` with one keeps the frames - the SDK parses
