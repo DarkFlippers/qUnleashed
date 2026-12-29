@@ -9115,14 +9115,76 @@
     }
   },
 
-  "seedSkippedLines": "{count, plural, one{{count} note on this capture} other{{count} notes on this capture}}",
-  "@seedSkippedLines": {
-    "description": "How many remarks the parser made about the capture file - a line it could not read, a hop it dropped for repeating the one before it, or a count that disagrees with the file.",
+  "seedHopsMissing": "The file lists {listed} hops, but only {read} could be read. If no seed is found, capture the remote again.",
+  "@seedHopsMissing": {
+    "description": "Warning on a capture whose file is damaged, shown before the search. TRANSLATORS: {listed} and {read} are any numbers, so word it to fit all of them, as in 'hops listed: 10, hops read: 7'.",
+    "placeholders": {
+      "listed": {
+        "type": "int"
+      },
+      "read": {
+        "type": "int"
+      }
+    }
+  },
+
+  "seedFileDamaged": "This file looks damaged. If no seed is found, capture the remote again.",
+  "@seedFileDamaged": {
+    "description": "Warning on a capture whose file has a line that cannot be read, or lines that contradict each other. The search can still be started."
+  },
+
+  "seedRepeatedHops": "{count, plural, one{{count} repeated hop was left out. The search does not need it.} other{{count} repeated hops were left out. The search does not need them.}}",
+  "@seedRepeatedHops": {
+    "description": "Remark on a capture whose file has the same hop twice in a row. Nothing is wrong: it says why the page counts fewer hops than the file.",
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
+  },
+
+  "seedNotACapture": "This file was not made by the Seed Capturer app.",
+  "@seedNotACapture": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'. Seed Capturer is the name of an app on the Flipper."
+  },
+
+  "seedNewerFile": "This file is from a newer version of the Seed Capturer app. Update qUnleashed to read it.",
+  "@seedNewerFile": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'. Seed Capturer is the name of an app on the Flipper."
+  },
+
+  "seedUnknownRemote": "qUnleashed cannot recover this kind of remote: {remote}. A newer version may be able to.",
+  "@seedUnknownRemote": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'. TRANSLATORS: {remote} is the remote's brand as the file names it, and is not translated. Nice is a brand of gate openers. A protocol can follow it, as in 'Genius, KeeLoq'.",
+    "placeholders": {
+      "remote": {
+        "type": "String",
+        "example": "Nice"
+      }
+    }
+  },
+
+  "seedTwoRemotes": "This file holds two different remotes. Capture one remote at a time.",
+  "@seedTwoRemotes": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'."
+  },
+
+  "seedTooFewHops": "A search needs at least {needed} different hops, and this file has {count}. Capture the remote again and press it several times.",
+  "@seedTooFewHops": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'. TRANSLATORS: {needed} is currently 2, and {count} is 0 or 1.",
+    "placeholders": {
+      "needed": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "seedUnusableFile": "This file is damaged. Capture the remote again.",
+  "@seedUnusableFile": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'."
   },
 
   "seedLoading": "Reading the capture…",

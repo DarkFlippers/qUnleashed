@@ -9,6 +9,7 @@ import '../../../../services/guarded.dart';
 import '../../../../services/localization/l10n.dart';
 import '../../../../theme/theme.dart';
 import 'faaccrack_recoverer.dart';
+import 'seed_capture_format.dart';
 import 'seed_controller.dart';
 import 'seed_models.dart';
 import 'seed_sub_file.dart';
@@ -276,18 +277,12 @@ class _SeedPageState extends State<SeedPage> {
             children: [
               // Before anything else: three operations can fail, and until this
               // existed each of them left the page looking exactly as it had.
-              if (_controller.error != null) ...[
-                _Banner(_failureText(context, _controller.error!)),
-                const SizedBox(height: 12),
-              ],
-              // A capture that would not parse has no card to hang its reasons
-              // off, and those reasons are the actionable half - "unknown
-              // Manufacturer Nice" tells the user what to do, a red line does
-              // not.
-              if (_controller.capture == null &&
-                  _controller.captureWarnings.isNotEmpty) ...[
-                for (final warning in _controller.captureWarnings)
-                  _Hint(warning),
+              if (_controller.error case final error?) ...[
+                _Banner(_failureText(context, error)),
+                // The half the user can act on: the banner says that the
+                // capture cannot be used, and this says why.
+                if (error == SeedFailure.unreadableCapture)
+                  _Hint(_refusalText(context.l10n, _controller.captureNotes)),
                 const SizedBox(height: 12),
               ],
               if (_controller.stage == SeedStage.loading) ...[
@@ -327,44 +322,38 @@ class _CaptureCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final l10n = context.l10n;
     final capture = controller.capture!;
+    final notes = controller.captureNotes;
     final frequency = capture.frequencyHz;
     return _Card(
       children: [
-        _Row(
-          label: context.l10n.seedManufacturer,
-          value: capture.manufacturer.label,
-        ),
+        _Row(label: l10n.seedManufacturer, value: capture.manufacturer.label),
         // Fix, seed and counter are the three figures the result is read for;
         // the fix is known before the search and is shown from the start so a
         // user can check they opened the right capture.
-        _Row(label: context.l10n.seedFix, value: seedHex(capture.fix, 8)),
+        _Row(label: l10n.seedFix, value: seedHex(capture.fix, 8)),
         _Row(
-          label: context.l10n.seedHops(capture.hops.length),
+          label: l10n.seedHops(capture.hops.length),
           value: capture.hops.map((h) => seedHex(h, 8)).join('  '),
           wrap: true,
         ),
         if (frequency != null)
           _Row(
-            label: context.l10n.seedFrequency,
+            label: l10n.seedFrequency,
             value: '${(frequency / 1000000).toStringAsFixed(2)} MHz',
           ),
-        // The reasons, not only the count. A file four of whose nine hops were
-        // dropped can be left with a gap too wide for the engine to tolerate,
-        // so the search will find nothing for a reason that is not about the
-        // remote - and "unreadable hop: 4010" is the half the user can act on.
-        // A repeated hop appears here too and is not a fault; [SeedCaptureParse]
-        // says why both classes share one list.
-        if (controller.captureWarnings.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              context.l10n.seedSkippedLines(controller.captureWarnings.length),
-              style: TextStyle(fontSize: 12, color: colors.info),
-            ),
+        // Red for a fault only; [SeedCaptureNotes] says why a repeated hop is
+        // not one.
+        if (notes.damaged)
+          _Hint(
+            notes.hopsMissing
+                ? l10n.seedHopsMissing(notes.listedHops!, notes.readHops)
+                : l10n.seedFileDamaged,
+            color: colors.danger,
           ),
-          for (final warning in controller.captureWarnings) _Hint(warning),
-        ],
+        if (notes.repeatedHops > 0)
+          _Hint(l10n.seedRepeatedHops(notes.repeatedHops)),
       ],
     );
   }
@@ -703,9 +692,12 @@ class _Row extends StatelessWidget {
 }
 
 class _Hint extends StatelessWidget {
-  const _Hint(this.text);
+  const _Hint(this.text, {this.color});
 
   final String text;
+
+  /// Muted when null.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -714,11 +706,27 @@ class _Hint extends StatelessWidget {
       padding: const EdgeInsets.only(top: 8),
       child: Text(
         text,
-        style: TextStyle(fontSize: 12, color: colors.textMuted),
+        style: TextStyle(fontSize: 12, color: color ?? colors.textMuted),
       ),
     );
   }
 }
+
+/// Why the file that was opened cannot be used, and what to do about it.
+///
+/// A switch rather than a map, for the reason [_failureText] below gives.
+String _refusalText(L10n l10n, SeedCaptureNotes notes) =>
+    switch (notes.refusal) {
+      SeedRefusal.notACapture => l10n.seedNotACapture,
+      SeedRefusal.newerFile => l10n.seedNewerFile,
+      SeedRefusal.unknownRemote => l10n.seedUnknownRemote(notes.remote!),
+      SeedRefusal.twoRemotes => l10n.seedTwoRemotes,
+      SeedRefusal.tooFewHops => l10n.seedTooFewHops(
+        SeedCapture.minHops,
+        notes.hops,
+      ),
+      SeedRefusal.damaged || null => l10n.seedUnusableFile,
+    };
 
 /// The sentence for one refusal of the Save button - null when nothing is
 /// blocked, and null where the card already carries the reason.

@@ -123,7 +123,7 @@ class SeedController extends ChangeNotifier {
   bool _stopping = false;
   SeedFailure? _error;
   String? _savedTo;
-  List<String> _captureWarnings = const [];
+  SeedCaptureNotes _captureNotes = const SeedCaptureNotes();
   bool _saving = false;
   SeedCaptureFile? _openedFile;
 
@@ -220,13 +220,9 @@ class SeedController extends ChangeNotifier {
   /// already dropped.
   bool get busy => _stage != SeedStage.idle || _saving || _deleting != null;
 
-  /// What the parser had to say about the capture file, if anything - faults in
-  /// the file and hops dropped deliberately, in one list. [SeedCaptureParse]
-  /// has the two classes and why each is reported.
-  ///
-  /// Shown rather than logged alone, because every entry is either something
-  /// the user can act on or a reason the screen disagrees with their file.
-  List<String> get captureWarnings => _captureWarnings;
+  /// What there is to say about the file of the last capture opened, besides
+  /// what it holds - and why there is no [capture], when there is none.
+  SeedCaptureNotes get captureNotes => _captureNotes;
 
   /// Why the recovered remote cannot be written as a transmittable file, or
   /// null when it can.
@@ -383,13 +379,13 @@ class SeedController extends ChangeNotifier {
       final parsed = SeedCaptureFormat.parse(
         const Utf8Decoder(allowMalformed: true).convert(bytes),
       );
-      _captureWarnings = List.unmodifiable(parsed.skipped);
+      final notes = _captureNotes = parsed.notes;
       _capture = parsed.capture;
-      if (parsed.skipped.isNotEmpty) {
+      if (notes.damaged) {
         // warn, not info: info const-folds away in release, so a file whose
         // hops were half dropped would otherwise reach a user as "no seed
         // found" with nothing anywhere saying why.
-        LogService.warn('[Seed] ${file.path}: ${parsed.reasons.join('; ')}');
+        LogService.warn('[Seed] ${file.path}: ${notes.reasons.join('; ')}');
       }
       if (parsed.capture == null) _error = SeedFailure.unreadableCapture;
     } catch (e) {
@@ -426,7 +422,7 @@ class SeedController extends ChangeNotifier {
     _capture = capture;
     _result = null;
     _savedTo = null;
-    _captureWarnings = const [];
+    _captureNotes = const SeedCaptureNotes();
   }
 
   /// Runs the search over the loaded capture, retrying over the windows a

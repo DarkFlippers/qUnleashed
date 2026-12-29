@@ -37,7 +37,7 @@ Future<SeedController> _searched(
 void main() {
   test('a line of the capture that would not read is not in the log', () async {
     // Sent with every other kept line, and the user is told that captures are
-    // not. The page still shows the line, which is where it can be acted on.
+    // not.
     recordKeptLines();
     final flipper = SeedFakeClient()
       ..folder['one.txt'] = seedCaptureFixture.replaceFirst(
@@ -49,11 +49,59 @@ void main() {
       recoverer: FoundRecoverer(),
     );
 
-    expect(controller.captureWarnings, contains(contains('4010149Z')));
+    expect(controller.captureNotes.damaged, isTrue);
     expect(
       Scrub.outbound(keptAbout('one.txt').single),
-      endsWith('<name>.txt: unreadable hop of length 8; no key; repeated hop'),
+      endsWith('<name>.txt: unreadable hop of length 8; no key'),
     );
+  });
+
+  test('a capture that only repeats a hop is no warning in the log', () async {
+    recordKeptLines();
+    final flipper = SeedFakeClient()
+      ..folder['one.txt'] = seedCaptureRepeatedHop;
+    final controller = await openedSeedController(
+      flipper,
+      recoverer: FoundRecoverer(),
+    );
+
+    expect(controller.captureNotes.repeatedHops, 1);
+    expect(keptAbout('one.txt'), isEmpty);
+  });
+
+  test(
+    'a capture that cannot be used is in the log, with the reason',
+    () async {
+      recordKeptLines();
+      final flipper = SeedFakeClient()
+        ..folder['one.txt'] = seedCaptureFixture.replaceFirst('Genius', 'Nice');
+      final controller = SeedController(client: flipper);
+      await controller.refresh();
+      await controller.open(controller.files.single);
+
+      expect(controller.error, SeedFailure.unreadableCapture);
+      expect(
+        keptAbout('one.txt').single,
+        endsWith('unknown Manufacturer "Nice"'),
+      );
+    },
+  );
+
+  test('a file that could not be read has nothing said of its lines', () async {
+    // What the last one said would read as said of this one.
+    final flipper = SeedFakeClient()
+      ..folder['one.txt'] = seedCaptureFixture.replaceFirst(
+        'Hops: 3',
+        'Hops: 9',
+      );
+    final controller = await openedSeedController(flipper);
+    expect(controller.captureNotes.damaged, isTrue);
+
+    flipper.folder.clear();
+    await controller.open(controller.files.single);
+
+    expect(controller.error, SeedFailure.readFailed);
+    expect(controller.captureNotes.damaged, isFalse);
   });
 
   group('a recovery that can be saved', () {

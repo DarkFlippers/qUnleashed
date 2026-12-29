@@ -48,6 +48,11 @@ final _frequencyLine = RegExp(r'^Frequency: .*\r?\n', multiLine: true);
 /// [seedCaptureFixture] with no frequency.
 final seedCaptureNoFrequency = withoutFrequency(seedCaptureFixture);
 
+/// [seedCaptureFixture] with one press written twice.
+final seedCaptureRepeatedHop = seedCaptureFixture
+    .replaceFirst('Hops: 3', 'Hops: 4')
+    .replaceFirst('Hop: 40101499\n', 'Hop: 40101499\nHop: 40101499\n');
+
 /// A two-hop capture: the parser's minimum, and below the confidence line.
 ///
 /// The only way to reach [SeedSaveBlock.lowConfidence] since #288 - the window
