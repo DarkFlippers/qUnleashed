@@ -397,14 +397,10 @@ void main() {
     /// does not declare has to be pinned above with a reason, or answered by a
     /// pull request there plus a submodule bump here.
     String manifestFor(String path) {
-      final library = RegExp(r'^lib/modules/cpp/([^/]+)/')
-          .firstMatch(path)
-          ?.group(1);
-      return switch (library) {
-        null => appManifest,
-        'nfc-tools' => 'lib/modules/cpp/mfkey32/apple/$podResource',
-        _ => 'lib/modules/cpp/$library/apple/$podResource',
-      };
+      if (!path.startsWith('$cppDir/')) return appManifest;
+      final library = path.substring('$cppDir/'.length).split('/').first;
+      final pod = library == 'nfc-tools' ? 'mfkey32' : library;
+      return '$cppDir/$pod/apple/$podResource';
     }
 
     test('are declared by the manifest of the binary they land in', () {

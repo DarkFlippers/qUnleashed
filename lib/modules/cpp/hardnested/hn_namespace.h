@@ -5,9 +5,9 @@
 // NULL on every allocation failure, which nothing here calls.
 //
 // The two libraries are separate binaries on every platform, Apple's frameworks
-// included, so nothing needs the prefix today. It is what keeps the 19 shared
-// names (crypto1_word, lfsr_recovery32, ...) from being duplicate-symbol link
-// errors the day both are linked into one.
+// included, so nothing needs the prefix today. It is what keeps the shared names
+// (crypto1_word, lfsr_recovery32, ...) from being duplicate-symbol link errors
+// the day both are linked into one.
 //
 // Force-included into every hardnested source (see CMakeLists.txt / the Apple
 // podspec), so both the definitions and all internal callers are renamed

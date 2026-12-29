@@ -39,17 +39,15 @@ import 'native_sources.dart';
 import 'source_files.dart';
 
 /// The one definition of the macro every exported function carries.
-const _exportHeader = 'lib/modules/cpp/qunleashed_export.h';
+const _exportHeader = '$cppDir/qunleashed_export.h';
 
 void main() {
   group('QUNLEASHED_EXPORT', () {
     test('is defined in $_exportHeader and nowhere else', () {
-      // Each library had a copy once, held together by a test case per file.
       final define = RegExp(r'#\s*define\s+QUNLEASHED_EXPORT\b');
-      final sources = gitVisibleFiles('lib/modules/cpp/*')
-          .where((path) => path.endsWith('.c') || path.endsWith('.h'));
       expect(
-        sources.where((path) => define.hasMatch(File(path).readAsStringSync())),
+        gitVisibleFilesIn(['$cppDir/*.c', '$cppDir/*.h'])
+            .where((path) => define.hasMatch(File(path).readAsStringSync())),
         [_exportHeader],
       );
     });
@@ -165,12 +163,13 @@ void main() {
           unorderedEquals(opened),
         );
         for (final library in opened) {
-          final path = named(
-            '$platform/Podfile',
-            "^ *pod '$library'.*",
-            r"'\.\./([\w/]+)'",
-          ).single;
-          expect(File('$path/$library.podspec').existsSync(), isTrue);
+          final pod =
+              '$cppDir/${library.replaceFirst('qunleashed_', '')}/apple';
+          expect(
+            File('$platform/Podfile').readAsLinesSync(),
+            contains("  pod '$library', :path => '../$pod'"),
+          );
+          expect(File('$pod/$library.podspec').existsSync(), isTrue);
         }
       });
 

@@ -81,10 +81,10 @@ for framework in Flutter "${!var-other}"; do
 done
 EOF
 chmod +x "$STUBS/lipo" "$STUBS/nm" "$STUBS/otool"
+export NM="$STUBS/nm" LIPO="$STUBS/lipo" OTOOL="$STUBS/otool"
 
 run() {
-  NM="$STUBS/nm" LIPO="$STUBS/lipo" OTOOL="$STUBS/otool" QUNLEASHED_CPP_DIR="$TMP/cpp" \
-    PATH="$STUBS:$PATH" bash "$SCRIPT" "$BIN" "$BUNDLE" 2>&1
+  QUNLEASHED_CPP_DIR="$TMP/cpp" bash "$SCRIPT" "$BIN" "$BUNDLE" 2>&1
 }
 
 present="0000000000000000 T _qunleashed_alpha
@@ -190,15 +190,14 @@ done
 # would be worse than failing, because nothing downstream would ever notice.
 export STUB_MAIN_arm64="$present"
 mkdir -p "$TMP/empty"
-if out="$(NM="$STUBS/nm" LIPO="$STUBS/lipo" OTOOL="$STUBS/otool" QUNLEASHED_CPP_DIR="$TMP/empty" \
-  PATH="$STUBS:$PATH" bash "$SCRIPT" "$BIN" "$BUNDLE" 2>&1)"; then
+if out="$(QUNLEASHED_CPP_DIR="$TMP/empty" bash "$SCRIPT" "$BIN" "$BUNDLE" 2>&1)"; then
   fail "an empty symbol list is red" "$out"
 else
   pass "an empty symbol list is red"
 fi
 
 # Usage.
-if out="$(NM="$STUBS/nm" LIPO="$STUBS/lipo" OTOOL="$STUBS/otool" PATH="$STUBS:$PATH" bash "$SCRIPT" "$BIN" 2>&1)"; then
+if out="$(bash "$SCRIPT" "$BIN" 2>&1)"; then
   fail "a missing bundle argument is red" "$out"
 else
   pass "a missing bundle argument is red"
@@ -226,8 +225,7 @@ STUB_MAIN_arm64="$(
 # this case must not depend on their order.
 export STUB_MAIN_arm64
 export STUB_FRAMEWORK_arm64=""
-if out="$(NM="$STUBS/nm" LIPO="$STUBS/lipo" OTOOL="$STUBS/otool" PATH="$STUBS:$PATH" \
-  bash "$SCRIPT" "$BIN" "$BUNDLE" 2>&1)"; then
+if out="$(bash "$SCRIPT" "$BIN" "$BUNDLE" 2>&1)"; then
   pass "the default CPP dir resolves to the repo's own sources"
 else
   fail "the default CPP dir resolves to the repo's own sources" "$out"

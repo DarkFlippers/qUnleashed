@@ -96,11 +96,8 @@ the `_WIN32` path.
 Note: this lib bundles its own crapto1 (from the CUG fork), the same as the
 `nfc-tools` submodule crapto1 used by `qunleashed_mfkey32` - except that the
 fork's `lfsr_recovery32` returns NULL on every allocation failure (#578), and
-nothing in this lib calls `lfsr_recovery32`. The two are separate binaries on
-every platform: DLLs, SOs, and on Apple one framework each. `hn_namespace.h`
-still renames this lib's 19 crapto1 symbols with an `hn_` prefix (force-included
-via the CMake and the podspec), because linked into one binary they would clash.
-The exported bridge is untouched.
+nothing in this lib calls `lfsr_recovery32`. `hn_namespace.h`, force-included by
+the CMake and the podspec, renames its symbols and says why.
 
 ## Build wiring (all platforms)
 `lib/modules/cpp/CMakeLists.txt` builds this library and the others beside it.
@@ -111,18 +108,10 @@ that `#include`s the shared sources into one TU, with `hn_namespace.h`
 force-included); both `ios/Podfile` and `macos/Podfile` reference it. The other
 three libraries are wired the same way.
 
-Where the pods' code lands is settled. The published 0.20.0 Mac build and the
-0.20.1-dev iPhone build were read with `llvm-nm`: each pod is a dynamic framework
-of its own under `Frameworks/`, as a bare `use_frameworks!` says it should be,
-and none of its code is in the Runner binary. Dart loads the symbols via
-`DynamicLibrary.process()`, which resolves across every image loaded into the
-process, and `.github/scripts/check_ffi_exports.sh` looks across the same set, so
-neither depends on that.
-
-`qunleashed_mfkey32` was the exception until #230: its sources were listed in
-both `Runner.xcodeproj`, so they compiled into the executable. That cost every
-MIFARE recovery path on both Apple platforms once (#229); the note in
-`../qunleashed_export.h` is the account.
+Each pod is a dynamic framework of its own, which the executable links: read with
+`llvm-nm` and `llvm-objdump` in the 0.20.0 Mac build and the 0.20.1-dev iPhone
+build. Until #230 `qunleashed_mfkey32` was compiled into Runner instead, which
+broke once; see `../qunleashed_export.h`.
 
 No machine here can run Xcode, so the podspecs and Podfiles are only exercised by
 the macOS/iOS job of `auto-release.yml`: on `main`, on tags, and on any branch

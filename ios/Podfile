@@ -28,10 +28,7 @@ require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelpe
 flutter_ios_podfile_setup
 
 target 'Runner' do
-  # Not `:linkage => :static`: the FFI entry points are reached only by name
-  # through DynamicLibrary.process(), and a static archive member is pulled in
-  # only when something already references a symbol inside it - `used` on the
-  # bridge would not save it. See lib/modules/cpp/qunleashed_export.h.
+  # Not `:linkage => :static`: lib/modules/cpp/qunleashed_export.h says why.
   use_frameworks!
   # The native FFI libraries, one pod each (see lib/modules/cpp).
   pod 'qunleashed_mfkey32', :path => '../lib/modules/cpp/mfkey32/apple'
