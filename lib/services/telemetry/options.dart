@@ -135,16 +135,22 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   // the highest-volume outbound channel in the feature - was held by a
   // single `Scrub.outbound` call in `_reportKept`, and span text by
   // per-call-site discipline.
-  options.beforeSend = (event, hint) => scrubEvent(event);
+  //
+  // Each through [scrubOrCount], for what a throw does since 10: the SDK
+  // drops what was being scrubbed and says so nowhere a release build sees.
+  options.beforeSend = (event, hint) =>
+      scrubOrCount('event', () => scrubEvent(event));
   options.beforeSendTransaction = (transaction, hint) =>
-      scrubTransaction(transaction);
-  options.beforeSendLog = (log, hint) => scrubLog(log);
+      scrubOrCount('transaction', () => scrubTransaction(transaction));
+  options.beforeSendLog = (log, hint) =>
+      scrubOrCount('log', () => scrubLog(log));
 
   // 10 sends each span as it finishes by default, and in that mode
   // `Sentry.startTransaction` and `startChild` do nothing. Every span the app
-  // makes goes through those two - `traced.dart`, and the HTTP and transfer
-  // spans in `telemetry.dart` - so this keeps them as the transactions they
-  // were. Moving to `Sentry.startSpan` is a task of its own. ADR 0013 §7.
+  // makes goes through those two - `traced.dart`, which the transfer spans
+  // go through, and the HTTP span in `telemetry.dart` - so this keeps them as
+  // the transactions they were. Moving to `Sentry.startSpan` is a task of its
+  // own. ADR 0013 §7.
   //
   // Sentry Logs, which §2 feeds from `LogService`'s kept entries, need no
   // line here any more: 10 took `enableLogs` away and always sends them.
@@ -352,10 +358,35 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   options.addInAppInclude('flipperlib');
   options.addInAppInclude('dartufbt');
 
-  // The SDK's own diagnostics follow QLOG rather than the build type, so a
-  // release build made to talk talks about this too, and a debug run told to
-  // be quiet is quiet.
+  // The SDK's own diagnostics follow QLOG in a debug run, so one told to be
+  // quiet is quiet. A release build hears nothing from them whatever this
+  // says: since 10 the SDK compiles its logger out there.
   options.debug = LogService.printing;
+}
+
+/// [scrub], or null when it throws, counted as `telemetry.scrub_failed`.
+///
+/// A send hook that throws makes 10 drop the event, the transaction or the log
+/// it was handed - 9 sent it unscrubbed, which was the worse of the two - and
+/// the SDK tells only its own logger, which a release build compiles out. So
+/// the drop stays, and is counted: as a metric and not a kept line, which
+/// would come straight back through `beforeSendLog`. [kind] says which of the
+/// three, and the error's type says what went wrong without its message,
+/// which is what was being scrubbed.
+T? scrubOrCount<T>(String kind, T Function() scrub) {
+  try {
+    return scrub();
+  } catch (e) {
+    Sentry.metrics.count(
+      'telemetry.scrub_failed',
+      1,
+      attributes: {
+        'kind': SentryAttribute.string(kind),
+        'error': SentryAttribute.string(e.runtimeType.toString()),
+      },
+    );
+    return null;
+  }
 }
 
 /// Puts 0014 §3's version and commits on every event.

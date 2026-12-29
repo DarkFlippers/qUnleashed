@@ -37,9 +37,9 @@ the rates say; below iOS 17 it would, and §6.4 has why it may not. The Diagnost
 (`DiagnosticsSettings.replaySupported`), which is the same judgement that
 drops it when sharing is off: a switch that does nothing is worse than no
 switch, and here it also promised a recording that never happens. Restarting
-the SDK for a rate no recorder will read is gated on the same flag - on the
-desktop targets `Sentry.close()` is a synchronous FFI call that cannot be
-interrupted.
+the SDK for a rate no recorder will read is gated on the same flag - on
+Linux `Sentry.close()` is a synchronous FFI call that cannot be interrupted,
+and on Windows a close of up to five seconds on a worker.
 
 Phase 1 is built and **an event has been seen to arrive**: a forced Dart
 error from a local Windows build reached `dark-flippers` as
@@ -648,7 +648,7 @@ gate it.
    line 1, the DSN's public key on line 2. The reader checks the UUID's
    shape rather than trusting the file, so a format change shows up as that
    `caught` line and not as something else sent as the user. §7's bump to
-   10 is the moment to look again, and to check whether sentry-native has
+   10 was the moment to look again, and to check whether sentry-native had
    since exposed the ID through its API, so the file read can go. 0.16.6
    has no getter for it, and neither has 0.17.8, the version 10.10.0
    builds, whose file is the same two lines. One for the scope's user would
@@ -848,15 +848,17 @@ gate it.
    key from a MAC, which is why the blanket went.
 
    **What actually triggers a replay upload**, since it is the fact this
-   whole amendment turns on: `ReplayEventProcessor` keys on an event with a
-   non-empty `exceptions` list. A `captureMessage` is not one, and neither is
+   whole amendment turns on: the SDK keys on an event with a non-empty
+   `exceptions` list (`ReplayEventProcessor` in 9, `ReplayIntegration` in
+   10). A `captureMessage` is not one, and neither is
    a Sentry Log - so `LogService` at any of its three kept levels is
    replay-safe, and the level is never the lever. Two things followed from
    that. *Every* `guarded()` failure uploaded a replay, through
    `_reportGuarded`'s `captureException`, so silencing one call site handed the
-   role to the next. And - still true, and the reason the lever had to be the
-   call itself - `beforeSend` is no backstop: event processors run first, so a
-   filter there uploads the replay and then drops the event.
+   role to the next. And - true in 9, and the reason the lever had to be the
+   call itself - `beforeSend` was no backstop: event processors ran first, so a
+   filter there uploaded the replay and then dropped the event. 10 decides
+   after `beforeSend` and sampling; the lever stays at the call.
 
    **That lever has now been pulled** (#333). `_reportGuarded` sends a
    `captureEvent` carrying a message and no exception, so a handled failure -
@@ -998,16 +1000,33 @@ What it changed without a line of code:
   sees: on Windows a fast-fail, which skips the process's own handlers and
   which crashpad caught through `crashpad_wer.dll`, and anywhere a crash that
   leaves the process too damaged to write its own report.
-  `SENTRY_NATIVE_BACKEND=crashpad` at build time is the way back.
+  The report also waits for the next launch: Breakpad writes it to disk
+  and sentry-native sends it when it starts again, so a crash after which
+  the app is never reopened, or reopened with sharing off, is not seen.
+  `SENTRY_NATIVE_BACKEND=crashpad` at build time is the way back, with zlib
+  back on the Linux runner and the handler required by name again in
+  `check_linux_abi.sh`.
+- **Windows starts sentry-native on a worker** since 10.6.0, so the window no
+  longer waits for it - the freeze it caused at start and at every close is
+  gone - and a native crash before that start finishes is not caught.
+  `readNativeInstallId` waits for the file that start writes.
+- **Android and iOS send an `app.start` transaction** on every cold start, as
+  a root of its own: 10 removed `enableStandaloneAppStartTracing`, and it is
+  on whenever tracing is. One more transaction per launch against §8.
 - Native failed-request capture on Android and Apple is opt-in in 10, and not
   turned on: the app's HTTP is `dart:io`, which it never saw.
 - Error sampling runs after `beforeSend`; `sampleRate` is unset, so nothing is
   sampled out either way.
 - An unhandled Flutter error counts against the session as unhandled rather
-  than as a crash, so crash-free rates go up from this build without anything
-  being fixed. The event itself is still `fatal`.
-- The native SDKs: Cocoa 9.38.0 from 8.58.4, Android 8.69.1, sentry-native
-  0.17.8 from 0.16.6.
+  than as a crash, on Android, iOS and macOS, where the session is the native
+  SDK's; crash-free rates there go up from this build without anything being
+  fixed. The event itself is still `fatal`. Windows and Linux sessions are
+  sentry-native's and never saw a Dart error.
+- **A send hook that throws drops what it held.** 9 sent it unscrubbed; 10
+  drops it and tells only its own logger, which a release build compiles out.
+  `scrubOrCount` keeps the drop and counts it as `telemetry.scrub_failed`.
+- The native SDKs: Cocoa 9.38.0 from 8.58.4, Android 8.69.1 from 8.56.0,
+  sentry-native 0.17.8 from 0.16.6.
 
 10 also has `SentryFlutter.replay` - start, stop, pause and resume a recording
 without a restart. The replay switch still restarts the SDK; moving it onto
@@ -1058,7 +1077,8 @@ gated on a failure.
 turns the session into a recorded one: what follows it is uploaded in segments
 of five seconds until the session ends or an hour is up
 (`BufferCaptureStrategy.convert` in sentry-android 8.56.0, `startFullReplay` in
-sentry-cocoa 8.58.4). Found on 2026-12-24 in review; the app and policy 1.1 had
+sentry-cocoa 8.58.4, as read then; not read again for 8.69.1 and 9.38.0, which
+10.10.0 brings). Found on 2026-12-24 in review; the app and policy 1.1 had
 said the recording leaves only with an error, and both now say how far it goes.
 
 Which is why `sessionSampleRate` stays 0. Raising it would upload whole
@@ -1184,8 +1204,8 @@ continuous profiler that is experimental and covers the same two.
   launch**, since the answer has nowhere to live. 16 failed reads in 30 days,
   from a handful of Windows machines whose file had been zeroed. The answer
   holds for the run it was given in.
-- **Kept log lines and metrics are batched, and only the desktop exit drains
-  them.** Both go through one `TelemetryProcessor`, which keeps a buffer per
+- **Kept log lines and metrics are batched.** Both go through one
+  `TelemetryProcessor`, which keeps a buffer per
   kind - `logBuffer` and `metricBuffer`, each with its own counters and its own
   timer - and `close()` flushes both, which is why `Telemetry.closeForExit`
   gates its single drain on either kind having been handed over.
@@ -1194,15 +1214,13 @@ continuous profiler that is experimental and covers the same two.
   nothing in sentry 9.30.1 - or 10.10.0 - lets the app shorten that window:
   `TelemetryBufferConfig` is unexported and `SentryOptions` still carries the
   `flushTimeoutMillis` TODO. `AppShutdown` closes the SDK before the window
-  goes, so a desktop quit gets its last lines out. Nothing else does: a mobile
-  exit has no hook worth hanging it off (`paused` comes back, `detached` is not
-  reliably delivered) - and note that `SentryWidgetsBindingObserver` *would*
-  flush on `inactive`, but only `if (!_isNavigatorObserverCreated())`, so
-  installing `SentryNavigatorObserver` (§2) is the only reason that sentence is
-  still true; dropping the observer would quietly start draining on mobile -
-  and the headless isolate `widgetMain()` starts never
-  reaches `_runApp`, so it has no flush on any platform. Issues are unbatched
-  and unaffected.
+  goes, so a desktop quit gets its last lines out. In 9 nothing else did. 10's
+  `SentryWidgetsBindingObserver` flushes the buffers on every `inactive` and
+  `paused` - 9 did so only without `SentryNavigatorObserver`, which §2
+  installs - so a phone sent to the background drains them too, and a desktop
+  window drains them each time it loses focus. The headless isolate
+  `widgetMain()` starts never reaches `_runApp`, so it has no flush on any
+  platform. Issues are unbatched and unaffected.
 - Desktop gets no crash-free rate and no offline cache. Mobile carries
   replay's overhead in **every** session rather than the ones that fail, since
   buffer mode records continuously and only uploads on a failure (§8): about
@@ -1237,11 +1255,12 @@ continuous profiler that is experimental and covers the same two.
   ruled on, for a reader that did not exist when they were ruled, rather than a
   triage still to be done. #103 closed when the ratchet began to count the
   closures.
-- **A JDK is required on the Windows runner**, not merely to be verified.
-  `sentry_flutter` depends on `jni`, whose Windows CMake target calls
-  `find_package(JNI)`, in 0.14.2 as in 1.3.0; without one the configure step
-  fails before anything
-  compiles. The job pins Temurin 17, as the Android one does.
+- **A JDK was required on the Windows runner**, not merely to be verified.
+  `sentry_flutter` 9 pinned `jni` to 0.14.2, whose Windows CMake target made
+  `find_package(JNI)` required; without one the configure step failed before
+  anything compiled. 1.3.0, which 10 brings, only looks for one. The job still
+  pins Temurin 17, as the Android one does, so the bundle does not depend on
+  whether the image has one.
 - **The Linux runner needs libcurl headers.** `sentry_flutter` builds
   sentry-native from source during `flutter build linux`, where libcurl is its
   transport (`find_package(CURL REQUIRED)`). Without it the CMake configure
@@ -1256,7 +1275,9 @@ continuous profiler that is experimental and covers the same two.
   Evaluating the block before the plugins fixes it and keeps the guard's
   intent. Verified by a clean configure: the prefix is Flutter's bundle dir
   again, and `sentry.dll`, `crashpad_handler.exe` and `crashpad_wer.dll` ship
-  beside the executable.
+  beside the executable. Since 10 only `sentry.dll` does (§7); an install
+  updated in place keeps the other two until it is uninstalled, unused,
+  because the setup removes nothing a newer version stops shipping.
 - **IP storage is off, and the city stays.** The first real event carried
   `user.geo: UA, Brovary` with `sendDefaultPii: false` set, which read as the
   address being kept. Measured on 2026-12-24 over 30 days: none of 568 errors

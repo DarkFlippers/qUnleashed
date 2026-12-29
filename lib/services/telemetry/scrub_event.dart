@@ -45,7 +45,8 @@ import 'scrub.dart';
 /// Returns non-null, and the type says so. `beforeSend` reads null as "drop
 /// this event", which would lose exactly the failures nobody has seen
 /// before - so "never drops" is worth being a fact the compiler holds rather
-/// than a sentence.
+/// than a sentence. A throw is the one way left to drop, and `scrubOrCount` in
+/// `options.dart` counts it.
 /// Takes the account name out of a transaction's spans, as well as its own
 /// fields.
 ///

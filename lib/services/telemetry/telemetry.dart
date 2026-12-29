@@ -153,8 +153,8 @@ class Telemetry {
   /// That is not a spin. Each cycle is synchronous work plus a microtask, so
   /// the event queue is never reached, no timer ever fires - a test's own
   /// `Timeout` cannot fire either - and the UI isolate is wedged for good. On
-  /// Windows and Linux every cycle also pays the synchronous
-  /// `sentry_close()` described on [_batchedSinceStart].
+  /// Windows and Linux every cycle also pays the native close described on
+  /// [_batchedSinceStart].
   ///
   /// So a restart is attempted once per value. The latch is dropped as soon as
   /// the switch and [_runningWithReplay] agree, which is both what a successful
@@ -335,8 +335,9 @@ class Telemetry {
           '${settings.loaded ? 'the store refused it' : 'the store would not open'}',
         );
       }
-      // After `_init`, because sentry-native's init is what writes the file
-      // the ID is read from, and the scope it goes on is the one `_init` made.
+      // After `_init`, because the scope it goes on is the one `_init` made.
+      // sentry-native's init is what writes the file, and on Windows it can
+      // still be running here; `readNativeInstallId` waits for it.
       if (installIdNeeded) {
         final id = await readNativeInstallId(plan.nativeDatabasePath);
         if (id != null) await nameInstall(id);
@@ -481,15 +482,16 @@ class Telemetry {
 
   /// Whether anything the SDK batches has been handed to it since it came up.
   ///
-  /// The gate on [closeForExit], and not a micro-optimisation: on Windows and
-  /// Linux `NativeSdkIntegration.close()` is a **synchronous** FFI call into
+  /// The gate on [closeForExit], and not a micro-optimisation: on Linux
+  /// `NativeSdkIntegration.close()` is a **synchronous** FFI call into
   /// `sentry_close()`, which flushes and joins sentry-native's transport
   /// worker under its own two-second shutdown timeout. A synchronous call
   /// cannot be interrupted by `Future.timeout` - the timer cannot even fire
-  /// while it runs - so the caller's budget does not bound it. Paying that on
-  /// every quit to drain a batcher that is provably empty is the wrong trade,
-  /// and skipping it leaves the exit exactly as it was before the flush
-  /// existed.
+  /// while it runs - so the caller's budget does not bound it. On Windows 10
+  /// runs it on a worker and waits up to five seconds, which a budget does
+  /// bound. Paying either on every quit to drain a batcher that is provably
+  /// empty is the wrong trade, and skipping it leaves the exit exactly as it
+  /// was before the flush existed.
   ///
   /// Kept lines and metrics are what can be waiting. Both go through the SDK's
   /// one `TelemetryProcessor` and then into a buffer each - `logBuffer` and
@@ -523,15 +525,15 @@ class Telemetry {
   Future<void> _tearDown() async {
     try {
       await _shutdown();
-      // The recorder's hook does not come off with the SDK. `ReplayIntegration`
-      // registers an `onBuild` callback into a **static** list on
-      // `SentryScreenshotWidget` and never unregisters - it does not override
-      // `close()` - and while `SentryFlutter.init` clears that list (so the
-      // replay switch's restart does not accumulate hooks), `Sentry.close()`
-      // does not. Left alone, turning sharing off keeps the dead options graph
-      // alive for the process - the DSN, every masking rule, all three
-      // `beforeSend` closures - and fires `setReplayConfig` at a closed SDK
-      // once per rotation. Nothing leaves the device, but holding the DSN and
+      // The recorder's hook did not come off with the SDK in 9:
+      // `ReplayIntegration` registered an `onBuild` callback into a **static**
+      // list on `SentryScreenshotWidget` and never unregistered, and
+      // `Sentry.close()` did not clear that list. 10's `close()` takes its own
+      // hook off; this stays as the backstop, and also clears the widget's
+      // status. Left alone in 9, turning sharing off kept the dead options
+      // graph alive for the process - the DSN, every masking rule, all three
+      // `beforeSend` closures - and fired `setReplayConfig` at a closed SDK
+      // once per rotation. Nothing left the device, but holding the DSN and
       // the privacy rules after the user said no is the wrong thing to keep.
       //
       // Only on the success path: a shutdown that failed may leave the native
@@ -571,8 +573,10 @@ class Telemetry {
   /// That is worse than untidy: sentry-native's init fails outright when it
   /// cannot create the folder, and native crash reporting is then off for the
   /// whole run - on Linux, with no offline cache, exactly the crash that
-  /// mattered. 0013's Consequences asked where this lived; here is the answer
-  /// and the fix.
+  /// mattered. 10 falls back to a folder of its own when the working directory
+  /// is not writable; a path of the app's choosing is still the one it can
+  /// name, which `readNativeInstallId` needs. 0013's Consequences asked where
+  /// this lived; here is the answer and the fix.
   ///
   /// Carries its own catch, because `_initCore` must never throw and
   /// `getApplicationSupportDirectory` crosses a platform channel - on a
@@ -776,18 +780,20 @@ class Telemetry {
   /// `captureException` to several hundred catch sites.
   ///
   /// **An event with a message, and deliberately not an exception event.**
-  /// `ReplayEventProcessor` keys on an event with a non-empty `exceptions`
-  /// list: it flushes the replay buffer and converts the session to a recorded
-  /// one, so the rest of the run keeps uploading, up to an hour of it. This
+  /// The SDK keys replay on an event with a non-empty `exceptions` list
+  /// (`ReplayIntegration` in 10, `ReplayEventProcessor` in 9): it flushes the
+  /// replay buffer and converts the session to a recorded one, so the rest of
+  /// the run keeps uploading, up to an hour of it. This
   /// sink stands against every `guarded()` call site in the app - around a
   /// hundred and fifty of them - so as an exception event it made every
   /// handled, recoverable failure upload a replay, which §8 sets
   /// `sessionSampleRate: 0` precisely to prevent and which
   /// `diagnosticsReplaySubtitle` tells the user does not happen. #332 fixed
-  /// the loudest call site; this is the mechanism behind it, and a filter is
-  /// not available anywhere downstream - event processors run before
-  /// `beforeSend`, so a filter there uploads the replay and then drops the
-  /// event. #333.
+  /// the loudest call site; this is the mechanism behind it. In 9 no filter
+  /// downstream could take it back - event processors ran before
+  /// `beforeSend`. 10 decides after `beforeSend`, so one could now, and the
+  /// lever stays here anyway: at the call, one place, rather than a rule over
+  /// every event. #333.
   ///
   /// `captureMessage` is the obvious candidate and is the wrong one: it takes
   /// no stack trace. `captureEvent` with one keeps the frames - the SDK parses
@@ -1191,12 +1197,12 @@ class Telemetry {
       // carrying the new rate rather than merely that it went down.
       //
       // Never where replay cannot run at all, because [shareReplay] is false
-      // there whatever is stored. `NativeSdkIntegration.close` is a synchronous
-      // FFI `sentry_close()` on the desktop targets, which `_batchedSinceStart`
-      // already documents as uninterruptible under its two-second timeout - so
-      // restarting for a rate no recorder will read would freeze the UI isolate
-      // with the crash handler down, in exchange for nothing. The Diagnostics
-      // row is hidden there for the same reason.
+      // there whatever is stored. `NativeSdkIntegration.close` is a native
+      // close on the desktop targets - synchronous on Linux, up to five seconds
+      // on a worker on Windows, as `_batchedSinceStart` documents - so
+      // restarting for a rate no recorder will read would freeze the UI or hold
+      // the crash handler down, in exchange for nothing. The Diagnostics row is
+      // hidden there for the same reason.
       //
       // And at most once per value, which [_replayRestartAimedAt] is the whole
       // explanation of: without it a shutdown that fails reconciles straight

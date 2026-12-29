@@ -8,17 +8,39 @@
 // dart` had it and `guarded_replay_test.dart` was about to copy it. The repo's
 // convention for shared test code is a plain unsuffixed file in `test/`.
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/services/build_identity.dart';
 import 'package:qunleashed/services/connection/connect_report.dart';
 import 'package:qunleashed/services/guarded.dart';
+import 'package:qunleashed/services/telemetry/options.dart';
+import 'package:qunleashed/services/telemetry/plan.dart';
 import 'package:qunleashed/services/telemetry/settings.dart';
 import 'package:qunleashed/services/telemetry/telemetry.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
+import 'app_update_fakes.dart' show fakeStamp;
 import 'quiet_log.dart';
 import 'telemetry_sinks.dart';
 
 /// The project a test reports to, which no test reads back.
 const String _testDsn = 'https://key@o0.ingest.sentry.io/0';
+
+/// The trace lifecycle the app runs, read from `configureOptions` rather than
+/// copied. Under 10's default no span is made at all, so a hub brought up
+/// here with another one than the app's would test spans the app never
+/// sends - or pass while the app sends none.
+SentryTraceLifecycle get appTraceLifecycle {
+  final options = SentryFlutterOptions();
+  configureOptions(
+    options,
+    TelemetryPlan(
+      dsn: _testDsn,
+      consent: true,
+      shareReplay: false,
+      stamp: fakeStamp('0.0.0', '1', BuildChannel.local),
+    ),
+  );
+  return options.traceLifecycle;
+}
 
 /// A transport that accepts everything and sends nothing.
 class NowhereTransport implements Transport {
@@ -45,9 +67,7 @@ Future<List<SentryTransaction>> captureTransactions({
   await Sentry.init((options) {
     options.dsn = _testDsn;
     options.tracesSampleRate = 1.0;
-    // What `configureOptions` sets and `telemetry_lifecycle_test.dart` pins;
-    // under 10's default no span is made at all.
-    options.traceLifecycle = SentryTraceLifecycle.static;
+    options.traceLifecycle = appTraceLifecycle;
     if (maxSpans != null) options.maxSpans = maxSpans;
     options.transport = transport ?? NowhereTransport();
     // As `SentryFlutter.init` does, for its thread info. With a callback a span
@@ -115,6 +135,11 @@ class CapturedSignals {
   final List<SentryEvent> events = [];
   final List<Breadcrumb> crumbs = [];
 
+  /// Sentry Logs, as `beforeSendLog` was handed them. Not in [count]: a wired
+  /// hub logs its own start, so a test that waits on logs names them in
+  /// `until`.
+  final List<SentryLog> logs = [];
+
   /// The one counter, for the ordinary case of expecting exactly one.
   SentryMetric get metric => metrics.single;
 
@@ -144,10 +169,12 @@ Future<CapturedSignals> captureSignals() async {
   final seen = CapturedSignals();
   await Sentry.init((options) {
     options.dsn = _testDsn;
-    // What `configureOptions` sets and `telemetry_lifecycle_test.dart` pins;
-    // under 10's default no span is made at all.
-    options.traceLifecycle = SentryTraceLifecycle.static;
+    options.traceLifecycle = appTraceLifecycle;
     options.transport = NowhereTransport();
+    options.beforeSendLog = (log, hint) {
+      seen.logs.add(log);
+      return log;
+    };
     options.beforeSendMetric = (metric, hint) {
       seen.metrics.add(metric);
       return metric;

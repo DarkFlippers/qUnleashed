@@ -35,6 +35,7 @@ import 'package:qunleashed/services/connection/connect_report.dart';
 import 'package:qunleashed/services/guarded.dart';
 import 'package:qunleashed/services/http/app_http.dart';
 import 'package:qunleashed/services/logging.dart';
+import 'package:qunleashed/services/telemetry/scrub.dart';
 import 'package:qunleashed/services/telemetry/settings.dart';
 import 'package:qunleashed/services/telemetry/telemetry.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
@@ -470,6 +471,58 @@ void main() {
       expect(keptLines.where((l) => l.contains('Settings')), hasLength(1));
     });
 
+    test('§6.1 is set by the block, not left to the SDK default', () async {
+      // All three default to false, so the case below passes with any of
+      // them deleted. Here they start the other way.
+      SentryFlutterOptions? built;
+      await build(
+        init: (configure) async {
+          final options = SentryFlutterOptions()
+            ..sendDefaultPii = true
+            ..attachScreenshot = true
+            ..attachViewHierarchy = true;
+          configure(options);
+          built = options;
+        },
+      ).start();
+
+      final options = built;
+      expect(options, isNotNull, reason: 'or this proves nothing');
+      expect(options!.sendDefaultPii, isFalse);
+      expect(options.attachScreenshot, isFalse);
+      expect(options.attachViewHierarchy, isFalse);
+    });
+
+    test('the send hooks hand back what they scrubbed', () async {
+      // Set is not enough: `(log, hint) => null` is set too, and with
+      // `enableLogs` gone in 10 a hook that drops is the only way the logs
+      // channel stops.
+      Scrub.debugUseHomes([r'C:\Users\Myte']);
+      addTearDown(() => Scrub.debugUseHomes(null));
+      await build().start();
+      final options = sdk.options!;
+      const raw = r'[CLI] could not open C:\Users\Myte\badge.nfc';
+      const scrubbed = r'[CLI] could not open ~\<name>.nfc';
+
+      final log = await options.beforeSendLog!(
+        SentryLog(
+          timestamp: DateTime.utc(2026),
+          traceId: SentryId.newId(),
+          level: SentryLogLevel.error,
+          body: raw,
+          attributes: const <String, SentryAttribute>{},
+        ),
+        Hint(),
+      );
+      final event = await options.beforeSend!(
+        SentryEvent(message: SentryMessage(raw)),
+        Hint(),
+      );
+
+      expect(log?.body, scrubbed);
+      expect(event?.message?.formatted, scrubbed);
+    });
+
     test('§6 and §8 reach the options', () async {
       // The options block is where the privacy decisions live, and a test is
       // the only thing that notices if one is dropped.
@@ -583,8 +636,8 @@ void main() {
         seen = await captureSignals();
 
     /// A `nativeDatabasePath` seam that answers sentry-native's database
-    /// folder, with its `installation_id` as 0.16.6 writes it, or missing when
-    /// [withId] is false.
+    /// folder, with its `installation_id` as sentry-native writes it, or
+    /// missing when [withId] is false.
     Future<String?> Function() database({bool withId = true}) {
       final path = nativeDatabase(withId ? nativeIdFile : null);
       return () async => path;

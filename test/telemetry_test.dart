@@ -611,8 +611,7 @@ void main() {
         await Sentry.init((options) {
           options.dsn = 'https://key@o0.ingest.sentry.io/0';
           options.tracesSampleRate = 1.0;
-          // As `configureOptions` does; 10's default makes no span.
-          options.traceLifecycle = SentryTraceLifecycle.static;
+          options.traceLifecycle = appTraceLifecycle;
           options.transport = NowhereTransport();
           options.beforeSendTransaction = (transaction, hint) {
             sent.add(scrubTransaction(transaction));
@@ -648,7 +647,7 @@ void main() {
     // 10.10.0 either. A test cannot catch the SDK *adding* a platform -
     // nothing can, short of the upstream API - but it can pin the shape, so a
     // careless edit does not silently hide the row on a phone, or show it on a
-    // desktop where applying a rate would cost an uninterruptible native close.
+    // desktop where applying a rate would cost a native close for nothing.
     tearDown(() {
       debugDefaultTargetPlatformOverride = null;
       DiagnosticsSettings.debugIosVersion = null;

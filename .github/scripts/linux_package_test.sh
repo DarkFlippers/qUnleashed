@@ -159,9 +159,9 @@ else
     pass "the Arch package runs no script of its own" ||
     fail "the Arch package runs no script of its own" "$arch_files"
 
-  # Every package opened again and its bundle checked, with the handler's mode
+  # Every package opened again and its bundle checked, with the program's mode
   # intact in each.
-  expect "the bundle in each package is checked, its handler still 755" \
+  expect "the bundle in each package is checked, its program still 755" \
     "deb/opt/qunleashed 755|rpm/opt/qunleashed 755|archlinux/opt/qunleashed 755|appimage/usr/lib/qunleashed 755" \
     "$(checked "$CHECK_LOG")"
 

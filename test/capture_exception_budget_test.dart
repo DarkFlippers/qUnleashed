@@ -5,13 +5,14 @@
 // ratchets each claimed one and each was wrong, because nothing checks a
 // number only a human reads.
 //
-// ADR 0013 §6 turns on a fact about the SDK: `ReplayEventProcessor` keys on an
-// event with a non-empty `exceptions` list. It flushes the replay buffer on
-// both platforms, and on iOS it also converts the session to a recorded one,
-// so the rest of the run keeps uploading. Nothing downstream can decline -
-// event processors run before `beforeSend`, so a filter there uploads the
-// replay and then drops the event. #333 moved `_reportGuarded` off that call
-// for exactly that reason, and the issue's own warning is why this file
+// ADR 0013 §6 turns on a fact about the SDK: replay keys on an event with a
+// non-empty `exceptions` list (`ReplayIntegration` in 10). It flushes the
+// replay buffer on both platforms, and on iOS it also converts the session to
+// a recorded one, so the rest of the run keeps uploading. In 9 nothing
+// downstream could decline - event processors ran before `beforeSend` - and
+// #333 moved `_reportGuarded` off that call for exactly that reason. 10
+// decides after `beforeSend`, but the lever is still the call, and the
+// issue's own warning is why this file
 // exists: "the next `guarded()` failure to fire on iOS re-opens the same
 // behaviour, and nothing in CI will notice, because the symptom is replay
 // quota in the Sentry console." A count is what notices.
@@ -28,7 +29,7 @@
 //    field, `Hub.current`, an injected client. Nothing in the app holds one,
 //    and `sentry_import_guard_test.dart` is what keeps the SDK's types out of
 //    files where one could be held unnoticed.
-//  * A feedback event, which `ReplayEventProcessor` also fires on. The app
+//  * A feedback event, which the SDK's replay also fires on. The app
 //    sends none.
 //  * The submodules. `countAcrossLib` lists `lib/` through `git ls-files`,
 //    which does not descend into `lib/modules/flipperlib` or

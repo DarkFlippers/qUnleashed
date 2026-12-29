@@ -47,7 +47,7 @@ import 'ratchet.dart';
 /// not a failure at all - it is the one line that makes a deliberate gap in
 /// reporting visible. The SDK reads the replay rates once, at `init`, so
 /// applying one means taking the SDK down and bringing it back, and in that
-/// window all four sinks are off and the native handler is down. A crash lost
+/// window all six sinks are off and the native handler is down. A crash lost
 /// there is indistinguishable from no crash, so the gap is named once, at
 /// `caught`, and shows up in the timeline of the next report. Once per tap on
 /// one switch, which is as bounded as this level gets.
