@@ -315,7 +315,7 @@ jobs:
           fetch-depth: 0
 
       # Linux needs one too, for the same reason Windows does and not for
-      # Gradle: `sentry_flutter` pins `jni` to 0.14.2, whose CMake calls
+      # Gradle: `sentry_flutter` depends on `jni`, whose CMake calls
       # `find_package(JNI REQUIRED COMPONENTS JVM)` on every platform except
       # Android, and `jni` is in linux/flutter/generated_plugins.cmake. Without
       # a JDK the configure step fails before anything is compiled. This was
@@ -357,18 +357,15 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
         run: .github/scripts/derive_version.sh -- "$RELEASE_TAG"
 
-      # The last two are sentry-native's, which sentry_flutter builds from
-      # source during the Flutter build: libcurl is its Linux transport
-      # (`find_package(CURL REQUIRED)`, which is where this job once stopped),
-      # and crashpad takes zlib from the system on everything but MSVC. The
-      # runner image ships zlib, but an image default is not something a build
-      # should rest on - the same argument the Windows JDK comment makes, and
-      # ADR 0013's Consequences. Not the JDK above, which is a hard
-      # requirement rather than an image default.
+      # libcurl4-openssl-dev is sentry-native's, which sentry_flutter builds
+      # from source during the Flutter build: libcurl is its Linux transport
+      # (`find_package(CURL REQUIRED)`, which is where this job once stopped).
+      # zlib was crashpad's, and Breakpad, sentry_flutter 10's backend, needs
+      # none.
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libayatana-appindicator3-dev libcurl4-openssl-dev zlib1g-dev squashfs-tools rpm2cpio cpio zstd
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libayatana-appindicator3-dev libcurl4-openssl-dev squashfs-tools rpm2cpio cpio zstd
 
       # Before the build, not after it: this half of the floor is a property of
       # the image and is knowable the moment pkg-config can see GLib, so a
@@ -430,8 +427,8 @@ jobs:
           # The script refuses to guess rather than produce one.
           fetch-depth: 0
 
-      # Windows needs one too, and not for Gradle. `sentry_flutter` pins `jni`
-      # to 0.14.2, whose Windows CMake target calls `find_package(JNI)` - so
+      # Windows needs one too, and not for Gradle. `sentry_flutter` depends on
+      # `jni`, whose Windows CMake target calls `find_package(JNI)` - so
       # without a JDK the configure step fails with "Could NOT find JNI
       # (missing: JAVA_INCLUDE_PATH JAVA_INCLUDE_PATH2 JVM)" before anything is
       # compiled. The runner image happens to ship one, but an image default is

@@ -33,10 +33,10 @@ import '../logging.dart';
 /// setting one on Android, iOS or macOS would replace the ID every report from
 /// those has carried.
 ///
-/// Mirrors sentry_flutter 9.30.1 by hand, the way
+/// Mirrors sentry_flutter by hand, the way
 /// `DiagnosticsSettings.replaySupported` does and for the same reason: the
-/// binding is `@internal`. ADR 0013 §7's bump to 10 is the moment to check it
-/// again. [defaultTargetPlatform] so a test can set it with
+/// binding is `@internal`. Checked again at 10.10.0, whose C binding still
+/// loads no contexts. [defaultTargetPlatform] so a test can set it with
 /// `debugDefaultTargetPlatformOverride`.
 bool get installIdNeeded =>
     !kIsWeb &&
@@ -44,7 +44,7 @@ bool get installIdNeeded =>
         defaultTargetPlatform == TargetPlatform.linux);
 
 /// sentry-native's own database folder when it is given none: `.sentry-native`
-/// in the working directory (`sentry_options.c` in 0.16.6).
+/// in the working directory (`sentry_options.c` in 0.16.6 and 0.17.8).
 const String _nativeDefaultDatabase = '.sentry-native';
 
 /// The installation ID sentry-native keeps in [databasePath], or null when it

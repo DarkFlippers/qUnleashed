@@ -15,7 +15,7 @@ import 'package:qunleashed/services/telemetry/options.dart';
 import 'package:qunleashed/services/telemetry/plan.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 // ignore: implementation_imports
-import 'package:sentry_flutter/src/screenshot/widget_filter.dart';
+import 'package:sentry_flutter/src/screen_capture/widget_filter.dart';
 
 import 'app_update_fakes.dart' show fakeStamp;
 

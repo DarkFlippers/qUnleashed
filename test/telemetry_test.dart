@@ -564,7 +564,7 @@ void main() {
   });
 
   // The two channels `scrubEvent` does not reach, and which had no test of
-  // their own at all. sentry 9 routes the three event classes to three
+  // their own at all. The SDK routes the three event classes to three
   // different hooks, so "the scrubber runs in front of every event" was only
   // ever asserted for one of them - and each of these is a second layer whose
   // own doc says the first one already scrubbed, which is an invitation to
@@ -576,6 +576,7 @@ void main() {
     test('a Sentry log body is scrubbed', () {
       final log = SentryLog(
         timestamp: DateTime.utc(2026),
+        traceId: SentryId.newId(),
         level: SentryLogLevel.error,
         body: r'[CLI] could not open C:\Users\Myte\badge.nfc',
         attributes: const <String, SentryAttribute>{},
@@ -587,6 +588,7 @@ void main() {
     test('a log with nothing to redact comes back as it went in', () {
       final log = SentryLog(
         timestamp: DateTime.utc(2026),
+        traceId: SentryId.newId(),
         level: SentryLogLevel.warn,
         body: '[RPC] rx unmatched frame',
         attributes: const <String, SentryAttribute>{},
@@ -609,6 +611,8 @@ void main() {
         await Sentry.init((options) {
           options.dsn = 'https://key@o0.ingest.sentry.io/0';
           options.tracesSampleRate = 1.0;
+          // As `configureOptions` does; 10's default makes no span.
+          options.traceLifecycle = SentryTraceLifecycle.static;
           options.transport = NowhereTransport();
           options.beforeSendTransaction = (transaction, hint) {
             sent.add(scrubTransaction(transaction));
@@ -641,10 +645,10 @@ void main() {
   group('where replay can record', () {
     // `DiagnosticsSettings.replaySupported` mirrors the SDK's `supportsReplay`
     // by hand, because that member is `@internal` with no public accessor in
-    // 9.30.1. A test cannot catch the SDK *adding* a platform - nothing can,
-    // short of the upstream API - but it can pin the shape, so a careless edit
-    // does not silently hide the row on a phone, or show it on a desktop where
-    // applying a rate would cost an uninterruptible native close.
+    // 10.10.0 either. A test cannot catch the SDK *adding* a platform -
+    // nothing can, short of the upstream API - but it can pin the shape, so a
+    // careless edit does not silently hide the row on a phone, or show it on a
+    // desktop where applying a rate would cost an uninterruptible native close.
     tearDown(() {
       debugDefaultTargetPlatformOverride = null;
       DiagnosticsSettings.debugIosVersion = null;

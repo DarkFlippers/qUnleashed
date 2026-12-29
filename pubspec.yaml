@@ -209,12 +209,10 @@ dependencies:
   # `Info.plist` does not permit, so iOS refuses it and the plugin only prints
   # why. The app runs the service on Android only.
   flutter_foreground_task: ^11.0.3
-  # Pinned exactly, and 9.30.0 is the floor: it fixed a native worker leaked
-  # per engine, reported by a BLE app with a headless engine - the home
-  # widget's shape (sentry-dart#3960). 10.0 takes its native Cocoa SDK from
-  # Swift Package Manager only, which the Apple builds use since #283; moving
-  # is its own task. ADR 0013 §7.
-  sentry_flutter: 9.30.1
+  # Pinned exactly. 10 takes its native Cocoa SDK from Swift Package Manager
+  # only, which the Apple builds use since #283, and catches native crashes on
+  # Windows and Linux with Breakpad. ADR 0013 §7 has what the move changed.
+  sentry_flutter: 10.10.0
 
 dev_dependencies:
   # Only `test/folder_pick_test.dart` imports this, and only to call the

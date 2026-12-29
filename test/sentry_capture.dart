@@ -45,6 +45,9 @@ Future<List<SentryTransaction>> captureTransactions({
   await Sentry.init((options) {
     options.dsn = _testDsn;
     options.tracesSampleRate = 1.0;
+    // What `configureOptions` sets and `telemetry_lifecycle_test.dart` pins;
+    // under 10's default no span is made at all.
+    options.traceLifecycle = SentryTraceLifecycle.static;
     if (maxSpans != null) options.maxSpans = maxSpans;
     options.transport = transport ?? NowhereTransport();
     // As `SentryFlutter.init` does, for its thread info. With a callback a span
@@ -104,7 +107,7 @@ extension CapturedTransaction on SentryTransaction {
 
 /// Everything the other three channels handed over while a test ran.
 ///
-/// Metrics, issues and breadcrumbs, which sentry 9 routes to three different
+/// Metrics, issues and breadcrumbs, which the SDK routes to three different
 /// hooks - so a test that cares which channel a thing went down has to watch
 /// all three at once or it cannot tell "counted" from "raised".
 class CapturedSignals {
@@ -141,8 +144,11 @@ Future<CapturedSignals> captureSignals() async {
   final seen = CapturedSignals();
   await Sentry.init((options) {
     options.dsn = _testDsn;
+    // What `configureOptions` sets and `telemetry_lifecycle_test.dart` pins;
+    // under 10's default no span is made at all.
+    options.traceLifecycle = SentryTraceLifecycle.static;
     options.transport = NowhereTransport();
-    options.beforeSendMetric = (metric) {
+    options.beforeSendMetric = (metric, hint) {
       seen.metrics.add(metric);
       return metric;
     };

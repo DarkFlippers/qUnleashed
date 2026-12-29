@@ -483,7 +483,9 @@ void main() {
       // Not the SDK's own 1000 and 30; `options.dart` says why. #771
       expect(options.maxSpans, 500);
       expect(options.maxCacheItems, 100);
-      expect(options.enableLogs, isTrue);
+      expect(options.attachViewHierarchy, isFalse);
+      // 10's default makes every span the app starts a no-op. `options.dart`.
+      expect(options.traceLifecycle, SentryTraceLifecycle.static);
       expect(options.enableFramesTracking, isFalse);
       // Not a preference, and not §6 either. On, the enricher listens to
       // `LicenseRegistry` to build `event.modules`, and Flutter's delegate
@@ -902,7 +904,7 @@ void main() {
     });
 
     test('the replay switch brings the SDK back up with the new rate', () async {
-      // There is no pause API in 9.30.1: the rates are read once, by `init`.
+      // The rates are read once, by `init`.
       // So `_reconcile` applies a replay change by calling `stop`, and the
       // main switch - still on - is what brings it back through
       // `_settleAgainIfTheSwitchMoved`. That second half is implicit, which is

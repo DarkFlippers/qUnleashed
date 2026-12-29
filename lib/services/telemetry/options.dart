@@ -43,17 +43,13 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   options.dist = plan.dist;
   options.environment = plan.environment;
 
-  // §6.1, not collected. `attachScreenshot` is already the SDK's default;
-  // it is written down anyway because a default that changes in a minor
-  // version is not something a privacy decision should rest on.
-  //
-  // `attachViewHierarchy` is the one §6.1 names that is **not** set here. It
-  // defaults to false, and the option is marked experimental - so touching
-  // it raises `experimental_member_use`, which CI treats as fatal. Left at
-  // its default, with the server-side rules in §6.3 as the backstop that
-  // does not depend on an SDK default either way.
+  // §6.1, not collected. `attachScreenshot` and `attachViewHierarchy` are
+  // already the SDK's defaults; they are written down anyway because a
+  // default that changes in a minor version is not something a privacy
+  // decision should rest on.
   options.sendDefaultPii = false;
   options.attachScreenshot = false;
+  options.attachViewHierarchy = false;
   // On by default, and off here because collecting it can raise errors of its
   // own that nothing in this app can catch.
   //
@@ -130,7 +126,7 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
 
   // §6.2. Every event passes through the scrubber before it leaves.
   //
-  // Three hooks, not one, because sentry 9 routes the three event classes
+  // Three hooks, not one, because the SDK routes the three event classes
   // separately and §6.2's "runs before every event, breadcrumb, log and
   // transaction" was only true of the first. A log reaches
   // `beforeSendLog` and nothing else (`log_capture_pipeline.dart`); a
@@ -142,12 +138,17 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   options.beforeSend = (event, hint) => scrubEvent(event);
   options.beforeSendTransaction = (transaction, hint) =>
       scrubTransaction(transaction);
-  options.beforeSendLog = (log) => scrubLog(log);
+  options.beforeSendLog = (log, hint) => scrubLog(log);
 
-  // Sentry Logs, which §2 feeds from `LogService`'s kept entries. Off by
-  // default in this major and configured differently in 10 - which is the
-  // one line §7's "10 is a version bump" now costs, and it says so.
-  options.enableLogs = true;
+  // 10 sends each span as it finishes by default, and in that mode
+  // `Sentry.startTransaction` and `startChild` do nothing. Every span the app
+  // makes goes through those two - `traced.dart`, and the HTTP and transfer
+  // spans in `telemetry.dart` - so this keeps them as the transactions they
+  // were. Moving to `Sentry.startSpan` is a task of its own. ADR 0013 §7.
+  //
+  // Sentry Logs, which §2 feeds from `LogService`'s kept entries, need no
+  // line here any more: 10 took `enableLogs` away and always sends them.
+  options.traceLifecycle = SentryTraceLifecycle.static;
 
   // §8: everything at 100%, revisited after a month of real volume. The
   // plan has the headroom and pay-as-you-go is capped at $0, so going over
@@ -173,10 +174,10 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   // §1's replay, and §8's answer for it: a replay for every error, and no
   // session recording at all. The two rates are what `isEnabled` reads, so
   // leaving `onErrorSampleRate` at zero is also how the switch turns the
-  // feature off - there is no app-facing pause API in this major (the SDK has
-  // internal `replayPaused`/`replayResumed` plumbing and exposes none of it),
-  // which is why `Telemetry._reconcile` restarts the SDK when that switch
-  // moves.
+  // feature off. The SDK reads them once, at `init`, which is why
+  // `Telemetry._reconcile` restarts it when that switch moves. 10's
+  // `SentryFlutter.replay` can start and stop a recording without a restart;
+  // moving the switch onto it is a task of its own.
   //
   // **`onErrorSampleRate` gates the upload, not the capture.** With it above
   // zero `isEnabled` is true, and `replayStarted` calls `_replayRecorder.start`
@@ -259,10 +260,6 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   // a mask decision - so the whole subtree goes with it, and a widget added
   // inside any of these is covered the day it is written.
   //
-  // Per-call `// ignore:` and not `ignore_for_file:`, which would silently
-  // remove the wall that leaves `attachViewHierarchy` alone a few lines above,
-  // turning an enforced decision into stale advice.
-  //
   // **No `description:` argument on these, deliberately.** Left out, the SDK defaults it
   // to the literal `'mask'` (or `'unmask'`), and `privacy.toJson()` is public
   // and emits `'<name>: <description>'` - so a test can assert the *decision*
@@ -276,23 +273,15 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   // below, for the chrome. That is the same mechanism pointed somewhere it
   // is wanted, and it is why the test pins the decision and not the name.) The prose that used to sit in the argument is
   // above, where a reader was always better served by it.
-  //
-  // The ignores are not decoration. `mask<T>()` is `@experimental` in 9.30.1,
-  // and `experimental_member_use` is fatal in CI - the same wall that left
-  // `attachViewHierarchy` alone above. That precedent does not carry here:
-  // there the default was already the safe value, so leaving it cost nothing,
-  // and here the default is the unsafe one. Suppressing the warning is the
-  // price of the masks; shipping replay without them is not an option and
-  // leaving the warning unsuppressed is not a build.
-  options.privacy.mask<SensitiveSurface>(); // ignore: experimental_member_use
-  options.privacy.mask<FlutterMap>(); // ignore: experimental_member_use
-  options.privacy.mask<CodeEditor>(); // ignore: experimental_member_use
-  options.privacy.mask<TerminalView>(); // ignore: experimental_member_use
+  options.privacy.mask<SensitiveSurface>();
+  options.privacy.mask<FlutterMap>();
+  options.privacy.mask<CodeEditor>();
+  options.privacy.mask<TerminalView>();
 
   // The glass over a text field while its cursor is dragged, on both phones:
   // an enlarged copy of the text under it, drawn by a filter somewhere other
   // than where that text is masked.
-  options.privacy.mask<RawMagnifier>(); // ignore: experimental_member_use
+  options.privacy.mask<RawMagnifier>();
 
   // §6.4's gate the other way round, and the reason the feature was unusable.
   //
@@ -318,21 +307,19 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   // `unmask<T>()` both append a rule named after the type, so an assertion on
   // the name alone passes either way. What they come to is
   // `test/replay_masks_test.dart`'s.
-  options.privacy.unmask<VisibleSurface>(); // ignore: experimental_member_use
+  options.privacy.unmask<VisibleSurface>();
   // A glyph from a font, which the code picks: a `RichText` underneath, and a
   // box over every one of them without this.
-  options.privacy.unmask<Icon>(); // ignore: experimental_member_use
+  options.privacy.unmask<Icon>();
   final appText = AppText();
-  // ignore: experimental_member_use
   options.privacy.maskCallback<Text>((_, text) {
     // What is drawn, and not what a screen reader is told instead of it.
     final shown =
         text.data ?? text.textSpan!.toPlainText(includeSemanticsLabels: false);
     if (appText.contains(shown)) {
-      // ignore: experimental_member_use
       return SentryMaskingDecision.unmask;
     }
-    return SentryMaskingDecision.mask; // ignore: experimental_member_use
+    return SentryMaskingDecision.mask;
   }, description: 'mask unless it is the app\'s own');
 
   // The walk stops at a `QIcon`, which is above its own `RawImage`, and never
@@ -345,13 +332,11 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   // This one has a `description`, since the SDK's own for a callback says only
   // that it is one. Neither says what it decides: `test/replay_masks_test.dart`
   // runs it.
-  // ignore: experimental_member_use
   options.privacy.maskCallback<RawImage>((element, _) {
     if (element.findAncestorWidgetOfExactType<Image>() != null) {
-      // ignore: experimental_member_use
       return SentryMaskingDecision.continueProcessing;
     }
-    return SentryMaskingDecision.mask; // ignore: experimental_member_use
+    return SentryMaskingDecision.mask;
   }, description: 'mask unless in an Image');
 
   // Off, and not because it is unwanted. Frame timings need

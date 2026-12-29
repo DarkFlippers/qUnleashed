@@ -7,7 +7,7 @@
 // folder; moving an SDK-typed function in would break that even though the
 // import ratchet allows the whole directory.
 //
-// Three entry points because sentry 9 routes the three classes separately: a
+// Three entry points because the SDK routes the three classes separately: a
 // log reaches `beforeSendLog` and nothing else, a transaction reaches
 // `beforeSendTransaction` and falls to `beforeSend` only when that is unset.
 // §6.2 claimed to cover all three while only the first was wired.

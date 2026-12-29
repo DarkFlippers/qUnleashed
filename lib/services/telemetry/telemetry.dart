@@ -126,9 +126,10 @@ class Telemetry {
   /// What the running SDK was told about replay, which is not the same thing
   /// as what the switch says now.
   ///
-  /// The sample rates are read once, by `SentryFlutter.init`, and 9.30.1 has
-  /// no pause API - so a replay switch that moved while the SDK is up can only
-  /// be applied by taking it down and bringing it back. [_reconcile] compares
+  /// The sample rates are read once, by `SentryFlutter.init`, so a replay
+  /// switch that moved while the SDK is up is applied by taking it down and
+  /// bringing it back - `options.dart` says why not `SentryFlutter.replay`
+  /// yet. [_reconcile] compares
   /// against this to know whether that is needed, exactly as it compares
   /// `shareLogs` against [_running].
   ///
@@ -494,7 +495,7 @@ class Telemetry {
   /// one `TelemetryProcessor` and then into a buffer each - `logBuffer` and
   /// `metricBuffer` are separate, with their own counters and their own
   /// timer - and each holds its items until 100 of them, a megabyte, or five
-  /// seconds (9.30.1, unchanged in 10.0.0-rc.1). `close()` flushes both, which
+  /// seconds (10.10.0, as in 9.30.1). `close()` flushes both, which
   /// is why one flag over the two is enough. Transactions are not batched
   /// (`traceLifecycle` is `static`, so `finish` sends), breadcrumbs ride on
   /// the next event, and an issue queues its own send.
@@ -518,7 +519,7 @@ class Telemetry {
   ///
   /// It is visible for what [_shutdown] throws, and a native close that fails
   /// is not among it: `NativeSdkIntegration` catches that one and tells only
-  /// the SDK's own logger (9.30.1).
+  /// the SDK's own logger (10.10.0).
   Future<void> _tearDown() async {
     try {
       await _shutdown();
@@ -614,8 +615,9 @@ class Telemetry {
   /// point it leaves the device.
   ///
   /// Nothing is awaited. `_emit` is synchronous and must stay that way - it is
-  /// called from inside error handlers - and the SDK batches its own sends;
-  /// `_guard` is what keeps a rejected send from reaching the zone as an
+  /// called from inside error handlers - and the logger hands the line on
+  /// without waiting, to a pipeline that catches its own failures; `_guard` is
+  /// what keeps a throw from the logger itself from reaching the zone as an
   /// unlabelled `[uncaught]`.
   void _reportKept(KeptLevel level, String body) {
     // One of the things that can leave something in the SDK's buffers, and so
@@ -625,11 +627,14 @@ class Telemetry {
     final text = Scrub.outbound(body);
     _guard('a kept log line was not sent', () async {
       final logger = Sentry.logger;
-      await switch (level) {
-        KeptLevel.error => logger.error(text),
-        KeptLevel.warning => logger.warn(text),
-        KeptLevel.caught => logger.info(text),
-      };
+      switch (level) {
+        case KeptLevel.error:
+          logger.error(text);
+        case KeptLevel.warning:
+          logger.warn(text);
+        case KeptLevel.caught:
+          logger.info(text);
+      }
     });
   }
 
@@ -1174,8 +1179,8 @@ class Telemetry {
     if (_closedForExit) return;
     if (settings.shareLogs == _running) {
       // The main switch agrees with reality. The replay one may not, and the
-      // rates are read once at `init` with no pause API in this major - so
-      // the only way to apply it is to bring the SDK down.
+      // rates are read once at `init` - so the way to apply it is to bring the
+      // SDK down. `options.dart` says why not `SentryFlutter.replay` yet.
       //
       // `stop` and not a restart of its own: stopping leaves `_running` false
       // against a switch that still says on, which is the disagreement this
