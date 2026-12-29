@@ -4,24 +4,13 @@
 // controller tests drive it directly, and the page test drives it through the
 // widget tree. `test/fake_app_client.dart` records why that is the moment to
 // pull one out.
-//
-// The client is faked at `callRpcFrames`, `callRpcFramesMulti` and `callRpc`.
-// The first two are what the storage calls are built on. `callRpc` is a method
-// on the client rather than one of the extensions over it, so a fake that
-// stops at the frame level never gets asked and `storageStat` dies in
-// `noSuchMethod` before reaching any of this.
 import 'dart:async';
 import 'dart:convert';
 
 import 'package:flipperlib/flipperlib.dart' hide File;
 import 'package:flipperlib/flipperlib.dart' as fl show File;
-// Not exported by the package root, and storageWriteChunked reads it off the
-// client to size its frames - so a fake has to answer it by name. The archive
-// tests reach for it the same way, for the same call.
-import 'package:flipperlib/src/transport/transport.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/pages/tools/subghz/seed/faaccrack_recoverer.dart';
 import 'package:qunleashed/pages/tools/subghz/seed/seed_controller.dart';
 import 'package:qunleashed/pages/tools/subghz/seed/seed_models.dart';
@@ -29,7 +18,7 @@ import 'package:qunleashed/pages/tools/subghz/seed/seed_page.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
 
-import 'fake_device.dart';
+import 'archive_fakes.dart';
 
 /// A capture the parser accepts, as the Flipper-side app writes one.
 const seedCaptureFixture = '''
@@ -76,7 +65,7 @@ Hop: 40101499
 ''';
 
 /// A Flipper holding a capture folder and a Sub-GHz folder.
-class SeedFakeClient implements FlipperClient {
+class SeedFakeClient with FlipperRpcFake, ArchiveRpcFake {
   /// What the capture folder holds, by file name.
   final folder = <String, String>{};
 
@@ -101,64 +90,11 @@ class SeedFakeClient implements FlipperClient {
   /// Raised instead of accepting a write, when set.
   Object? writeThrows;
 
-  /// Runs as each write frame arrives, refused or not - from inside the
-  /// operation that sent it, for a test that reads what was in flight then.
-  void Function()? onWrite;
-
   /// Raised instead of accepting a delete, when set.
   Object? deleteThrows;
 
-  /// Connection events the controller listens to.
-  ///
-  /// Broadcast, like the real one, and never closed: the controller subscribes
-  /// for the life of the page so that a binding going dead reaches the widget
-  /// tree. [announceLink] is how a test says the link changed.
-  final _link = StreamController<FlipperConnectionState>.broadcast();
-
-  @override
-  Stream<FlipperConnectionState> get connectionStream => _link.stream;
-
-  /// Pushes a connection event, as a reconnect or a drop would. Only the fact
-  /// of an event matters to this page - it re-reads `isAlive` rather than
-  /// trusting the payload - so the fields are the minimum the type requires.
-  void announceLink() => _link.add(
-    FlipperConnectionState(
-      mode: FlipperMode.rpc,
-      device: null,
-      connected: connected,
-    ),
-  );
-
-  /// Closes the event stream. Not required - the controller cancels its own
-  /// subscription in `dispose` - but a test that builds many controllers can
-  /// call it to keep the analyzer's close-sinks lint honest.
-  void disposeLink() => _link.close();
-
   @override
   bool get isConnected => connected;
-
-  /// No transport, which is what picks the chunk size and the ping pace. The
-  /// write pump reads it before sending anything.
-  @override
-  Transport? get transport => null;
-
-  /// `storageWriteChunked` asks this inside its own catch, to decide between
-  /// rethrowing and restarting the upload. Without it the configured error is
-  /// replaced by a `NoSuchMethodError` from `noSuchMethod`, and a test that
-  /// names the configured one passes on a different mechanism.
-  @override
-  bool isLinkDropError(Object e) => false;
-
-  @override
-  FlipperSessionBinding bindCurrentSession() => connected
-      ? FlipperSessionBinding.to(_fakeDevice)
-      : const FlipperSessionBinding.unbound();
-
-  @override
-  Future<T> runTask<T>(
-    FlipperRequestPriority priority,
-    Future<T> Function() body,
-  ) => body();
 
   @override
   Future<List<Main>> callRpcFramesMulti(
@@ -170,6 +106,7 @@ class SeedFakeClient implements FlipperClient {
       if (!frame.hasStorageWriteRequest()) return;
       final request = frame.storageWriteRequest;
       calls.add('write(${request.path})');
+      // Each frame, refused or not, from inside the operation that sent it.
       onWrite?.call();
       if (writeThrows != null) throw writeThrows!;
       (writes[request.path] ??= <int>[]).addAll(request.file.data);
@@ -179,20 +116,11 @@ class SeedFakeClient implements FlipperClient {
   }
 
   @override
-  Future<List<Main>> callRpcFrames(
-    Main request, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    void Function()? onSent,
-    bool retainFrames = true,
-    bool interleavable = false,
-    bool pipelined = true,
-  }) async {
+  List<Main> framesFor(Main request) {
     if (request.hasStorageListRequest()) {
       calls.add('list(${request.storageListRequest.path})');
       if (listThrows != null) throw listThrows!;
-      return _one(
+      return [
         Main(
           storageListResponse: ListResponse(
             file: [
@@ -205,22 +133,14 @@ class SeedFakeClient implements FlipperClient {
             ],
           ),
         ),
-        onFrame,
-      );
+      ];
     }
     if (request.hasStorageReadRequest()) {
       final path = request.storageReadRequest.path;
       calls.add('read($path)');
       final body = folder[path.split('/').last];
       if (body == null) throw FlipperRpcStorageNotExistException(Main());
-      return _one(
-        Main(
-          storageReadResponse: ReadResponse(
-            file: fl.File(data: utf8.encode(body)),
-          ),
-        ),
-        onFrame,
-      );
+      return [contentsOf(body)];
     }
     if (request.hasStorageStatRequest()) {
       final path = request.storageStatRequest.path;
@@ -229,10 +149,7 @@ class SeedFakeClient implements FlipperClient {
       if (!existing.contains(path)) {
         throw FlipperRpcStorageNotExistException(Main());
       }
-      return _one(
-        Main(storageStatResponse: StatResponse(file: fl.File(size: 64))),
-        onFrame,
-      );
+      return [Main(storageStatResponse: StatResponse(file: fl.File(size: 64)))];
     }
     if (request.hasStorageDeleteRequest()) {
       final path = request.storageDeleteRequest.path;
@@ -253,41 +170,9 @@ class SeedFakeClient implements FlipperClient {
     return const [];
   }
 
-  List<Main> _one(Main frame, void Function(Main frame)? onFrame) {
-    onFrame?.call(frame);
-    return [frame];
-  }
-
-  /// Forwarded to [callRpcFrames], keeping the shape of the real one.
-  @override
-  Future<FlipperRpcBatch<T>> callRpc<T extends GeneratedMessage>(
-    Main request,
-    T? Function(Main frame) pick, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-  }) async {
-    final frames = await callRpcFrames(
-      request,
-      timeout: timeout,
-      priority: priority,
-      onFrame: onFrame,
-    );
-    return FlipperRpcBatch<T>(
-      commandId: request.commandId,
-      request: request,
-      frames: frames,
-      items: [for (final frame in frames) ?pick(frame)],
-    );
-  }
-
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
-
-/// A device for the binding, so [FlipperSessionBinding.isAlive] can be true.
-/// The controller reads only that; nothing here looks at the device itself.
-final _fakeDevice = flipperDevice('fake', 'Flipper');
 
 /// The answer the fakes hand back. One spelling, because the three recoverers
 /// below carry the same one and a figure changed in two of the three would

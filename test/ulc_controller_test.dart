@@ -35,7 +35,7 @@ _build({
   final controller = UlcController(client: fake, recoverer: recoverer);
   addTearDown(() {
     if (autoDispose) controller.dispose();
-    fake.disposeLink();
+    fake.close();
   });
   return (controller: controller, client: fake, engine: recoverer);
 }
@@ -71,7 +71,7 @@ Future<({UlcController controller, UlcFakeClient client})> _openedGated(
   );
   addTearDown(() {
     controller.dispose();
-    fake.disposeLink();
+    fake.close();
   });
   await controller.refresh();
   await controller.open(controller.files.single);

@@ -76,7 +76,7 @@ void main() {
       client.readThrows = StateError('card gone');
 
       expect(await service.fetchProtocol(key()), isNull);
-      expect(keptAbout('could not read the protocol'), hasLength(1));
+      expect(keptAbout('could not read the protocol'), [contains('card gone')]);
     });
 
     test('says nothing when the file reads', () async {

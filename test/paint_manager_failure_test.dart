@@ -3,10 +3,11 @@ import 'dart:io' as io;
 
 import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/pages/tools/paint/manager/controller.dart';
 import 'package:qunleashed/pages/tools/paint/virtual_display_session.dart';
 import 'package:qunleashed/services/storage/paths.dart';
+
+import 'archive_fakes.dart';
 
 /// How long a failure in the Pixel Draw library lives, and who gets told.
 ///
@@ -31,51 +32,13 @@ class _OfflineFlipper implements FlipperClient {
 
 /// A Flipper that is there and will not answer, which is what an import runs
 /// into once the link is up but the storage is not.
-class _UselessFlipper implements FlipperClient {
-  final _connection = StreamController<FlipperConnectionState>.broadcast();
-
-  Future<void> close() => _connection.close();
+class _UselessFlipper with FlipperRpcFake, ArchiveRpcFake {
+  @override
+  Object? get writeFailure => StateError('ERROR_STORAGE_NOT_READY');
 
   @override
-  bool get isConnected => true;
-
-  @override
-  bool get isRpcReady => true;
-
-  @override
-  FlipperMode get mode => FlipperMode.rpc;
-
-  @override
-  Stream<FlipperConnectionState> get connectionStream => _connection.stream;
-
-  @override
-  Future<T> runTask<T>(
-    FlipperRequestPriority priority,
-    Future<T> Function() body,
-  ) => body();
-
-  @override
-  Future<List<Main>> callRpcFrames(
-    Main request, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    void Function()? onSent,
-    bool retainFrames = true,
-    bool interleavable = false,
-    bool pipelined = true,
-  }) async => throw StateError('ERROR_STORAGE_NOT_READY');
-
-  /// Answered as well as callRpcFrames, so the refusal the import meets is
-  /// the one written above rather than a hole in this fake.
-  @override
-  Future<FlipperRpcBatch<T>> callRpc<T extends GeneratedMessage>(
-    Main request,
-    T? Function(Main frame) pick, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-  }) async => throw StateError('ERROR_STORAGE_NOT_READY');
+  List<Main> framesFor(Main request) =>
+      throw StateError('ERROR_STORAGE_NOT_READY');
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

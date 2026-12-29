@@ -133,7 +133,9 @@ there and why it was the first thing scheduled.
   `extension ... on FlipperClient`, and an extension is resolved statically -
   declaring one on a fake does nothing, the real body runs. Fake
   `callRpcFrames` and `notificationStream` instead; everything above them goes
-  through those two. `test/emulate_start_test.dart` is the worked example.
+  through those two. `FlipperRpcFake` in `test/archive_fakes.dart` fakes the
+  first: mix it in and give the answers in `framesFor`.
+  `test/emulate_start_test.dart` is the worked example.
 - **Connection errors are classified at the boundary**, and almost none of
   them are typed: `classifyConnectError` → `FlipperConnectErrorKind`, consumed
   by an exhaustive `switch`. It matches substrings from platform BLE stacks, so

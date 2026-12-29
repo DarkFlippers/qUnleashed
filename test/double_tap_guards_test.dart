@@ -3,12 +3,8 @@ import 'dart:io' as io;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flipperlib/flipperlib.dart' hide File;
-// The protobuf File, which the hide above keeps out of the way of dart:io's.
-import 'package:flipperlib/flipperlib.dart' as fl show File;
-import 'package:flipperlib/src/transport/transport.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/components/archive/models/fap.dart';
 import 'package:qunleashed/components/navigation.dart';
 import 'package:qunleashed/pages/apps/actions.dart';
@@ -20,6 +16,7 @@ import 'package:qunleashed/pages/tools/infrared/infrareds_page.dart';
 import 'package:qunleashed/pages/tools/plotter/page.dart';
 import 'package:qunleashed/services/archive/storage.dart';
 
+import 'archive_fakes.dart';
 import 'firmware_fixture.dart';
 import 'picker_fakes.dart';
 
@@ -37,7 +34,7 @@ import 'picker_fakes.dart';
 /// What is asserted is the number of *requests*, not a log line:
 /// `LogService._remember` drops a consecutive identical body, so `hasLength(1)`
 /// cannot tell "said once" from "said twice".
-class _ParkingFlipper implements FlipperClient {
+class _ParkingFlipper with FlipperRpcFake, ArchiveRpcFake {
   /// Completed by a test to let the parked call answer. Null means answer at
   /// once.
   Completer<void>? gate;
@@ -56,46 +53,7 @@ class _ParkingFlipper implements FlipperClient {
   bool get isConnected => connected;
 
   @override
-  bool get isRpcReady => connected;
-
-  @override
-  FlipperMode get mode => FlipperMode.rpc;
-
-  @override
-  Transport? get transport => null;
-
-  @override
-  bool isLinkDropError(Object e) => false;
-
-  /// Straight through. `runTask` binds the BLE session and is not a mutex -
-  /// which is half of why these bugs exist, so a fake that serialised here
-  /// would hide them.
-  @override
-  Future<T> runTask<T>(
-    FlipperRequestPriority priority,
-    Future<T> Function() body,
-  ) => body();
-
-  @override
-  String? getName() => 'TestFlipper';
-
-  @override
-  Future<String> awaitName() async => 'TestFlipper';
-
-  @override
-  Future<List<Main>> callRpcFramesMulti(
-    Future<void> Function(Future<void> Function(Main frame) sendFrame) send, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    bool retainFrames = true,
-    bool interleavable = false,
-  }) async {
-    await send((_) async {});
-    return const [];
-  }
-
-  Future<List<Main>> _answer(Main request) async {
+  Future<List<Main>> framesFor(Main request) async {
     if (request.hasStorageListRequest()) {
       final path = request.storageListRequest.path;
       calls.add('storageList($path)');
@@ -107,13 +65,7 @@ class _ParkingFlipper implements FlipperClient {
       return [
         Main(
           storageListResponse: ListResponse(
-            file: [
-              fl.File(
-                name: 'in${path.replaceAll('/', ' ')}',
-                size: 1,
-                type: File_FileType.FILE,
-              ),
-            ],
+            file: [tag('in${path.replaceAll('/', ' ')}')],
           ),
         ),
       ];
@@ -125,47 +77,6 @@ class _ParkingFlipper implements FlipperClient {
     }
     calls.add('unexpected ${request.whichContent()}');
     return const [];
-  }
-
-  @override
-  Future<List<Main>> callRpcFrames(
-    Main request, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    void Function()? onSent,
-    bool retainFrames = true,
-    bool interleavable = false,
-    bool pipelined = true,
-  }) async {
-    final frames = await _answer(request);
-    for (final frame in frames) {
-      onFrame?.call(frame);
-    }
-    return frames;
-  }
-
-  @override
-  Future<FlipperRpcBatch<T>> callRpc<T extends GeneratedMessage>(
-    Main request,
-    T? Function(Main frame) pick, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-  }) async {
-    final frames = await _answer(request);
-    final items = <T>[];
-    for (final frame in frames) {
-      onFrame?.call(frame);
-      final picked = pick(frame);
-      if (picked != null) items.add(picked);
-    }
-    return FlipperRpcBatch<T>(
-      commandId: 0,
-      request: request,
-      frames: frames,
-      items: items,
-    );
   }
 
   @override
