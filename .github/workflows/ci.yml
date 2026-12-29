@@ -120,6 +120,11 @@ jobs:
       - name: Test the cycle opener
         run: .github/scripts/open_next_cycle_test.sh
 
+      # Half of it runs only on a release too, and a mistake there closes or
+      # creates a milestone on the live repository.
+      - name: Test the cycle's milestone
+        run: .github/scripts/cycle_milestone_test.sh
+
       # Its output is published prose rather than a build decision, so nothing
       # downstream goes red when it is wrong - somebody reads the release page
       # and finds it describing the wrong build.
@@ -304,12 +309,15 @@ jobs:
       - name: Test the start of the build scripts
         run: .github/scripts/build_common_test.sh
 
-      # Pure bash too, and both use mktemp, which is where BSD and GNU differ.
+      # Pure bash too.
       - name: Test the changelog guard
         run: .github/scripts/check_changelog_test.sh
 
       - name: Test the cycle opener
         run: .github/scripts/open_next_cycle_test.sh
+
+      - name: Test the cycle's milestone
+        run: .github/scripts/cycle_milestone_test.sh
 
       - name: Test the release body
         run: .github/scripts/release_body_test.sh
