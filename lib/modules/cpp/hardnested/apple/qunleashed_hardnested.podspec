@@ -47,8 +47,8 @@ bundled minlzlib.
   s.osx.deployment_target = '10.15'
 
   # HEADER_SEARCH_PATHS lets the #included engine sources find their headers;
-  # OTHER_CFLAGS force-includes hn_namespace.h (crapto1 symbol renaming, so this
-  # framework coexists with qunleashed_mfkey32's crapto1 in the app binary).
+  # OTHER_CFLAGS force-includes hn_namespace.h (crapto1 symbol renaming; the
+  # header says why).
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
     'GCC_C_LANGUAGE_STANDARD' => 'gnu11',

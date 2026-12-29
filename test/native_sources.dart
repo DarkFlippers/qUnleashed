@@ -14,8 +14,9 @@
 // spelled locally is one fewer place a move has to find.
 import 'dart:io';
 
-const faaccrackDir = 'lib/modules/cpp/faaccrack';
-const hardnestedDir = 'lib/modules/cpp/hardnested';
+const cppDir = 'lib/modules/cpp';
+const faaccrackDir = '$cppDir/faaccrack';
+const hardnestedDir = '$cppDir/hardnested';
 const faaccrackEnginePath = '$faaccrackDir/faaccrack.c';
 const faaccrackHeaderPath = '$faaccrackDir/faaccrack.h';
 const faaccrackNotesPath = '$faaccrackDir/BUILD_NOTES.md';
@@ -74,7 +75,7 @@ const hardnestedProgressHeaderPath = '$hardnestedDir/qunleashed_hn_progress.h';
 /// field faaccrack's so that [nativeProgressPath] serves all three engines with
 /// one mirror. That equality is the whole reason it needs a guard: it is a
 /// claim the C header makes in a comment and nothing else would notice losing.
-const ulcbruteDir = 'lib/modules/cpp/ulcbrute';
+const ulcbruteDir = '$cppDir/ulcbrute';
 const ulcbruteHeaderPath = '$ulcbruteDir/ulcbrute.h';
 
 String ulcbruteHeader() => File(ulcbruteHeaderPath).readAsStringSync();

@@ -2,6 +2,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'native_sources.dart';
+import 'source_files.dart';
+
 /// Every C source of a native library is named in both of its build lists.
 ///
 /// There are two per library, both hand-maintained, and a file has to be in
@@ -19,83 +22,70 @@ import 'package:flutter_test/flutter_test.dart';
 /// `ffi_export_test.dart`: it runs on any machine, needs nothing built, and
 /// fails in the same second as the omission.
 ///
-/// Parameterised over both libraries rather than copied, because faaccrack has
-/// the identical two-list problem and a second copy of this file would drift
-/// from the first.
-typedef NativeLibrary = ({
-  String name,
-  String dir,
-  String unity,
-
-  /// Files that are `.c` but deliberately in neither list: the unity file,
-  /// which *is* the Apple list, and anything built only by a test.
-  Set<String> notBuilt,
-});
-
-const _libraries = <NativeLibrary>[
-  (
-    name: 'hardnested',
-    dir: 'lib/modules/cpp/hardnested',
-    unity: 'lib/modules/cpp/hardnested/apple/qunleashed_hardnested_unity.c',
-    notBuilt: {'qunleashed_hardnested_unity.c'},
-  ),
-  (
-    name: 'faaccrack',
-    dir: 'lib/modules/cpp/faaccrack',
-    unity: 'lib/modules/cpp/faaccrack/apple/qunleashed_faaccrack_unity.c',
-    // The probe is compiled by .github/scripts/check_faaccrack_engine.sh, never
-    // into the shipped library - it carries its own `main`.
-    notBuilt: {'qunleashed_faaccrack_unity.c', 'faaccrack_abi_probe.c'},
-  ),
-];
-
+/// It covers every library that has an `apple/` directory, so a new one needs no
+/// edit here.
 void main() {
-  for (final library in _libraries) {
-    group(library.name, () {
-      final sources = Directory(library.dir)
-          .listSync(recursive: true)
-          .whereType<File>()
-          .map((f) => f.path.replaceAll(r'\', '/'))
-          .where((p) => p.endsWith('.c'))
-          .where((p) => !library.notBuilt.contains(p.split('/').last))
-          .toList(growable: false);
+  /// In neither list, because the app does not ship them.
+  const notShipped = {
+    // Compiled by .github/scripts/check_faaccrack_engine.sh, with its own `main`.
+    'faaccrack_abi_probe.c',
+    // The desktop front end: .github/scripts/check_ulcbrute_engine.sh, or by hand.
+    'ulcbrute_cli.c',
+  };
 
-      late String cmake;
-      late String unity;
+  String nameOf(String path) => path.split('/').last;
 
-      setUpAll(() {
-        cmake = File('${library.dir}/CMakeLists.txt').readAsStringSync();
-        unity = File(library.unity).readAsStringSync();
+  final libraries = [
+    for (final entry in Directory(cppDir).listSync())
+      if (Directory('${entry.path}/apple').existsSync())
+        entry.path.replaceAll(r'\', '/'),
+  ];
+
+  test('the libraries are found', () => expect(libraries, isNotEmpty));
+
+  for (final dir in libraries) {
+    final pod = '$dir/apple/qunleashed_${nameOf(dir)}';
+    final unity = '${pod}_unity.c';
+
+    group(nameOf(dir), () {
+      test('the pod compiles the unity file', () {
+        expect(
+          RegExp(r"^ *s\.source_files *= *'(.*)'$", multiLine: true)
+              .allMatches(File('$pod.podspec').readAsStringSync())
+              .map((match) => match[1]),
+          [nameOf(unity)],
+        );
       });
 
       test('the two build lists agree with what is on disk', () {
+        final cmake = {
+          for (final line in File('$dir/CMakeLists.txt').readAsLinesSync())
+            // A source that only a comment names is not built.
+            for (final match in RegExp(
+              r'\w+\.c\b',
+            ).allMatches(line.split('#').first))
+              match[0]!,
+        };
+        final apple = {
+          for (final line in File(unity).readAsLinesSync())
+            if (RegExp(r'^#include ".*?(\w+\.c)"$').firstMatch(line)
+                case final match?)
+              match[1]!,
+        };
+        const reason =
+            'a C source that is missing from a list is not compiled on that '
+            'platform, and the symptom is a link error somewhere else';
+        // Also what holds the sources a library takes from another directory.
+        expect(apple, unorderedEquals(cmake), reason: reason);
         expect(
-          sources,
-          isNotEmpty,
-          reason: 'the glob has to find the sources for this to mean anything',
-        );
-
-        final missing = <String>[];
-        for (final path in sources) {
-          final relative = path.split('${library.dir}/').last;
-          final name = relative.split('/').last;
-          // CMake lists paths relative to its own directory; the unity file
-          // uses `../` prefixes. Matching on the tail of each covers both
-          // without caring how either spells the prefix.
-          if (!cmake.contains(relative)) {
-            missing.add('CMakeLists.txt: $relative');
-          }
-          if (!unity.contains('/$name') && !unity.contains('"$name')) {
-            missing.add('unity: $relative');
-          }
-        }
-
-        expect(
-          missing,
-          isEmpty,
-          reason:
-              'a C source that is in neither list is not compiled on that '
-              'platform, and the symptom is a link error somewhere else',
+          apple,
+          containsAll(
+            gitVisibleFiles('$dir/*.c')
+                .where((path) => path != unity)
+                .map(nameOf)
+                .where((name) => !notShipped.contains(name)),
+          ),
+          reason: reason,
         );
       });
     });

@@ -50,8 +50,7 @@ set_target_properties(qunleashed_hardnested PROPERTIES
 )
 
 # Force-include hn_namespace.h into every source so the vendored crapto1 symbols
-# are renamed (see the header) - lets this lib coexist with qunleashed_mfkey32's
-# crapto1 in a single binary (Apple). The Apple podspec applies the same flag.
+# are renamed (see the header for why). The Apple podspec applies the same flag.
 if(MSVC)
   target_compile_options(qunleashed_hardnested PRIVATE
     "/FI${CMAKE_CURRENT_SOURCE_DIR}/hn_namespace.h")

@@ -123,8 +123,7 @@ include path comes from `CMakeLists.txt` and from the podspec's
 Adding a native library to this app is one `add_subdirectory` and five other
 edits. All of them are done for this one, and the next library will need the
 same five. `test/ffi_export_test.dart` fails if one of these files and
-`native.dart` disagree. One more edit is not checked: the file that defines
-`QUNLEASHED_EXPORT` goes into `_bridges` in that test.
+`native.dart` disagree.
 
 - `lib/modules/cpp/CMakeLists.txt` — `add_subdirectory`. Android needs nothing
   else: its Gradle build points at that file and packages every shared library
@@ -137,11 +136,10 @@ same five. `test/ffi_export_test.dart` fails if one of these files and
 - `lib/services/native.dart` — one opener, beside the per-platform rules rather
   than next to the feature, so there is one copy of those rules.
 
-`test/ffi_export_test.dart` names `ulcbrute.h` rather than a bridge `.c`,
-because this library has no separate bridge translation unit: its entry points
-*are* the library, so `QUNLEASHED_EXPORT` is defined in the header and applied
-to the definitions. `.github/scripts/check_ffi_exports.sh` needed no edit — it
-derives the symbol list from every `QUNLEASHED_EXPORT` definition under
+This library has no separate bridge translation unit: its entry points *are* the
+library, so `QUNLEASHED_EXPORT` from `../qunleashed_export.h` is applied to the
+definitions. `.github/scripts/check_ffi_exports.sh` needed no edit — it derives
+the symbol list from every `QUNLEASHED_EXPORT` definition under
 `lib/modules/cpp`.
 
 ## The desktop front end

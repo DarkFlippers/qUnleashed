@@ -6,6 +6,7 @@
 // what lets `.github/scripts/check_ffi_exports.sh` read the expected names off
 // the definitions rather than restating them.
 #include "faaccrack.h"
+#include "../qunleashed_export.h"
 
 #include <stdint.h>
 
@@ -13,18 +14,6 @@
 #include <windows.h>
 #else
 #include <unistd.h>
-#endif
-
-// `used` as well as default visibility, and the reason is not theoretical: on
-// Apple the MIFARE bridges shipped stripped because ld64 roots an executable's
-// dead-stripping at its entry point, not at its exported globals, and nothing
-// in Swift or Obj-C calls these - only Dart does, by name, at runtime. That
-// cost every MIFARE recovery path on both Apple platforms. The note on
-// QUNLEASHED_EXPORT in ../mfkey32/nested_bridge.c is the canonical account.
-#if defined(_WIN32)
-#define QUNLEASHED_EXPORT __declspec(dllexport)
-#else
-#define QUNLEASHED_EXPORT __attribute__((visibility("default"), used))
 #endif
 
 // Recovers the seed for one capture.
