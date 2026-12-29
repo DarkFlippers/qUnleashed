@@ -43,7 +43,7 @@ the others cannot see:
 | Layer | What it pins | Where |
 |---|---|---|
 | `_Static_assert` per offset | the compiler laid the C struct out as the declaration reads | every header |
-| exported size + release-path check | the shipped binary matches the header it was built from | faaccrack and ulcbrute |
+| exported size + `nativeSizesMatch` before the engine is started | the loaded binary matches the header it was built from | every library that shares a struct |
 | source-text field comparison | the Dart mirror names the same fields in the same order | `test/native_struct_mirror_test.dart` |
 | `sizeOf` and a write-through | the Dart mirror's real layout, the one the engine is handed | `test/native_progress_layout_test.dart` |
 
@@ -135,11 +135,15 @@ type would have one reader, and that reader does not care which engine it has.
   the other one and to `NativeProgress`. A field added to
   `qunleashed_hn_progress` must be added to all three, or the prefix rule
   breaks. The test says so when it fails.
+- A library that shares a struct exports its size and its binding checks it.
+  hardnested did not until 2026-12-29 (#272). `test/native_struct_mirror_test.dart`
+  finds the structs and the bindings in the code, so a new one cannot leave it
+  out. `qunleashed_mfkey32` shares no struct and needs none.
 - `test/native_struct_mirror_test.dart` reads C headers with a regex, so it sees
   only `uint32_t` and `uint64_t` members. Its own "What it cannot see" section
   is part of the guard and is kept current.
-- CI compiles no native code except the faaccrack engine probe
-  (`.github/scripts/check_faaccrack_engine.sh`), so hardnested's
+- CI compiles no native code on a pull request except the faaccrack and ulcbrute
+  engine checks (`.github/scripts/check_*_engine.sh`), so hardnested's
   `_Static_assert`s first fire on a local build or a release job. On a pull
   request the two test files above are the whole of that library's cover, which
   is why the source-text layer checks that the assertions are present and say
@@ -150,5 +154,4 @@ type would have one reader, and that reader does not care which engine it has.
 Nothing to migrate. The three duplicated progress mirrors this ADR replaced
 (`_HnProgress`, `tool/hn_bench.dart`'s `HnProgress`, `_FaaccrackProgress`) are
 already gone. `_FaaccrackResult` stays private to its recoverer: it has one
-reader and faaccrack's release-path size check covers it, which is the asymmetry
-that made the progress channel the one needing a published mirror.
+reader, where the progress channel has three.

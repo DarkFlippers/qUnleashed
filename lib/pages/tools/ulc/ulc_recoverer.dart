@@ -533,7 +533,9 @@ class NativeUlcRecoverer implements UlcRecoverer {
         'qunleashed_ulc_recover_segment',
       ),
     );
-    if (!_layoutMatches(library)) {
+    if (!nativeSizesMatch(library, 'ULC', {
+      'qunleashed_ulc_progress_size': sizeOf<NativeProgress>(),
+    })) {
       return (status: _statusBadArgs, key: null);
     }
 
@@ -563,38 +565,6 @@ class NativeUlcRecoverer implements UlcRecoverer {
       calloc.free(baseKey);
       calloc.free(outKey);
     }
-  }
-
-  /// Whether the hand-written progress mirror agrees with the size the engine
-  /// reports.
-  ///
-  /// This is the one hole the build cannot cover. `_Static_assert`s pin the C
-  /// layout, but nothing protects a Dart `Struct`: add a field on one side only
-  /// and Dart reads wrong offsets with no compile error and no link error.
-  ///
-  /// Here that means the bar reading `abort` as `permille` and Stop writing into
-  /// `started` - so a four-minute search could not be stopped at all, which is
-  /// the difference between a button and a page that has locked up.
-  ///
-  /// Checked in release too, deliberately. One FFI call once per isolate is
-  /// cheap against handing a user a key that came out of the wrong offsets, and
-  /// the key's destination is a card.
-  ///
-  /// Logged from the spawned isolate, which `spawnAttackIsolate` forwards to
-  /// the calling one - so this reaches the sink and the console in a release
-  /// build, where it is the only evidence of what went wrong.
-  static bool _layoutMatches(DynamicLibrary library) {
-    final native = lookupNativeFunction(
-      () => library.lookupFunction<_Uint32Native, _Uint32Dart>(
-        'qunleashed_ulc_progress_size',
-      ),
-    )();
-    if (native == sizeOf<NativeProgress>()) return true;
-    LogService.error(
-      '[ULC] ABI mismatch, refusing to search: ulcbrute_progress is $native '
-      'bytes natively and ${sizeOf<NativeProgress>()} in Dart',
-    );
-    return false;
   }
 
   /// The engine's own known-answer tests.

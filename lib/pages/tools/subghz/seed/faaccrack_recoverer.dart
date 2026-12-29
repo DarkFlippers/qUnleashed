@@ -217,7 +217,14 @@ class NativeFaaccrackRecoverer implements FaaccrackRecoverer {
         'qunleashed_faaccrack_recover',
       ),
     );
-    if (!_layoutMatches(library)) return seedResult(SeedOutcome.engineFault);
+    // A wrong seed looks like any other: the page would say "Seed recovered" and
+    // Save would write a `.sub` that opens nothing.
+    if (!nativeSizesMatch(library, 'Seed', {
+      'qunleashed_faaccrack_result_size': sizeOf<_FaaccrackResult>(),
+      'qunleashed_faaccrack_progress_size': sizeOf<NativeProgress>(),
+    })) {
+      return seedResult(SeedOutcome.engineFault);
+    }
 
     final hops = calloc<Uint32>(p.hops.length);
     final result = calloc<_FaaccrackResult>();
@@ -258,49 +265,6 @@ class NativeFaaccrackRecoverer implements FaaccrackRecoverer {
       calloc.free(hops);
       calloc.free(result);
     }
-  }
-
-  /// Whether the hand-written mirrors agree with the sizes the bridge reports.
-  ///
-  /// This is the one hole the build cannot cover. `keep.txt` and the compiler
-  /// keep the C side honest, and `_Static_assert`s pin the layout for every
-  /// compiled variant - but nothing protects a Dart `Struct`. Add a field on
-  /// one side only and Dart reads wrong offsets with no compile error, no link
-  /// error, and a plausible-looking seed.
-  ///
-  /// Checked in release too, and this is the part worth being deliberate
-  /// about. An assert would make the worst outcome the release one: the status
-  /// is still OK, so the page says "Seed recovered", the user presses Save, and
-  /// a `.sub` with a garbage key is written to their Flipper. Their gate does
-  /// not open and they have no reason to suspect the app. Two FFI calls once
-  /// per isolate is the price of not doing that.
-  ///
-  /// Neither throws nor proceeds: the caller turns a false into an engine
-  /// fault, which says "this build is wrong" rather than handing out a seed.
-  static bool? _layoutOk;
-
-  static bool _layoutMatches(DynamicLibrary library) =>
-      _layoutOk ??= _checkLayout(library);
-
-  // Logged from the spawned isolate; `spawnAttackIsolate` forwards those lines
-  // to the calling one, so this arrives in a release build.
-  static bool _checkLayout(DynamicLibrary library) {
-    int sizeFrom(String symbol) => lookupNativeFunction(
-      () => library.lookupFunction<_Uint32Native, _Uint32Dart>(symbol),
-    )();
-    final result = sizeFrom('qunleashed_faaccrack_result_size');
-    final progress = sizeFrom('qunleashed_faaccrack_progress_size');
-    final ok =
-        result == sizeOf<_FaaccrackResult>() &&
-        progress == sizeOf<NativeProgress>();
-    if (!ok) {
-      LogService.error(
-        '[Seed] ABI mismatch, refusing to read the result: faaccrack_result is '
-        '$result bytes natively and ${sizeOf<_FaaccrackResult>()} in Dart, '
-        'faaccrack_progress $progress and ${sizeOf<NativeProgress>()}',
-      );
-    }
-    return ok;
   }
 
   /// Which per-instruction-set variant the dispatcher picked.

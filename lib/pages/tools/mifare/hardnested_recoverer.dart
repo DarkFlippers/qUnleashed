@@ -33,8 +33,9 @@ enum HardnestedOutcome {
   /// second would take the first one's and send its Stop nowhere.
   engineBusy,
 
-  /// The engine answered something this build does not know. Its own fault
-  /// rather than the card's, and said that way.
+  /// The engine answered something this build does not know, or is not the one
+  /// this build was made with ([nativeSizesMatch]). Its own fault rather than
+  /// the card's, and said that way.
   engineFault,
 }
 
@@ -115,6 +116,11 @@ HardnestedResult hardnestedResultFor(int status, int foundKey) =>
 /// minutes, so the first reading of an attack arrived long after anyone watching
 /// had concluded it was hung, and Stop was read on the same boundary.
 const _pollInterval = Duration(milliseconds: 500);
+
+/// What `qunleashed_hn_progress` measures: the first three words of
+/// [NativeProgress], which is shared with two engines that have a fourth.
+@visibleForTesting
+const hardnestedProgressBytes = 12;
 
 typedef _BytesNative = Uint64 Function();
 typedef _BytesDart = int Function();
@@ -352,12 +358,17 @@ class NativeHardnestedRecoverer implements HardnestedRecoverer {
   }
 
   static HardnestedResult _recoverInIsolate(_HardnestedPayload p) {
+    final library = openHardnestedNativeLibrary();
     final recover = lookupNativeFunction(
-      () => openHardnestedNativeLibrary()
-          .lookupFunction<_RecoverNative, _RecoverDart>(
-            'qunleashed_hardnested_recover',
-          ),
+      () => library.lookupFunction<_RecoverNative, _RecoverDart>(
+        'qunleashed_hardnested_recover',
+      ),
     );
+    if (!nativeSizesMatch(library, 'Recover', {
+      'qunleashed_hn_progress_size': hardnestedProgressBytes,
+    })) {
+      return (key: null, outcome: HardnestedOutcome.engineFault);
+    }
     final count = p.ntEnc.length;
     final ntPtr = calloc<Uint32>(count);
     final parPtr = calloc<Uint8>(count);

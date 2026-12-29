@@ -715,11 +715,11 @@ class RecoverController extends ChangeNotifier {
           note = l10n.mfHardnestedFailed;
         case HardnestedOutcome.engineFault:
           // The engine's own fault, not an answer about the card. Logged
-          // because an unknown status means this build and the native side
-          // disagree, which nothing else would record.
+          // because this build and the native side disagree, about a status or
+          // about the progress channel, and for a status nothing else says so.
           LogService.error(
-            '[Recover] hardnested engine returned an unknown '
-            'status for ${first.sectorName}/${first.keyName}',
+            '[Recover] hardnested engine does not fit this build, no answer '
+            'for ${first.sectorName}/${first.keyName}',
           );
           _hadFailure = true;
           note = l10n.mfHardnestedFailed;

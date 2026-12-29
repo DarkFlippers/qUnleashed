@@ -61,6 +61,12 @@ const faaccrackQuotedIncludes = {
 const faaccrackRecovererPath =
     'lib/pages/tools/subghz/seed/faaccrack_recoverer.dart';
 
+/// The bindings that hand an engine [nativeProgressPath]'s struct, beside the
+/// one above.
+const hardnestedRecovererPath =
+    'lib/pages/tools/mifare/hardnested_recoverer.dart';
+const ulcbruteRecovererPath = 'lib/pages/tools/ulc/ulc_recoverer.dart';
+
 /// The plumbing every native feature loads its library through.
 const nativeBindingPath = 'lib/services/native.dart';
 

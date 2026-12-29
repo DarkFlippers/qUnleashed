@@ -564,7 +564,7 @@ class SeedController extends ChangeNotifier {
     //
     // Not an ABI mismatch, whatever it looks like: the native fields are
     // `Uint32`/`Uint64` members of a `Struct` and cannot arrive null at all -
-    // drift there yields plausible garbage, and `_layoutMatches` is what
+    // drift there yields plausible garbage, and `nativeSizesMatch` is what
     // catches that. What reaches here is a `FaaccrackRecoverer` that is not
     // the native one: a fake today, a second implementation tomorrow.
     LogService.error(
