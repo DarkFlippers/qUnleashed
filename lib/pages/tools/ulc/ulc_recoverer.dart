@@ -5,7 +5,6 @@
 // nonces, and it cannot crack them - which is why a card is left with its key
 // erased until this runs. See `lib/modules/cpp/ulcbrute/BUILD_NOTES.md`.
 import 'dart:ffi';
-import 'dart:isolate';
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
@@ -282,19 +281,18 @@ class NativeUlcRecoverer implements UlcRecoverer {
       return _recoveryOf(UlcOutcome.engineFault);
     }
 
-    // Once per process, before the first sweep of a session. From here a
-    // packaging fault and a wrong answer arrive identically - as "nothing
-    // matched" after four full sweeps - and the sentence that goes with that
-    // blames the card and the challenge file, which is the one file the card's
-    // key is still recoverable from. Milliseconds, against minutes of sweeping
-    // towards an answer that could not be right.
+    // Before the first sweep. From here a packaging fault and a wrong answer
+    // arrive identically - as "nothing matched" after four full sweeps - and the
+    // sentence that goes with that blames the card and the challenge file, which
+    // is the one file the card's key is still recoverable from. Milliseconds,
+    // against minutes of sweeping towards an answer that could not be right.
+    //
     // Off the calling isolate. `recover` runs on whichever isolate asked - the
-    // UI one - and only the sweep itself is spawned, so reading this inline
+    // UI one - and only the sweep itself was spawned, so reading this inline
     // blocked the interface for the whole known-answer run: 15.3 ms measured on
     // a desktop core, so roughly 40-70 ms and two to four dropped frames on a
-    // phone, at the instant the user taps Start. Once per process either way,
-    // because the memo lives in the isolate that ran it.
-    final selfTestStatus = await Isolate.run(NativeUlcRecoverer.selfTest);
+    // phone, at the instant the user taps Start.
+    final selfTestStatus = await spawnAttackIsolate(selfTest, null);
     if (selfTestStatus != 0) {
       LogService.error(
         '[ULC] the engine failed its own known-answer tests with status '
@@ -601,16 +599,13 @@ class NativeUlcRecoverer implements UlcRecoverer {
 
   /// The engine's own known-answer tests.
   ///
-  /// Worth running once before the first recovery of a session: from here a
-  /// packaging fault and a wrong answer arrive identically, as "nothing
-  /// matched", and only this can tell them apart. Returns 0 when every check
-  /// passed.
+  /// Worth running before a recovery: from here a packaging fault and a wrong
+  /// answer arrive identically, as "nothing matched", and only this can tell
+  /// them apart. Returns 0 when every check passed.
   ///
-  /// [recover] runs it before its first search and caches the answer here: the
-  /// tests are deterministic, so a second run of them can only say what the
-  /// first did.
-
-  static int selfTest() {
+  /// [recover] runs it, through [spawnAttackIsolate] - which hands its body one
+  /// argument, and this has no use for one.
+  static int selfTest(void _) {
     try {
       return lookupNativeFunction(
         () => openUlcbruteNativeLibrary()

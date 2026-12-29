@@ -16,11 +16,12 @@
 // Usage: dart run tool/hn_bench.dart <dll> <.nested.log> [sector] [budget-s]
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:ffi/ffi.dart';
 import 'package:qunleashed/pages/tools/mifare/nested_models.dart';
 import 'package:qunleashed/pages/tools/mifare/nested_nonce_parser.dart';
-import 'package:qunleashed/services/native.dart';
+import 'package:qunleashed/services/native_progress.dart';
 
 typedef _RecoverNative =
     Int32 Function(
@@ -51,9 +52,7 @@ typedef _Job = ({
   int progress,
 });
 
-/// Runs the attack. Its own function so the spawned closure can reach nothing
-/// but the payload - which is the rule `spawnAttackIsolate` exists to keep, and
-/// `_spawn` below goes through it rather than restating it here.
+/// Runs the attack.
 int _attack(_Job job) {
   final lib = DynamicLibrary.open(job.dll);
   final recover = lib.lookupFunction<_RecoverNative, _RecoverDart>(
@@ -69,7 +68,10 @@ int _attack(_Job job) {
   );
 }
 
-Future<int> _spawn(_Job job) => spawnAttackIsolate(_attack, job);
+/// Its own function so the spawned closure can reach nothing but the payload.
+/// `spawnAttackIsolate` keeps that rule for the app and says why, but it logs,
+/// and `dart run` has no Flutter to log with.
+Future<int> _spawn(_Job job) => Isolate.run(() => _attack(job));
 
 Future<void> main(List<String> args) async {
   final dllPath = args[0];

@@ -138,10 +138,11 @@ enum ulcbrute_status {
 // A window into a running search, and the only way to stop one.
 //
 // Field for field `struct faaccrack_progress`, deliberately: the app's single
-// hand-written mirror (`NativeProgress` in lib/services/native.dart) then serves
-// this engine with no new Dart declaration and no second layout test. The cost
-// of that choice is that this struct cannot grow a field of its own without
-// moving one of theirs, which is the right trade while nothing here needs one.
+// hand-written mirror (`NativeProgress` in lib/services/native_progress.dart)
+// then serves this engine with no new Dart declaration and no second layout
+// test. The cost of that choice is that this struct cannot grow a field of its
+// own without moving one of theirs, which is the right trade while nothing here
+// needs one.
 //
 // `qunleashed_hn_progress.h` in the hardnested library is the canonical account
 // of why this is polled shared memory rather than an FFI callback, and why the

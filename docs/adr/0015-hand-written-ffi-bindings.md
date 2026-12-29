@@ -7,8 +7,8 @@ The app calls three native libraries of its own — `qunleashed_mfkey32`,
 `qunleashed_hardnested` and `qunleashed_faaccrack`, under
 [`lib/modules/cpp/`](../../lib/modules/cpp/). Every `Struct` and every
 `typedef` that reaches them is typed out by hand in
-[`lib/services/native.dart`](../../lib/services/native.dart) and in the two
-recoverers.
+[`lib/services/native_progress.dart`](../../lib/services/native_progress.dart)
+and in the recoverers.
 
 Nothing in the toolchain connects the two sides. Add a field to a C struct and
 Dart reads the wrong offsets with no compile error, no link error, and a
