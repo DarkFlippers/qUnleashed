@@ -5,9 +5,9 @@
 // NULL on every allocation failure, which nothing here calls.
 //
 // The two libraries are separate binaries on every platform, Apple's frameworks
-// included, so nothing needs the prefix today. It is what keeps the 17 shared
+// included, so nothing needs the prefix today. It is what keeps the 19 shared
 // names (crypto1_word, lfsr_recovery32, ...) from being duplicate-symbol link
-// errors the day both are linked into one, as a static pod would do.
+// errors the day both are linked into one.
 //
 // Force-included into every hardnested source (see CMakeLists.txt / the Apple
 // podspec), so both the definitions and all internal callers are renamed
@@ -33,5 +33,7 @@
 #define lfsr_rollback_word hn_lfsr_rollback_word
 #define prng_successor hn_prng_successor
 #define bucket_sort_intersect hn_bucket_sort_intersect
+#define nonce_distance hn_nonce_distance
+#define validate_prng_nonce hn_validate_prng_nonce
 
 #endif // QUNLEASHED_HN_NAMESPACE_H

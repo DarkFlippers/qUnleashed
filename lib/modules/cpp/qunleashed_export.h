@@ -8,16 +8,19 @@
 // symbol, `used` says the compiler must emit it even though nothing in the
 // translation unit uses it. On Mach-O clang lowers that to `.no_dead_strip`,
 // which is what makes ld64 keep it. The _WIN32 branch never needs it - dllexport
-// already implies it. (On ELF it is not the answer to `--gc-sections` - that is
-// `retain` - but nothing here passes that flag.)
+// already implies it.
 //
 // Every library ships as a shared one today - on Apple as a framework, one per
-// pod - and there an exported global is reachable from outside by construction,
-// so `used` costs nothing and saves nothing. It saves an entry point that is
-// linked into an executable. qunleashed_mfkey32 was, on macOS and iOS: ld64
-// roots an executable's dead-stripping at its entry point, only Dart calls these
-// functions, and it does so through DynamicLibrary.process(), which the linker
-// cannot see. Every MIFARE recovery path was dead on both platforms (#229).
+// pod - and there an exported global is kept by the linker as it is, so `used`
+// saves nothing. It saves an entry point that is linked into an executable.
+// qunleashed_mfkey32 was, on macOS and iOS: ld64 roots an executable's
+// dead-stripping at its entry point, only Dart calls these functions, and it
+// does so through DynamicLibrary.process(), which the linker cannot see. Every
+// MIFARE recovery path was dead on both platforms (#229).
+//
+// It does not save one in a static library. The linker takes a member of an
+// archive only when something already refers to a symbol inside it, and nothing
+// does - which is why both Podfiles say `use_frameworks!` and not static ones.
 //
 // Two guards hold it: test/ffi_export_test.dart on every PR, and
 // .github/scripts/check_ffi_exports.sh against the linked bundle at release.

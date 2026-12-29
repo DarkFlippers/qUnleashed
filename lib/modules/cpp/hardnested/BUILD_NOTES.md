@@ -98,7 +98,7 @@ Note: this lib bundles its own crapto1 (from the CUG fork), the same as the
 fork's `lfsr_recovery32` returns NULL on every allocation failure (#578), and
 nothing in this lib calls `lfsr_recovery32`. The two are separate binaries on
 every platform: DLLs, SOs, and on Apple one framework each. `hn_namespace.h`
-still renames this lib's 17 crapto1 symbols with an `hn_` prefix (force-included
+still renames this lib's 19 crapto1 symbols with an `hn_` prefix (force-included
 via the CMake and the podspec), because linked into one binary they would clash.
 The exported bridge is untouched.
 

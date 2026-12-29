@@ -10,7 +10,7 @@
 //
 // crypto1.c comes before crapto1.c on purpose. crapto1.c defines a macro named
 // `filter`, and crypto1.c defines a function of that name when the compiler
-// optimizes for size - which is what Xcode does unless it is told otherwise.
+// optimizes for size - which is what Xcode does without the podspec's -O3.
 //-----------------------------------------------------------------------------
 #include "../../nfc-tools/mfkey32v2/crapto1/crypto1.c"
 #include "../../nfc-tools/mfkey32v2/crapto1/crapto1.c"

@@ -111,9 +111,10 @@ class NestedNonceParser {
   ///
   /// Absent or malformed yields null rather than a zero. Substituting one
   /// would be worse than having none: the static-encrypted filter keeps only
-  /// candidates matching the low bit (`nested_bridge.c:92,109`), so a guessed
-  /// value has an even chance of excluding the real key from everything we
-  /// generate, and hardnested consumes the whole nibble.
+  /// candidates matching the low bit (`gen_static_candidates` in
+  /// `nested_bridge.c`), so a guessed value has an even chance of excluding the
+  /// real key from everything we generate, and hardnested consumes the whole
+  /// nibble.
   static int? _parseParity(String? value) {
     if (value == null || !_parityDigits.hasMatch(value)) return null;
     return int.parse(value, radix: 2);

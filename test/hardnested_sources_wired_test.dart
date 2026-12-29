@@ -31,7 +31,7 @@ typedef NativeLibrary = ({
   String? vendored,
 
   /// Files that are `.c` but deliberately in neither list: the unity file,
-  /// which *is* the Apple list, and anything built only by a test.
+  /// which *is* the Apple list, and anything the app does not ship.
   Set<String> notBuilt,
 });
 
@@ -70,6 +70,17 @@ const _libraries = <NativeLibrary>[
 ];
 
 void main() {
+  test('every library with a pod is checked here', () {
+    expect(
+      _libraries.map((library) => library.dir),
+      unorderedEquals([
+        for (final dir in Directory('lib/modules/cpp').listSync())
+          if (Directory('${dir.path}/apple').existsSync())
+            dir.path.replaceAll(r'\', '/'),
+      ]),
+    );
+  });
+
   for (final library in _libraries) {
     group(library.name, () {
       /// The sources in [dir], relative to it.
@@ -86,8 +97,26 @@ void main() {
       late String unity;
 
       setUpAll(() {
-        cmake = File('${library.dir}/CMakeLists.txt').readAsStringSync();
+        cmake = File('${library.dir}/CMakeLists.txt')
+            .readAsStringSync()
+            // A source that only a comment names is not built.
+            .replaceAll(RegExp('#.*'), '');
         unity = File(library.unity).readAsStringSync();
+      });
+
+      test('the pod compiles the unity file', () {
+        final slash = library.unity.lastIndexOf('/');
+        final podspec = File(
+          '${library.unity.substring(0, slash)}/'
+          'qunleashed_${library.name}.podspec',
+        ).readAsStringSync();
+        expect(
+          RegExp(
+            r"^ *s\.source_files *= *'(.*)'$",
+            multiLine: true,
+          ).allMatches(podspec).map((match) => match.group(1)),
+          [library.unity.substring(slash + 1)],
+        );
       });
 
       test('the two build lists agree with what is on disk', () {
@@ -106,10 +135,20 @@ void main() {
             // CMake lists paths relative to its own directory; the unity file
             // uses `../` prefixes. Matching on the tail of each covers both
             // without caring how either spells the prefix.
-            if (!cmake.contains(relative)) {
+            final tail = RegExp.escape(relative);
+            if (!RegExp(
+              r'(^|[\s/])'
+              '$tail'
+              r'\b',
+              multiLine: true,
+            ).hasMatch(cmake)) {
               missing.add('CMakeLists.txt: $relative');
             }
-            if (!unity.contains('/$name') && !unity.contains('"$name')) {
+            if (!RegExp(
+              '^#include ".*/${RegExp.escape(name)}"'
+              r'$',
+              multiLine: true,
+            ).hasMatch(unity)) {
               missing.add('unity: $relative');
             }
           }

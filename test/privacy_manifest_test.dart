@@ -391,11 +391,11 @@ void main() {
     /// its podspec. A library with no manifest has declared nothing, so a hit in
     /// it fails. `nfc-tools` is compiled into the mfkey32 pod.
     ///
-    /// Everything else git lists under `ios/` or `macos/` is the app's own
-    /// binary. A submodule hit is neither: it belongs to a framework this
-    /// repository does not build, so it has to be pinned above with a reason or
-    /// fail - which is also the only honest remedy, a pull request there plus a
-    /// submodule bump here.
+    /// Everything else is held to the app's own manifest. For `ios/` and
+    /// `macos/` that is the right one. Any other submodule belongs to a
+    /// framework this repository does not build, so a hit there that the app
+    /// does not declare has to be pinned above with a reason, or answered by a
+    /// pull request there plus a submodule bump here.
     String manifestFor(String path) {
       final library = RegExp(r'^lib/modules/cpp/([^/]+)/')
           .firstMatch(path)

@@ -11,22 +11,24 @@
 # can exercise: that suite never links a Mach-O.
 #
 # The rule it enforces is the one dyld will apply: for every architecture the
-# main executable is built for, each symbol must be exported by some image the
-# bundle ships for that architecture. Deliberately not "which binary": every
-# library is a framework of its own today, one of them was compiled into the
-# executable before that, and Dart cannot tell the difference.
+# main executable is built for, each symbol must be exported by the executable or
+# by a framework that the bundle ships and the executable links, because one it
+# only ships is never loaded. Deliberately not "which binary": every library is a
+# framework of its own today, one of them was compiled into the executable before
+# that, and Dart cannot tell the difference.
 #
 # `nm` reads the symbol table, while DynamicLibrary.process() resolves through
 # dyld's export trie. They agree for the artifact checked here, which is the
 # pre-strip `flutter build` product; they would not for a stripped archive, so
 # do not repoint this at one without revisiting the tool.
 #
-# NM and LIPO are overridable so check_ffi_exports_test.sh can drive the
+# NM, LIPO and OTOOL are overridable so check_ffi_exports_test.sh can drive the
 # comparison with stubs on a Linux runner.
 set -Eeuo pipefail
 
 NM="${NM:-nm}"
 LIPO="${LIPO:-lipo}"
+OTOOL="${OTOOL:-otool}"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CPP_DIR="${QUNLEASHED_CPP_DIR:-$ROOT_DIR/lib/modules/cpp}"
@@ -63,7 +65,7 @@ if ((!LIST_ONLY)); then
     exit 1
   fi
 
-  for command_name in "$NM" "$LIPO"; do
+  for command_name in "$NM" "$LIPO" "$OTOOL"; do
     if ! command -v "$command_name" >/dev/null 2>&1; then
       echo "::error::$command_name is required." >&2
       exit 1
@@ -72,7 +74,7 @@ if ((!LIST_ONLY)); then
 fi
 
 # Read the expected names off the definitions rather than restating them, so an
-# entry point added to either lib is covered the day it is added.
+# entry point added to any library is covered the day it is added.
 #
 # Read in a loop rather than with `mapfile`: this runs on macOS, whose /bin/bash
 # is still 3.2 and has no such builtin.
@@ -134,10 +136,16 @@ fi
 
 missing=()
 for arch in $archs; do
+  # Nothing read here leaves every framework out, and so ends in the error below.
+  linked="$("$OTOOL" -arch "$arch" -L "$BINARY" || true)"
   # -g external, -U defined only: exactly what dlsym can resolve. An image
   # without this slice, or that is not Mach-O at all, contributes nothing.
   exported=""
   for image in "${IMAGES[@]}"; do
+    framework="${image%%.framework/*}"
+    if [[ "$image" != "$BINARY" && "$linked" != *"/${framework##*/}.framework/"* ]]; then
+      continue
+    fi
     exported+="$("$NM" -gU -arch "$arch" "$image" 2>/dev/null || true)"$'\n'
   done
   for symbol in "${SYMBOLS[@]}"; do
@@ -152,8 +160,9 @@ if ((${#missing[@]} > 0)); then
   echo "::error::Dart FFI entry points missing from $BUNDLE: ${missing[*]}" >&2
   echo "::error::The key and seed recovery tools that use them will fail at runtime." >&2
   echo "::error::Check lib/modules/cpp/qunleashed_export.h, that the library's" >&2
-  echo "::error::apple/*_unity.c includes the source, and that its pod is still in" >&2
-  echo "::error::ios|macos/Podfile and embedded in the bundle." >&2
+  echo "::error::apple/*_unity.c includes the source, that its pod is still in" >&2
+  echo "::error::ios|macos/Podfile and built for that architecture, and that the" >&2
+  echo "::error::bundle embeds its framework and the executable links it." >&2
   exit 1
 fi
 

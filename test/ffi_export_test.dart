@@ -8,14 +8,14 @@
 // and the one that said anything blamed the build. The note in
 // `lib/modules/cpp/qunleashed_export.h` has the mechanism.
 //
-// Two things keep them now: every library is a pod, and so a framework of its
-// own, and QUNLEASHED_EXPORT carries `used`. That is one macro and four lines in
-// two Podfiles, and nothing else in the tree notices if either goes. The release
-// job checks the linked binary (`.github/scripts/check_ffi_exports.sh`), but that
-// runs on no pull request, on a machine this project does not have, after a
-// full Xcode build - so it is the backstop. These are the checks that can run
-// on every PR on Linux, which is where a "simplification" of the macro would
-// be caught.
+// What keeps them now is that every library is a pod, and so a framework of its
+// own: five lines in each of two Podfiles. `used` on QUNLEASHED_EXPORT would do
+// it for one that is compiled into the app again. Nothing else in the tree
+// notices if either goes. The release job checks the linked binary
+// (`.github/scripts/check_ffi_exports.sh`), but that runs on no pull request, on
+// a machine this project does not have, after a full Xcode build - so it is the
+// backstop. These are the checks that can run on every PR on Linux, which is
+// where a "simplification" of the macro would be caught.
 //
 // It also holds the native libraries to one list: `native.dart`, the CMake
 // files, the Podfiles and the two release scripts (#341). That group has its
@@ -57,12 +57,12 @@ void main() {
     test('keeps `used`', () {
       // The _WIN32 branch is dllexport, which already implies retention; it
       // is the else branch that has to say so.
-      final attribute = RegExp(
-        r'#define\s+QUNLEASHED_EXPORT\s+__attribute__\(\((.*)\)\)',
-      ).firstMatch(File(_exportHeader).readAsStringSync());
       expect(
-        attribute?.group(1),
-        contains('used'),
+        File(_exportHeader).readAsLinesSync(),
+        contains(
+          '#define QUNLEASHED_EXPORT '
+          '__attribute__((visibility("default"), used))',
+        ),
         reason:
             'Dropping `used` lets the linker strip these symbols from any '
             'library that is linked into the Apple app itself. '
@@ -163,6 +163,23 @@ void main() {
         expect(
           named('$platform/Podfile', r"^ *pod 'qunleashed_.*$", r"'(\w+)'"),
           unorderedEquals(opened),
+        );
+        for (final library in opened) {
+          final path = named(
+            '$platform/Podfile',
+            "^ *pod '$library'.*",
+            r"'\.\./([\w/]+)'",
+          ).single;
+          expect(File('$path/$library.podspec').existsSync(), isTrue);
+        }
+      });
+
+      test('are frameworks of their own in the $platform app', () {
+        // Linked statically, a pod whose functions only Dart calls is left out
+        // of the app, and `used` does not save it.
+        expect(
+          File('$platform/Podfile').readAsLinesSync(),
+          contains('  use_frameworks!'),
         );
       });
     }

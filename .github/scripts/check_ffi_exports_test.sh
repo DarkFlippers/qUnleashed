@@ -8,9 +8,10 @@
 # hard as the positive one - a missing symbol, a symbol present in only one
 # architecture slice, and a symbol list that came back empty must each be red.
 #
-# nm and lipo are stubbed through NM/LIPO, so this runs on the Linux CI box. The
-# stubs emit the exact shape of real Mach-O output, which was captured from
-# `llvm-nm -gU` on an arm64-apple-ios object.
+# nm, lipo and otool are stubbed through NM/LIPO/OTOOL, so this runs on the Linux
+# CI box. The stubs emit the exact shape of real Mach-O output, which was captured
+# from `llvm-nm -gU` on an arm64-apple-ios object and from `llvm-objdump --macho
+# --dylibs-used` on a published iPhone build.
 set -Eeuo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -69,10 +70,20 @@ esac
 var="STUB_${key}_${arch}"
 printf '%s\n' "${!var-}"
 EOF
-chmod +x "$STUBS/lipo" "$STUBS/nm"
+cat >"$STUBS/otool" <<'EOF'
+#!/usr/bin/env bash
+# Args as the guard passes them: -arch <arch> -L <executable>
+var="STUB_LINKED_$2"
+echo "$4:"
+for framework in Flutter "${!var-other}"; do
+  printf '\t@rpath/%s.framework/%s (compatibility version 1.0.0, current version 1.0.0)\n' \
+    "$framework" "$framework"
+done
+EOF
+chmod +x "$STUBS/lipo" "$STUBS/nm" "$STUBS/otool"
 
 run() {
-  NM="$STUBS/nm" LIPO="$STUBS/lipo" QUNLEASHED_CPP_DIR="$TMP/cpp" \
+  NM="$STUBS/nm" LIPO="$STUBS/lipo" OTOOL="$STUBS/otool" QUNLEASHED_CPP_DIR="$TMP/cpp" \
     PATH="$STUBS:$PATH" bash "$SCRIPT" "$BIN" "$BUNDLE" 2>&1
 }
 
@@ -98,6 +109,18 @@ fi
 export STUB_MAIN_arm64="0000000000000000 T _qunleashed_alpha"
 export STUB_FRAMEWORK_arm64="0000000000000008 T _qunleashed_beta"
 if out="$(run)"; then pass "symbol in an embedded framework counts"; else fail "symbol in an embedded framework counts" "$out"; fi
+
+# In the bundle, but the executable does not link it, so nothing loads it and
+# Dart would not find it. A name that only ends the same is another framework.
+for linked in "" another; do
+  if out="$(export STUB_LINKED_arm64="$linked"; run)"; then
+    fail "an embedded framework that is not linked is red" "$out"
+  elif grep -q "arm64/qunleashed_beta" <<<"$out"; then
+    pass "an embedded framework that is not linked is red"
+  else
+    fail "an embedded framework that is not linked is red, naming the symbol" "$out"
+  fi
+done
 
 export STUB_MAIN_arm64="0000000000000000 T _qunleashed_alpha"
 export STUB_FRAMEWORK_arm64=""
@@ -167,7 +190,7 @@ done
 # would be worse than failing, because nothing downstream would ever notice.
 export STUB_MAIN_arm64="$present"
 mkdir -p "$TMP/empty"
-if out="$(NM="$STUBS/nm" LIPO="$STUBS/lipo" QUNLEASHED_CPP_DIR="$TMP/empty" \
+if out="$(NM="$STUBS/nm" LIPO="$STUBS/lipo" OTOOL="$STUBS/otool" QUNLEASHED_CPP_DIR="$TMP/empty" \
   PATH="$STUBS:$PATH" bash "$SCRIPT" "$BIN" "$BUNDLE" 2>&1)"; then
   fail "an empty symbol list is red" "$out"
 else
@@ -175,7 +198,7 @@ else
 fi
 
 # Usage.
-if out="$(NM="$STUBS/nm" LIPO="$STUBS/lipo" PATH="$STUBS:$PATH" bash "$SCRIPT" "$BIN" 2>&1)"; then
+if out="$(NM="$STUBS/nm" LIPO="$STUBS/lipo" OTOOL="$STUBS/otool" PATH="$STUBS:$PATH" bash "$SCRIPT" "$BIN" 2>&1)"; then
   fail "a missing bundle argument is red" "$out"
 else
   pass "a missing bundle argument is red"
@@ -203,7 +226,7 @@ STUB_MAIN_arm64="$(
 # this case must not depend on their order.
 export STUB_MAIN_arm64
 export STUB_FRAMEWORK_arm64=""
-if out="$(NM="$STUBS/nm" LIPO="$STUBS/lipo" PATH="$STUBS:$PATH" \
+if out="$(NM="$STUBS/nm" LIPO="$STUBS/lipo" OTOOL="$STUBS/otool" PATH="$STUBS:$PATH" \
   bash "$SCRIPT" "$BIN" "$BUNDLE" 2>&1)"; then
   pass "the default CPP dir resolves to the repo's own sources"
 else
