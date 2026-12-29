@@ -83,7 +83,8 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
       return;
     }
     final written = await _ctrl.importFromDevice();
-    // Null is an import that did not finish, and its own toast is already up.
+    // Null is an import that did not finish or could not read every folder,
+    // and its own toast is already up.
     // Zero used to cover both, so "Animations already match the device"
     // replaced the failure the user had just been shown. #114.
     if (!mounted || written == null) return;

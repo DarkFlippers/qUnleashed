@@ -85,11 +85,13 @@ class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
         Main()..commandStatus = CommandStatus.ERROR_STORAGE_NOT_EXIST,
       );
 
+  String _md5Of(String body) => md5.convert(utf8.encode(body)).toString();
+
   void _speak(String path) {
     if (silent.contains(path)) throw StateError('no answer about $path');
   }
 
-  List<fl.File> _list(String folder) {
+  List<fl.File> _list(String folder, {required bool withMd5}) {
     if (folder == '/') return [dir('any'), dir('int'), dir('ext')];
     if (!has(folder)) throw _missing();
     final start = _onCard(folder).length + 1;
@@ -99,7 +101,9 @@ class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
       final [name, ...rest] = path.substring(start).split('/');
       if (name.codeUnits.any((c) => c > 127)) continue;
       if (rest.isEmpty && files.containsKey(path)) {
-        found.add(tag(name, size: files[path]!.length));
+        final file = tag(name, size: files[path]!.length);
+        if (withMd5) file.md5sum = _md5Of(files[path]!);
+        found.add(file);
       } else if (folders.add(name)) {
         found.add(dir(name));
       }
@@ -119,11 +123,10 @@ class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
   @override
   List<Main> framesFor(Main request) {
     if (request.hasStorageListRequest()) {
-      final path = request.storageListRequest.path;
+      final ListRequest(:path, :includeMd5) = request.storageListRequest;
       _speak(path);
-      return [
-        Main(storageListResponse: ListResponse()..file.addAll(_list(path))),
-      ];
+      final found = _list(path, withMd5: includeMd5);
+      return [Main(storageListResponse: ListResponse()..file.addAll(found))];
     }
     if (request.hasStorageStatRequest()) {
       final path = request.storageStatRequest.path;
@@ -137,11 +140,7 @@ class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
     } else if (request.hasStorageMd5sumRequest()) {
       final body = files[_file(request.storageMd5sumRequest.path)]!;
       return [
-        Main(
-          storageMd5sumResponse: Md5sumResponse(
-            md5sum: md5.convert(utf8.encode(body)).toString(),
-          ),
-        ),
+        Main(storageMd5sumResponse: Md5sumResponse(md5sum: _md5Of(body))),
       ];
     } else if (request.hasStorageDeleteRequest()) {
       final DeleteRequest(:path, :recursive) = request.storageDeleteRequest;

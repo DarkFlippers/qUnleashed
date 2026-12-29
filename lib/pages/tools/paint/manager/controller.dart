@@ -363,12 +363,13 @@ class ProjectManagerController extends ChangeNotifier {
 
   // ------------------------------------------------------------------ import
 
-  /// Mirrors the device's `/ext/dolphin` into the local library. Returns how
-  /// many files were actually transferred — zero when everything already
-  /// matched by md5. The work itself lives in [DolphinImporter]; the controller
-  /// only owns the state it publishes.
-  /// Returns how many files were transferred, or null when the import did
-  /// not finish.
+  /// Mirrors the device's `/ext/dolphin` into the local library. The work
+  /// itself lives in [DolphinImporter]; the controller only owns the state it
+  /// publishes.
+  ///
+  /// Returns how many files were actually transferred — zero when everything
+  /// already matched by md5 — or null when the import did not finish or could
+  /// not read every folder.
   ///
   /// Null rather than zero, because zero is the answer that makes the page
   /// say "already up to date" - and it said it over the failure's own toast,
@@ -385,21 +386,27 @@ class ProjectManagerController extends ChangeNotifier {
     _error = null;
     _notify();
 
-    var written = 0;
-    var failed = false;
+    int? written;
     try {
       final localRoot = await appDolphinAnimationsDirectory();
-      written = await DolphinImporter.run(
-        client: _client,
-        localRoot: localRoot.path,
-        onProgress: (p) {
-          _importProgress = p;
-          _notify();
-        },
-        onFolder: () => loadAll(silent: true),
+      final result = await _client.runTask(
+        FlipperRequestPriority.background,
+        () => DolphinImporter.run(
+          client: _client,
+          localRoot: localRoot.path,
+          onProgress: (p) {
+            _importProgress = p;
+            _notify();
+          },
+          onFolder: () => loadAll(silent: true),
+        ),
       );
+      if (result.unread > 0) {
+        _error = l10n.paintImportUnread(result.unread);
+      } else {
+        written = result.written;
+      }
     } catch (e) {
-      failed = true;
       _error = l10n.paintImportFailed('$e');
       // Stays at warn, as delete above.
       LogService.warn('[PixelDraw] import failed: $e');
@@ -410,7 +417,7 @@ class ProjectManagerController extends ChangeNotifier {
     }
 
     await loadAll(silent: true);
-    return failed ? null : written;
+    return written;
   }
 
   void _notify() {

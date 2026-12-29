@@ -8594,6 +8594,15 @@
   "@paintImportUpToDate": {
     "description": "Shown after an import that transferred nothing because every file matched by md5."
   },
+  "paintImportUnread": "{count, plural, one{A folder on the Flipper could not be read, so it was not imported.} other{{count} folders on the Flipper could not be read, so they were not imported.}}",
+  "@paintImportUnread": {
+    "description": "Toast shown after an import of animations from the Flipper when some or all of its folders could not be read. The rest, if any, was imported or was here already.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "mapGroupStyle": "{provider} style",
   "@mapGroupStyle": {
     "description": "Header of the base-map style strip when only one theme applies.",
