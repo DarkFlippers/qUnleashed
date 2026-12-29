@@ -7,8 +7,8 @@
 # fitted two samples while the real one fitted them too, and from the app that
 # looks like any other key that does not open the sector.
 #
-# -std=gnu11 and -O2, as check_ulcbrute_engine.sh says why. No -Werror: crapto1
-# is a submodule and its warnings are not this repository's to fix.
+# -O2 keeps it to a few seconds. No -Werror: crapto1 is a submodule, and its
+# warnings are not this repository's to fix.
 set -Eeuo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -25,7 +25,7 @@ WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
 
 echo "Building nested key recovery with $CC"
-"$CC" -O2 -std=gnu11 -I"$CRAPTO1_DIR" \
+"$CC" -O2 -I"$CRAPTO1_DIR" \
   "$LIB_DIR/test/nested_kat.c" \
   "$LIB_DIR/nested_bridge.c" \
   "$CRAPTO1_DIR/crapto1.c" \

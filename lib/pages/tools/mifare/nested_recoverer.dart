@@ -66,8 +66,9 @@ class NativeNestedRecoverer implements NestedRecoverer {
   );
 }
 
-/// Room for the keys of one call: the usual answer is one, and the most a test
-/// has seen is 32. More are read with a second call.
+/// Room for the keys of one call: the usual answer is one, and the second case
+/// in `lib/modules/cpp/mfkey32/test/nested_kat.c` has 32. More are read with a
+/// second call.
 @visibleForTesting
 const nestedKeysRoom = 64;
 
@@ -108,8 +109,11 @@ List<BigInt> nestedKeysWith(
   if (count > nestedKeysRoom) {
     // The same samples give the same keys, so this time there is room for all.
     keys = arena<Uint64>(count);
-    if (ask(keys, count) != count) {
-      throw StateError('qunleashed_nested_recover_keys changed its answer');
+    final again = ask(keys, count);
+    if (again != count) {
+      throw StateError(
+        'qunleashed_nested_recover_keys found $count keys, then $again',
+      );
     }
   }
   return [for (var i = 0; i < count; i++) BigInt.from(keys[i])];

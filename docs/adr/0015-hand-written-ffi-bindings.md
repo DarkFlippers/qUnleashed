@@ -129,8 +129,9 @@ type would have one reader, and that reader does not care which engine it has.
 ## Consequences
 
 - Adding a field to a C struct is a four-file change: the struct, its
-  `_Static_assert`s, the Dart mirror, and — for faaccrack — nothing else,
-  because the exported size check is already generic.
+  `_Static_assert`s, the Dart mirror, and for hardnested
+  `hardnestedProgressBytes`, the size its binding expects. faaccrack and
+  ulcbrute expect `sizeOf` the mirror, so for them that is all.
 - A field added to `faaccrack_progress` or `ulcbrute_progress` must be added to
   the other one and to `NativeProgress`. A field added to
   `qunleashed_hn_progress` must be added to all three, or the prefix rule
@@ -142,8 +143,8 @@ type would have one reader, and that reader does not care which engine it has.
 - `test/native_struct_mirror_test.dart` reads C headers with a regex, so it sees
   only `uint32_t` and `uint64_t` members. Its own "What it cannot see" section
   is part of the guard and is kept current.
-- CI compiles no native code on a pull request except the faaccrack and ulcbrute
-  engine checks (`.github/scripts/check_*_engine.sh`), so hardnested's
+- None of the native builds on a pull request
+  (`.github/scripts/check_*_engine.sh`) includes hardnested's headers, so its
   `_Static_assert`s first fire on a local build or a release job. On a pull
   request the two test files above are the whole of that library's cover, which
   is why the source-text layer checks that the assertions are present and say

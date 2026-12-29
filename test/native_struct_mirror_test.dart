@@ -16,15 +16,15 @@
 //
 // `NativeProgress` is one Dart mirror shared by three libraries whose C structs
 // are deliberately separate - hardnested declares three words, the other two
-// four. So faaccrack's struct must *equal* the mirror and
+// four. So faaccrack's and ulcbrute's structs must *equal* the mirror and
 // hardnested's must be a *prefix* of it, which `extraDartFields` names. The two
 // together say something neither says alone: that hardnested's struct is a
 // prefix of faaccrack's.
 //
 // It also checks that the assertions it relies on are present and say what they
 // should, rather than trusting that a compiler ran. On a pull request no
-// compiler has read `qunleashed_hn_progress.h`: the native compiles there are
-// `check_faaccrack_engine.sh` and `check_ulcbrute_engine.sh`. For that library this
+// compiler has read `qunleashed_hn_progress.h`: none of the
+// `check_*_engine.sh` builds includes it. For that library this
 // file and its sibling are the whole of the cover until a release build.
 //
 // What it cannot see:
@@ -77,9 +77,11 @@ typedef _Mirror = ({
   String sizeExport,
   String exportedIn,
 
-  /// The binding that hands the engine this struct, and what it expects there.
+  /// The binding that hands the engine this struct, what it expects there, and
+  /// what it returns instead of starting the engine.
   String checkedIn,
   String expected,
+  String refusal,
 });
 
 const _mirrors = <_Mirror>[
@@ -93,6 +95,7 @@ const _mirrors = <_Mirror>[
     exportedIn: '$faaccrackDir/faaccrack_bridge.c',
     checkedIn: faaccrackRecovererPath,
     expected: 'sizeOf<_FaaccrackResult>()',
+    refusal: 'seedResult(SeedOutcome.engineFault)',
   ),
   (
     cName: 'faaccrack_progress',
@@ -104,6 +107,7 @@ const _mirrors = <_Mirror>[
     exportedIn: '$faaccrackDir/faaccrack_bridge.c',
     checkedIn: faaccrackRecovererPath,
     expected: 'sizeOf<NativeProgress>()',
+    refusal: 'seedResult(SeedOutcome.engineFault)',
   ),
   (
     cName: 'ulcbrute_progress',
@@ -118,6 +122,7 @@ const _mirrors = <_Mirror>[
     exportedIn: '$ulcbruteDir/ulcbrute.c',
     checkedIn: ulcbruteRecovererPath,
     expected: 'sizeOf<NativeProgress>()',
+    refusal: '(status: _statusBadArgs, key: null)',
   ),
   (
     cName: 'qunleashed_hn_progress',
@@ -131,6 +136,7 @@ const _mirrors = <_Mirror>[
     exportedIn: '$hardnestedDir/qunleashed_hardnested_bridge.c',
     checkedIn: hardnestedRecovererPath,
     expected: 'hardnestedProgressBytes',
+    refusal: '(key: null, outcome: HardnestedOutcome.wrongBuild)',
   ),
 ];
 
@@ -329,14 +335,23 @@ void main() {
         );
         // Inside the call, and the call decides: a result nobody reads would
         // log the mismatch and start the engine.
+        final binding = read(mirror.checkedIn);
         final check = RegExp(
-          r'if \(!nativeSizesMatch\(library, [^{]*\{([^}]*)\}\)\) \{\s*return ',
-        ).firstMatch(read(mirror.checkedIn));
+          r'if \(!nativeSizesMatch\(library, [^{]*\{([^}]*)\}\)\) \{\s*'
+          r'return ([^;]*);',
+        ).firstMatch(binding);
         expect(check, isNotNull, reason: mirror.checkedIn);
         expect(
           check![1],
           contains("'${mirror.sizeExport}': ${mirror.expected}"),
         );
+        // What the user is told. Any other return reads as an answer about
+        // the card or the key - "no key" - instead of a build that is wrong.
+        expect(check[2], mirror.refusal);
+        // And before the engine is handed anything.
+        final engine = binding.indexOf('Pointer<NativeProgress>.fromAddress(');
+        expect(engine, isNonNegative, reason: mirror.checkedIn);
+        expect(check.start, lessThan(engine), reason: mirror.checkedIn);
       });
 
       test('every declared field has an offset assertion of its own', () {

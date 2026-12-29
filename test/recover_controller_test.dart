@@ -1628,6 +1628,36 @@ void _unitAccountingGroup() {
       expect(controller.doneUnits, 1);
     });
 
+    // A build before #832 saved one of the keys that fit, often not the real
+    // one. A key in the dictionary must not stop the attack, or the real key
+    // is never found.
+    test(
+      'a nested nonce is attacked even when a key that fits is known',
+      () async {
+        const weak =
+            'Sec 1 key A cuid e37aa759 nt0 aaaaaaaa ks0 11111111 par0 1111 '
+            'nt1 bbbbbbbb ks1 22222222 par1 1111 dist 0';
+        final wrong = BigInt.parse('B0B1B2B3B4B5', radix: 16);
+        final real = BigInt.parse('A0A1A2A3A4A5', radix: 16);
+        final nested = FakeNested.several([wrong, real]);
+        final controller = RecoverController(
+          client: FakeUploadClient(weak),
+          nestedRecoverer: nested,
+          knownKeyFilter: (_) => FakeKnownKeys(nested: wrong),
+        );
+        addTearDown(controller.dispose);
+
+        await controller.start();
+
+        expect(nested.calls, 1);
+        expect(
+          (controller.state as RecoverSaved).keys,
+          contains('A0A1A2A3A4A5'),
+        );
+        expect((controller.state as RecoverSaved).skippedKnown, 0);
+      },
+    );
+
     // A key answered by the dictionary was removed from the plan, so it must
     // not advance the counter either.
     test('a key skipped as known does not advance the counter', () async {

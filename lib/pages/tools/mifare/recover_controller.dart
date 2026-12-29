@@ -640,20 +640,18 @@ class RecoverController extends ChangeNotifier {
       if (_stopping) return;
       await Future.wait(
         weak.skip(i).take(maxConcurrent).map((n) async {
-          final known = _known.nestedMatch(
-            cuid: n.cuid,
-            nt: n.samples[0].nt,
-            ks: n.samples[0].ks,
-          );
-          if (known != null) _skippedKnown++;
-          var keys = [?known];
+          // Attacked even when the dictionary already has a key that fits.
+          // Two samples can fit several keys, and a build before #832 saved
+          // one of them in place of the real one: that key would answer here
+          // on every run, and the real one would never be found. The attack
+          // takes a fraction of a second, unlike the ones the dictionary
+          // spares.
+          var keys = const <BigInt>[];
           String? note;
-          if (known == null) {
-            try {
-              keys = await _nestedRecoverer.recoverKeys(n);
-            } catch (e, st) {
-              note = _attackFailed('nested', n.sectorName, n.keyName, e, st);
-            }
+          try {
+            keys = await _nestedRecoverer.recoverKeys(n);
+          } catch (e, st) {
+            note = _attackFailed('nested', n.sectorName, n.keyName, e, st);
           }
           // Usually one key. When the samples fit several, each is a row and
           // goes to the dictionary, as a reader's keys do: the Flipper tries
@@ -722,15 +720,17 @@ class RecoverController extends ChangeNotifier {
           _hadFailure = true;
           note = l10n.mfHardnestedFailed;
         case HardnestedOutcome.engineFault:
-          // The engine's own fault, not an answer about the card. Logged
-          // because this build and the native side disagree, about a status or
-          // about the progress channel, and for a status nothing else says so.
-          LogService.error(
-            '[Recover] hardnested engine does not fit this build, no answer '
-            'for ${first.sectorName}/${first.keyName}',
-          );
+          // The engine's own fault, not an answer about the card. Its status is
+          // logged where it was read, in the attack's isolate, and not again
+          // here: a line naming the sector between two identical ones would
+          // stop the fold from keeping one.
           _hadFailure = true;
           note = l10n.mfHardnestedFailed;
+        case HardnestedOutcome.wrongBuild:
+          // Logged with both sizes by nativeSizesMatch. The build is at fault,
+          // not this sector key, and every group after it gets the same answer.
+          _hadFailure = true;
+          note = l10n.mfHardnestedUnavailable;
         case HardnestedOutcome.stopped:
           // The user's own doing, so not a failure - _hadFailure is left alone
           // and the nonces are still on the card for the next run.

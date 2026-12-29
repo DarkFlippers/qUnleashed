@@ -49,9 +49,12 @@ typedef _KnownReaderDart = int Function(
   int,
 );
 
-/// Which already-known key opens a nonce, if any.
+/// Which already-known key fits a nonce, if any.
 abstract class KnownKeyFilter {
-  /// The known key that opens this nested/static sample, or null.
+  /// The first known key that fits this nested sample, or null.
+  ///
+  /// Asked for static-encrypted samples only. A two-sample nonce can fit more
+  /// than one key, so that path attacks every time (#832).
   ///
   /// A [BigInt] rather than the dictionary's hex, so a caller can hand it
   /// straight to the same recording path a cracked key takes and get the same

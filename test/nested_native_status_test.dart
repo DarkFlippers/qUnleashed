@@ -46,12 +46,14 @@ void main() {
   group('nestedKeysWith', () {
     List<int>? handed;
     final rooms = <int>[];
+    final buffers = <int>{};
 
     /// An engine that finds [keys], or answers [status] instead.
     List<BigInt> crackWith(List<int> keys, {int? status}) => nestedKeysWith(
       (uid, nt0, ks0, nt1, ks1, out, room) {
         handed = [uid, nt0, ks0, nt1, ks1];
         rooms.add(room);
+        buffers.add(out.address);
         for (var i = 0; i < keys.length && i < room; i++) {
           out[i] = keys[i];
         }
@@ -62,7 +64,10 @@ void main() {
       _second,
     );
 
-    setUp(rooms.clear);
+    setUp(() {
+      rooms.clear();
+      buffers.clear();
+    });
 
     test('hands the engine both samples, in order', () {
       crackWith([_key]);
@@ -97,6 +102,28 @@ void main() {
 
       expect(crackWith(many), [for (final key in many) BigInt.from(key)]);
       expect(rooms, [nestedKeysRoom, nestedKeysRoom + 3]);
+      // The second call writes 67 keys; into the first buffer it would run past
+      // its end.
+      expect(buffers, hasLength(2));
+    });
+
+    test('refuses an engine whose second answer is not its first', () {
+      var calls = 0;
+      expect(
+        () => nestedKeysWith(
+          (_, _, _, _, _, _, _) =>
+              ++calls == 1 ? nestedKeysRoom + 3 : nestedKeysRoom + 2,
+          0x9DAEF650,
+          _first,
+          _second,
+        ),
+        _throwsStateError(
+          allOf(
+            contains('${nestedKeysRoom + 3}'),
+            contains('${nestedKeysRoom + 2}'),
+          ),
+        ),
+      );
     });
 
     test('reads -1 as a failed attack, not as no key', () {

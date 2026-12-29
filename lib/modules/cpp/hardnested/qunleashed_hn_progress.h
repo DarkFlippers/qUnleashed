@@ -71,9 +71,9 @@ typedef struct {
 // These hold the header to its compiler. The library that was loaded is held to
 // the header by qunleashed_hn_progress_size, which Dart checks before an attack.
 //
-// No CI job on a pull request compiles this header - the native compiles there
-// are the faaccrack and ulcbrute engine checks - so these assertions first fire
-// on a local build or a release job. Until then
+// No CI job on a pull request compiles this header - none of the
+// `check_*_engine.sh` builds includes it - so these assertions first fire on a
+// local build or a release job. Until then
 // `test/native_struct_mirror_test.dart` is the cover, and it checks that these
 // lines are present and say what they should rather than assuming a compiler read
 // them. See `docs/adr/0015-hand-written-ffi-bindings.md`.

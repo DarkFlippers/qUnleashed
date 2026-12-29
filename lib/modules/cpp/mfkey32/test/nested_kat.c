@@ -67,10 +67,12 @@ int main(void) {
 
   const uint32_t nonces[2][2] = {{0x91bbdbff, 0x0504a4a5},
                                  {0x51a63d96, 0xea49e280}};
+  int32_t counts[2];
   for (int i = 0; i < 2; i++) {
-    const int32_t count = check(uid, key, nonces[i][0], nonces[i][1]);
-    if (count < 2) {
-      printf("case %d: %" PRId32 " keys, expected more than one\n", i, count);
+    counts[i] = check(uid, key, nonces[i][0], nonces[i][1]);
+    printf("case %d: %" PRId32 " keys fit\n", i, counts[i]);
+    if (counts[i] < 2) {
+      printf("case %d: expected more than one\n", i);
       failed++;
     }
   }
@@ -90,7 +92,8 @@ int main(void) {
   uint64_t one[2] = {0, 0x5a5a5a5a5a5a5a5aULL};
   const uint32_t nt0 = nonces[0][0], nt1 = nonces[0][1];
   if (qunleashed_nested_recover_keys(uid, nt0, keystream(key, uid, nt0), nt1,
-                                     keystream(key, uid, nt1), one, 1) < 2 ||
+                                     keystream(key, uid, nt1), one,
+                                     1) != counts[0] ||
       one[1] != 0x5a5a5a5a5a5a5a5aULL) {
     printf("with room for one key: wrong count, or written past the room\n");
     failed++;

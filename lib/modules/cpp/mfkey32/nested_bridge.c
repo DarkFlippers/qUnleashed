@@ -15,11 +15,11 @@
 // states that produce `ks0` while `uid ^ nt0` is fed, roll that feed back to the
 // key, and keep the keys that also reproduce `ks1` from `nt1`.
 //
-// Every one of them, not the first. Two samples do not always pin the key: on
-// made-up samples another key fitted both in 11 of 360 cases, and the first fit
-// was often that one - so the run named a wrong key and the real one was lost.
-// The caller puts every fit in the dictionary, and the Flipper tries them on the
-// card. lib/modules/cpp/mfkey32/test/nested_kat.c holds this.
+// Every one of them, not the first. Two samples do not always pin the key, and
+// the first fit was often another one - so the run named a wrong key and the
+// real one was lost (#832). The caller puts every fit in the dictionary, and the
+// Flipper tries them on the card. lib/modules/cpp/mfkey32/test/nested_kat.c
+// holds this.
 //
 // Writes up to `capacity` keys into `out_keys`, in the layout crypto1_get_lfsr
 // produces and crypto1_init consumes, and returns how many fit - which may be
@@ -261,12 +261,14 @@ QUNLEASHED_EXPORT int32_t qunleashed_rf08s_reduce_pair(
   return 0;
 }
 
-// Returns the index of the first key in `keys` that already opens this nonce,
-// or -1. The nested counterpart of qunleashed_mfkey32_known_key; see the note
-// there for why the dictionary is tried before the attack rather than after.
+// Returns the index of the first key in `keys` that fits this nonce, or -1. The
+// nested counterpart of qunleashed_mfkey32_known_key; see the note there for why
+// the dictionary is tried before the attack rather than after.
 //
-// Uses the same forward relation the recovery inverts: a key that opens this
-// sector reproduces ks from nt.
+// Uses the same forward relation the recovery inverts: a key that fits
+// reproduces ks from nt. Fitting is not opening - a sample can fit more than one
+// key - which is why only the single-sample path asks this, and the two-sample
+// path attacks every time (recover_controller.dart, #832).
 QUNLEASHED_EXPORT int32_t qunleashed_nested_known_key(
     uint32_t uid,
     uint32_t nt,

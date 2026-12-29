@@ -33,10 +33,14 @@ enum HardnestedOutcome {
   /// second would take the first one's and send its Stop nowhere.
   engineBusy,
 
-  /// The engine answered something this build does not know, or is not the one
-  /// this build was made with ([nativeSizesMatch]). Its own fault rather than
-  /// the card's, and said that way.
+  /// The engine answered something this build does not know. Its own fault
+  /// rather than the card's, and said that way.
   engineFault,
+
+  /// The library is not the one this build was made with: it reports another
+  /// size for the progress channel ([nativeSizesMatch]). The build's fault, the
+  /// same for every attack, and not a word about the card.
+  wrongBuild,
 }
 
 /// A key, or the reason there isn't one.
@@ -367,7 +371,7 @@ class NativeHardnestedRecoverer implements HardnestedRecoverer {
     if (!nativeSizesMatch(library, 'Recover', {
       'qunleashed_hn_progress_size': hardnestedProgressBytes,
     })) {
-      return (key: null, outcome: HardnestedOutcome.engineFault);
+      return (key: null, outcome: HardnestedOutcome.wrongBuild);
     }
     final count = p.ntEnc.length;
     final ntPtr = calloc<Uint32>(count);
@@ -384,7 +388,13 @@ class NativeHardnestedRecoverer implements HardnestedRecoverer {
         found,
         Pointer<NativeProgress>.fromAddress(p.channelAddress),
       );
-      return hardnestedResultFor(result, found.value);
+      final answer = hardnestedResultFor(result, found.value);
+      if (answer.outcome == HardnestedOutcome.engineFault) {
+        // The raw code, which the outcome cannot carry. Forwarded to the
+        // calling isolate by spawnAttackIsolate.
+        LogService.error('[Recover] hardnested engine returned status $result');
+      }
+      return answer;
     } finally {
       calloc.free(ntPtr);
       calloc.free(parPtr);
