@@ -5,14 +5,14 @@
 #
 #   check_release_assets.sh <asset version> [directory]   # default: dist
 #
-# The release job runs it before it writes SHA256SUMS or touches a release.
+# The publish job runs it before it writes SHA256SUMS or touches a release.
 # Nothing before it looks at the whole set: a build job uploads what its
 # patterns match, and several patterns - or one that matches several files -
 # are satisfied by a single file. #45
 #
-# The names are what the scripts in build/ call their output. This is the list
-# to change when a download is added, renamed or dropped: the release job
-# publishes whatever is in the directory once this has passed.
+# The scripts in build/ name the downloads, and the publish job writes
+# RELEASE_NOTES.md. This is the list to change when one is added, renamed or
+# dropped: that job publishes whatever is in the directory once this has passed.
 set -Eeuo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -28,9 +28,9 @@ version="$1"
 dir="${2:-dist}"
 
 # An output that got lost between two jobs arrives as an empty string, and
-# would read as every file missing.
+# would read as every download missing.
 if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-dev\.[0-9]+)?$ ]]; then
-  echo "::error::'$version' is not the version of a release's files (want 0.19.0 or 0.19.0-dev.110330)." >&2
+  echo "::error::'$version' is not the version of a release's files (want 0.19.0 or 0.19.0-dev.110330). In CI it is an output of the Android build job." >&2
   exit 2
 fi
 if [[ ! -d "$dir" ]]; then
@@ -63,7 +63,8 @@ done
 
 # One name per line, so that a whole line is a whole name.
 listed=$'\n'"$(printf '%s\n' "${expected[@]}")"$'\n'
-shopt -s nullglob
+# Hidden files too: the publish step's `dist/*` takes them.
+shopt -s nullglob dotglob
 for entry in "$dir"/*; do
   name="${entry##*/}"
   if [[ "$listed" != *$'\n'"$name"$'\n'* ]]; then
@@ -73,7 +74,7 @@ for entry in "$dir"/*; do
 done
 
 if (( wrong )); then
-  echo "check_release_assets.sh has the list of files, and the scripts in build/ name them." >&2
+  echo "The list is in check_release_assets.sh. The scripts in build/ name the downloads, and each build job uploads what its patterns match." >&2
   exit 1
 fi
 echo "All ${#expected[@]} files of $version are in $dir."

@@ -42,8 +42,8 @@ on:
       - LICENSE
   # Builds every platform without publishing anything, so a change to the build
   # path can be tried without cutting a release. It does NOT exercise publishing:
-  # artifact merging, SHA256SUMS, the release globs and the push notification all
-  # live in `publish`, which a dispatch never reaches.
+  # artifact merging, the check that every file is there, SHA256SUMS and the push
+  # notification all live in `publish`, which a dispatch never reaches.
   workflow_dispatch:
     inputs:
       tag:
@@ -213,8 +213,8 @@ jobs:
           {
             echo "## Dispatch build - nothing was published"
             echo "Built as \`${{ inputs.tag }}\`. This run did NOT exercise:"
-            echo "- artifact merging, SHA256SUMS, or the GitHub release"
-            echo "- release notes and the asset globs"
+            echo "- artifact merging, the check that every file is there, SHA256SUMS, or the GitHub release"
+            echo "- the release notes"
             echo "- the push notification, or the pubspec bump on the default branch"
             echo ""
             echo "Artifacts carry release filenames and the release key. Do not promote them."
@@ -244,10 +244,8 @@ jobs:
           retention-days: ${{ env.ASSET_RETENTION }}
 
       # The App Bundle, under a name `publish`'s `release-assets-*` pattern
-      # deliberately does not match. Two reasons, and the second is the one
-      # that would have bitten: an `.aab` cannot be sideloaded, so it has no
-      # business among the release assets - and `publish` refuses to go on with
-      # a file in `dist/` that is not one of them.
+      # deliberately does not match: an `.aab` cannot be sideloaded, so it is
+      # not a release asset, and `publish` refuses a file that is not one.
       #
       # `google-play` takes the bundle from here.
       - name: Upload the Play App Bundle
@@ -926,9 +924,8 @@ jobs:
       - name: Write SHA256SUMS
         run: |
           .github/scripts/checksums.sh dist
-          # The update prompt reads notes only when SHA256SUMS lists them, so
-          # notes written after this step would publish fine and never be
-          # shown, with nothing anywhere saying so.
+          # The update prompt reads the notes only when SHA256SUMS has a line
+          # of this shape for them.
           if ! grep -q ' \*RELEASE_NOTES\.md$' dist/SHA256SUMS; then
             echo "::error::SHA256SUMS does not list RELEASE_NOTES.md, so the in-app update would show no notes for this release." >&2
             exit 1
@@ -980,8 +977,8 @@ jobs:
           generate_release_notes: ${{ steps.channel.outputs.generate_notes }}
           fail_on_unmatched_files: true
           overwrite_files: true
-          # All of it: the check above has the list of what is in there, and
-          # SHA256SUMS, written since, names the same files.
+          # Safe as a wildcard: `check_release_assets.sh` refused anything in
+          # there that is not a release's.
           files: dist/*
 
       - name: Set up Python

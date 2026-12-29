@@ -1,8 +1,7 @@
 # The Android ABIs every release builds, in one place.
 #
-# android.sh names an artifact per ABI and verify_apks.sh checks the artifacts
-# against these names, so the two must agree. Adding an ABI to one and not the
-# other turns the next release red.
+# android.sh names an artifact per ABI, and verify_apks.sh and
+# check_release_assets.sh check for these names, so all three read this list.
 #
 # This list mirrors Flutter's own `PLATFORM_ABI_LIST`, which
 # `android/app/build.gradle.kts` hands to `ndk.abiFilters` - so what the APKs

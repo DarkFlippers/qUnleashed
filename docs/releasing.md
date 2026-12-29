@@ -338,8 +338,11 @@ Re-running `publish` alone is safe: it reuses the artifacts from the first
 attempt, and the version and number it quotes come from the build job's
 outputs rather than from a fresh derivation, so the release cannot describe a
 build nobody made. That is the cheap option when the failure was in publishing
-itself. On a **dev** build what the page then says depends on how far the first
-attempt got, and all three outcomes are fine:
+itself. It does not help when the job stopped on a missing or an unknown file:
+the artifacts are the same, so it stops again.
+
+On a **dev** build what the page then says depends on how far the first attempt
+got, and all three outcomes are fine:
 
 - It published. The first attempt retagged `dev` at this very commit, so the
   re-run baselines against itself and the list is replaced by "Nothing new:

@@ -70,7 +70,6 @@ run 0 "a whole release passes" 0.20.0 "$TMP/dist"
 dist 0.20.1-dev.121490
 run 0 "a whole dev build passes" 0.20.1-dev.121490 "$TMP/dist"
 
-# Each one, because a file that is not on the list is not missed by anything.
 missed=""
 while IFS= read -r name; do
   dist 0.20.0
@@ -86,8 +85,7 @@ else
   fail "missing, and not reported" "$missed"
 fi
 
-# The two cases of #45. In the first the patterns of the Linux job and of the
-# publish step both still matched something.
+# The two cases of #45.
 dist 0.20.0
 rm "$TMP/dist/qunleashed_0.20.0_linux_arm64.deb"
 run 1 "one architecture's package missing is refused" 0.20.0 "$TMP/dist"
@@ -98,6 +96,11 @@ dist 0.20.0
 run 1 "a file no release publishes is refused" 0.20.0 "$TMP/dist"
 says_only "and named" "qunleashed_0.20.0_android.aab is not a file a release publishes."
 
+dist 0.20.0
+: > "$TMP/dist/.leftover"
+run 1 "so is a hidden one, which the publish step would take" 0.20.0 "$TMP/dist"
+says_only "and named" ".leftover is not a file a release publishes."
+
 # Everything at once, so one failed release says all there is to fix.
 dist 0.20.0
 rm "$TMP/dist/qunleashed_0.20.0_ios_arm64.ipa" "$TMP/dist/RELEASE_NOTES.md"
@@ -105,13 +108,17 @@ rm "$TMP/dist/qunleashed_0.20.0_ios_arm64.ipa" "$TMP/dist/RELEASE_NOTES.md"
 run 1 "several faults are one run" 0.20.0 "$TMP/dist"
 if [[ "$(errors)" == 3 ]]; then pass "and all of them are named"; else fail "and all of them are named" "$out"; fi
 
-# A name the list contains only as a part, and one that matches an entry only
-# when it is read as a pattern.
+# Names the list has only as a part of one - its end, its start - and one that
+# matches an entry only when it is read as a pattern.
+near=(
+  "0.20.0_linux_x64.deb"
+  "qunleashed_0.20.0_linux_x64.pkg.tar"
+  "qunleashed_0.20.0_linux_x64.[d]eb"
+)
 dist 0.20.0
-: > "$TMP/dist/0.20.0_linux_x64.deb"
-: > "$TMP/dist/qunleashed_0.20.0_linux_x64.[d]eb"
-run 1 "part of a name is not the name" 0.20.0 "$TMP/dist"
-if [[ "$(errors)" == 2 ]]; then pass "and a name is not a pattern"; else fail "and a name is not a pattern" "$out"; fi
+for name in "${near[@]}"; do : > "$TMP/dist/$name"; done
+run 1 "a name that is nearly on the list is refused" 0.20.0 "$TMP/dist"
+for name in "${near[@]}"; do says "and named: $name" "::error::$name is not"; done
 
 # A dev build's files under the release's version, and the other way round.
 dist 0.20.0-dev.121480

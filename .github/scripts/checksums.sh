@@ -41,8 +41,7 @@ fi
 
 cd "$dir"
 
-# Dotfiles are out of scope: no release glob publishes one, so listing it would
-# vouch for a file nobody can download.
+# Dotfiles are skipped: `check_release_assets.sh` has refused any by now.
 shopt -s nullglob
 files=()
 for entry in *; do
