@@ -109,9 +109,9 @@ force-included); both `ios/Podfile` and `macos/Podfile` reference it. The other
 three libraries are wired the same way.
 
 Each pod is a dynamic framework of its own, which the executable links: read with
-`llvm-nm` and `llvm-objdump` in the 0.20.0 Mac build and the 0.20.1-dev iPhone
-build. Until #230 `qunleashed_mfkey32` was compiled into Runner instead, which
-broke once; see `../qunleashed_export.h`.
+`llvm-nm` and `llvm-objdump` in a trial Mac and iPhone build of #230. Until then
+`qunleashed_mfkey32` was compiled into Runner instead, which broke once; see
+`../qunleashed_export.h`.
 
 No machine here can run Xcode, so the podspecs and Podfiles are only exercised by
 the macOS/iOS job of `auto-release.yml`: on `main`, on tags, and on any branch
