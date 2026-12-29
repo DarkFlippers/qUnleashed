@@ -4502,6 +4502,21 @@
     }
   },
 
+  "paintExportReplaceTitle": "Replace \"{name}\"?",
+  "@paintExportReplaceTitle": {
+    "description": "Title of the question shown before a Pixel Draw export writes over something. {name} is a file such as drawing.png, or the folder of an animation.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+
+  "paintExportReplaceMessage": "A file or folder with this name is already in the folder you chose. Exporting replaces it.",
+  "@paintExportReplaceMessage": {
+    "description": "Body of the question shown before a Pixel Draw export writes over something. What gets replaced is the file or folder with this name, not the folder that was chosen. Its button says Replace."
+  },
+
   "paintProjectNameHint": "My animation",
   "@paintProjectNameHint": {
     "description": "Placeholder inside the project name field."
