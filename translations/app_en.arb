@@ -4572,6 +4572,16 @@
     }
   },
 
+  "paintDolphinIncomplete": "Some frames could not be imported",
+  "@paintDolphinIncomplete": {
+    "description": "Toast shown when an animation was imported into the editor without some of its frames, because they are missing or damaged. The others are there."
+  },
+
+  "paintProjectIncomplete": "Some frames could not be opened, so this animation stays as it is. Your changes are saved as a new draft.",
+  "@paintProjectIncomplete": {
+    "description": "Toast shown when a saved animation was opened in the editor without some of its frames, because they are missing or damaged. What is drawn is then not saved over it."
+  },
+
   "paintImportDolphinFailed": "Import Dolphin failed: {error}",
   "@paintImportDolphinFailed": {
     "description": "Toast shown when the dolphin import failed.",
