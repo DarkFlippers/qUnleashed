@@ -105,12 +105,13 @@ rm "$TMP/dist/qunleashed_0.20.0_ios_arm64.ipa" "$TMP/dist/RELEASE_NOTES.md"
 run 1 "several faults are one run" 0.20.0 "$TMP/dist"
 if [[ "$(errors)" == 3 ]]; then pass "and all of them are named"; else fail "and all of them are named" "$out"; fi
 
-# A name the list only contains, or only matches as a pattern.
+# A name the list contains only as a part, and one that matches an entry only
+# when it is read as a pattern.
 dist 0.20.0
 : > "$TMP/dist/0.20.0_linux_x64.deb"
-: > "$TMP/dist/qunleashed_0x20.0_linux_x64.deb"
+: > "$TMP/dist/qunleashed_0.20.0_linux_x64.[d]eb"
 run 1 "part of a name is not the name" 0.20.0 "$TMP/dist"
-if [[ "$(errors)" == 2 ]]; then pass "and neither is a pattern match"; else fail "and neither is a pattern match" "$out"; fi
+if [[ "$(errors)" == 2 ]]; then pass "and a name is not a pattern"; else fail "and a name is not a pattern" "$out"; fi
 
 # A dev build's files under the release's version, and the other way round.
 dist 0.20.0-dev.121480

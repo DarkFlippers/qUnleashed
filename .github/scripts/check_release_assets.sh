@@ -20,7 +20,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=android_abis.sh
 . "$HERE/android_abis.sh"
 
-if (( $# < 1 || $# > 2 )) || [[ "$1" == --* ]]; then
+if (( $# < 1 || $# > 2 )); then
   echo "Usage: $0 <asset version> [directory]" >&2
   exit 2
 fi
