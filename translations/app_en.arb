@@ -4487,6 +4487,21 @@
     "description": "Title of the dialog asking for a project name."
   },
 
+  "paintReplaceTitle": "Replace the project?",
+  "@paintReplaceTitle": {
+    "description": "Title of the question shown in Pixel Draw when a drawing is saved under the name of another project."
+  },
+
+  "paintReplaceMessage": "There is already a project named \"{name}\". Saving replaces its frames with this drawing.",
+  "@paintReplaceMessage": {
+    "description": "Body of the question before Pixel Draw saves over another project. Its button says Replace.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+
   "paintProjectNameHint": "My animation",
   "@paintProjectNameHint": {
     "description": "Placeholder inside the project name field."

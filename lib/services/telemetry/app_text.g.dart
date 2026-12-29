@@ -1093,6 +1093,7 @@ List<String> constantTexts(L10n l) => [
   l.paintProjectName,
   l.paintProjectNameHint,
   l.paintRedo,
+  l.paintReplaceTitle,
   l.paintSelectAll,
   l.paintSelectAnimation,
   l.paintSendAction,

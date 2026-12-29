@@ -44,6 +44,14 @@ void main() {
       if (d is io.Directory && !d.path.endsWith('draft_1')) d,
   ];
 
+  /// Whether the folder was saved over: this is the last file that a save
+  /// writes, after it deleted them all.
+  bool saved() {
+    final last = file('frame_3.bm').statSync();
+    return last.modified.isAfter(_old) &&
+        last.size == before['frame_3.bm']!.length;
+  }
+
   /// Opens an animation of four frames after [damage] was done to its folder,
   /// and waits until the page [says] so.
   Future<DeviceController> open(
@@ -109,13 +117,6 @@ void main() {
   }
 
   group('opened in full, the folder is saved over', () {
-    // The last file that a save writes, after it deleted them all.
-    bool saved() {
-      final last = file('frame_3.bm').statSync();
-      return last.modified.isAfter(_old) &&
-          last.size == before['frame_3.bm']!.length;
-    }
-
     void expectSavedOver() {
       final after = held(folder);
       expect(after.keys, before.keys);
@@ -220,6 +221,41 @@ void main() {
     }
   });
 
+  // The canvas before it was opened is blank, and would be saved over it.
+  group('Undo goes back to the animation as it was opened, and stops', () {
+    IconButton undo(WidgetTester tester) =>
+        tester.widget(find.widgetWithIcon(IconButton, Icons.undo));
+
+    testWidgets('right after opening', (tester) async {
+      final device = await open(
+        tester,
+        says: l10nGlobal.paintDolphinImported(4),
+      );
+
+      expect(undo(tester).onPressed, isNull);
+      await end(tester, device);
+    });
+
+    testWidgets('after a stroke', (tester) async {
+      final device = await open(
+        tester,
+        says: l10nGlobal.paintDolphinImported(4),
+      );
+      await tester.tap(find.byType(CanvasView));
+      await tester.pump();
+
+      await tester.tap(find.byIcon(Icons.undo));
+      await tester.pump();
+      expect(undo(tester).onPressed, isNull);
+      await tester.tap(find.byIcon(Icons.undo), warnIfMissed: false);
+      await tester.pump(const Duration(seconds: 2));
+      await runUntil(tester, saved, reason: 'the animation should be saved');
+
+      expect(held(folder), before);
+      await end(tester, device);
+    });
+  });
+
   // Its own only when it is saved over: under its name, a save would replace
   // the frames that did not open.
   for (final (what, name, damage, draft) in <(String, String, bool, bool)>[
@@ -237,7 +273,7 @@ void main() {
         draft: draft,
       );
       await tester.tap(find.byIcon(Icons.save_outlined));
-      await tester.pumpAndSettle();
+      await shows(tester, find.text(l10nGlobal.paintProjectName));
 
       expect(
         find.descendant(
