@@ -676,52 +676,6 @@ jobs:
       - name: Build iOS release IPA
         run: .github/scripts/build/ios.sh
 
-      # TEMP (#283 trial): removed before the pull request.
-      - name: TEMP start the built macOS app
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        shell: bash
-        run: |
-          app=build/macos/Build/Products/Release/qUnleashed.app
-          echo "--- Contents/Frameworks"
-          ls "$app/Contents/Frameworks"
-          "$app/Contents/MacOS/qUnleashed" >"$RUNNER_TEMP/app.log" 2>&1 &
-          pid=$!
-          sleep 30
-          if kill -0 "$pid" 2>/dev/null; then
-            echo "--- still running after 30 s; loaded from the bundle:"
-            vmmap "$pid" 2>/dev/null | grep -oE 'qUnleashed\.app/Contents/[^ ]+' | sort -u
-            kill "$pid" || true
-          else
-            wait "$pid" && status=0 || status=$?
-            echo "::error::The app exited within 30 s with status $status"
-          fi
-          echo "--- app output"
-          cat "$RUNNER_TEMP/app.log"
-
-      - name: TEMP collect what Flutter changed under ios/ and macos/
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        shell: bash
-        run: |
-          out="$RUNNER_TEMP/spm-changes"
-          mkdir -p "$out"
-          git status --porcelain --untracked-files=all -- ios macos | tee "$out/status.txt"
-          git diff -- ios macos >"$out/tracked.diff"
-          git ls-files --others --exclude-standard -- ios macos >"$out/untracked.txt"
-          if [[ -s "$out/untracked.txt" ]]; then tar -cf "$out/untracked.tar" -T "$out/untracked.txt"; fi
-          echo "SPM_CHANGES=$out" >>"$GITHUB_ENV"
-
-      - name: TEMP upload what Flutter changed
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: spm-xcode-changes
-          path: ${{ env.SPM_CHANGES }}
-          if-no-files-found: warn
-          retention-days: 1
-
       # continue-on-error stays on the calling step: it is not a composite
       # action key. This runs after the build and produces nothing a user
       # downloads, so a fault at Sentry must not throw away a release that is
@@ -743,7 +697,9 @@ jobs:
           retention-days: ${{ env.ASSET_RETENTION }}
 
       # `pod install` writes `ios/Podfile.lock` and `macos/Podfile.lock`, and
-      # this job is the only place in this project's automation that runs it:
+      # Swift Package Manager writes a `Package.resolved` into each Xcode
+      # workspace - the same file twice per platform, since #283 - and this
+      # job is the only place in this project's automation that runs either:
       # both build scripts refuse a non-Darwin host outright, and no job on a
       # pull request builds iOS or macOS at all. So when the locks are not in
       # git - which is where this commit leaves them, and why - a release run
@@ -761,15 +717,17 @@ jobs:
       # iOS then failed is exactly when the resolved lock is worth having.
       # `warn` rather than `error` on a missing file, because a step whose only
       # output is a diagnostic must not be the thing that reddens a release.
-      - name: Upload the resolved Podfile.lock files
+      - name: Upload the resolved Podfile.lock and Package.resolved files
         if: ${{ !cancelled() }}
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: podfile-locks
+          name: apple-lock-files
           path: |
             ios/Podfile.lock
             macos/Podfile.lock
+            ios/**/xcshareddata/swiftpm/Package.resolved
+            macos/**/xcshareddata/swiftpm/Package.resolved
           if-no-files-found: warn
           retention-days: ${{ env.ASSET_RETENTION }}
 

@@ -116,11 +116,21 @@ app.*.map.json
 # only a third-party pod's patch range inside a `~>` it already declared.
 # What is gained is a release that does not break on every plugin bump.
 #
-# The release job uploads the pair it resolved as `podfile-locks`, so this is
+# The release job uploads the pair it resolved as `apple-lock-files`, so this is
 # reversible from real files rather than from a guess: commit that pair and
 # drop these two lines.
 /ios/Podfile.lock
 /macos/Podfile.lock
+
+# Swift Package Manager's pins, which Xcode writes into each workspace, the
+# same file twice per platform. Left out for the reason above, and less is
+# lost: firebase_core and sentry_flutter pin their SDKs exactly, so only
+# Firebase's own dependencies float within the ranges it declares. The same
+# artifact carries them. #283.
+/ios/Runner.xcworkspace/xcshareddata/swiftpm/Package.resolved
+/ios/Runner.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+/macos/Runner.xcworkspace/xcshareddata/swiftpm/Package.resolved
+/macos/Runner.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 
 # The native crash database, which sentry-native writes beside the executable
 # unless told otherwise - so a `flutter run` from here creates it in the repo

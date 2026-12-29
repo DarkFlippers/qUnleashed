@@ -35,8 +35,10 @@ import 'source_files.dart';
 ///    that includes the executable or dynamic library needs to include a
 ///    privacy manifest file that reports the API". Both Podfiles say
 ///    `use_frameworks!`, so each pod is its own dynamic framework and answers
-///    for itself. Checked twice: over the Apple sources in this checkout, and
-///    over every iOS plugin Flutter resolved.
+///    for itself; a plugin with a Swift package is linked into the app's
+///    executable since #283, so the app's manifest answers for it. Checked
+///    twice: over the Apple sources in this checkout, and over every iOS
+///    plugin Flutter resolved.
 ///
 /// The last of those is the half that moves. This repository's own Apple code
 /// uses exactly one such API and now ships a manifest beside it; the plugin set
