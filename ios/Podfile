@@ -42,16 +42,11 @@ target 'Runner' do
   end
 end
 
+# No PERMISSION_* defines here any more: permission_handler_apple builds through
+# Swift Package Manager since #283, which this hook does not reach.
+# .github/scripts/build/ios.sh says how it picks its permissions now.
 post_install do |installer|
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
-    target.build_configurations.each do |config|
-      definitions = config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] || ['$(inherited)']
-      definitions = [definitions] unless definitions.is_a?(Array)
-      unless definitions.include?('PERMISSION_LOCATION=1')
-        definitions << 'PERMISSION_LOCATION=1'
-      end
-      config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] = definitions
-    end
   end
 end

@@ -693,14 +693,22 @@ development pod is its own dynamic framework and answers for itself - which is
 why `qunleashed_hardnested` ships one of its own, through `resource_bundles` in
 its podspec.
 
-So two of the app's three entries are **conservative**: the uses behind them are
-real, but they are in binaries the app's manifest does not formally answer for,
-and no Apple text promises it covers them.
+Plugins are different since #283. Swift Package Manager links every plugin that
+ships a Swift package into the app's own executable, so for those this manifest
+is the formal answer, and their own manifests ship beside it as resource
+bundles. Of the plugins, only `irondash_engine_context` and
+`super_native_extensions` are still frameworks of their own on iOS;
+flipperlib's iOS pod compiles nothing.
+
+So one of the app's three entries is **conservative**, and one is in part: the
+uses behind them are real, but they are in `Flutter.framework`, a binary the
+app's manifest does not formally answer for, and no Apple text promises it
+covers them.
 
 | Category | Reason | Why |
 |---|---|---|
-| `UserDefaults` | `CA92.1` | `flutter_foreground_task` and `universal_ble` both reach `UserDefaults.standard` and ship no declaration of their own. Conservative, and the only one of the three with a named cause this project can watch. `CA92.1` and not `1C8F.1`, which is for an App Group: this app has no entitlements file at all. |
-| `SystemBootTime` | `35F9.1` | The engine declares `35F9.1` itself, and `sentry_flutter` wraps a Cocoa SDK with its own manifest; this entry is conservative cover for both. The call this repository owns is `lib/modules/cpp/hardnested/util_posix.c`, and it is declared **in the pod's manifest**, not this one, because that is the framework it lands in. |
+| `UserDefaults` | `CA92.1` | `flutter_foreground_task` and `universal_ble` both reach `UserDefaults.standard` and ship no declaration of their own. Both are in the app's executable since #283, so this entry is their formal answer rather than cover, and the only one of the three with a named cause this project can watch. `CA92.1` and not `1C8F.1`, which is for an App Group: this app has no entitlements file at all. |
+| `SystemBootTime` | `35F9.1` | The engine declares `35F9.1` itself, and this entry is conservative cover for it. Sentry's Cocoa SDK ships its own manifest, but since #283 its code is in the app's executable - the `Sentry.framework` beside it is a stub that carries only that manifest - so for Sentry this entry is the formal answer. The call this repository owns is `lib/modules/cpp/hardnested/util_posix.c`, and it is declared **in the pod's manifest**, not this one, because that is the framework it lands in. |
 | `FileTimestamp` | `C617.1` | Every first-party `File.stat()` and `lastModified()` read goes through `dart:io`, so the symbol is in `Flutter.framework` - which declares this category itself, with `0A2A.1` and `C617.1`. Declared here as well, conservatively. `C617.1` covers metadata of files in the app container; `DDA9.1` was rejected because it forbids sending anything derived off-device, which a log line cannot promise. `0A2A.1` is not available to an app - Apple allows it only to third-party SDKs, which is how the engine declares it and this app may not. |
 
 **What is actually guarded, and why that is the half worth guarding.**
@@ -726,8 +734,8 @@ flipperlib's position, and stops being true the day it gains native iOS code -
 and `Package.swift` is read as the build manifest it is rather than as product
 code.
 
-**One category is used and declared nowhere, and it is not ours to declare.**
-`device_info_plus` 11.5.0 reads `NSFileSystemSize` and `NSFileSystemFreeSize`
+**One category is used and declared nowhere.**
+`device_info_plus` 13.3.0 reads `NSFileSystemSize` and `NSFileSystemFreeSize`
 unconditionally in `FPPDeviceInfoPlusPlugin.m`, and ships a manifest whose
 `NSPrivacyAccessedAPITypes` is an empty array. That call **is** reached on iOS:
 `lib/modules/extensions/super_native_extensions/lib/src/drag_interaction/long_press_handler.dart`
@@ -739,14 +747,13 @@ sibling call in `super_context_menu` is guarded with
 like.
 
 No disk-space reason is declared here, because none of Apple's four describes
-fetching a number and discarding it, and the symbol is in
-`device_info_plus.framework` rather than the app's binary. Three ways out, in
-the order they are worth trying: guard that call in our fork of
+fetching a number and discarding it. Since #283 the symbol is in the app's
+executable rather than `device_info_plus.framework`, so the declaration is
+arguably this manifest's to make. Two ways out, in the order they are worth
+trying: guard that call in our fork of
 `super_native_extensions` (a pull request there plus a submodule bump here);
-`device_info_plus` 13, which the `win32` 6 chain will bring, may declare it;
-failing both, declaring `85F4.1` or `E174.1` is a statement whoever submits has
-to be willing to make. If Apple's scanner attributes the symbol to the app, the
-first upload names it.
+failing that, declaring `85F4.1` or `E174.1` is a statement whoever submits has
+to be willing to make. Version 13.3.0 still declares nothing. The first upload is where Apple would name it.
 
 `file_picker` 8.3.7 ships an empty manifest too, and has no required reason API
 call to declare, so it is not in the same position.

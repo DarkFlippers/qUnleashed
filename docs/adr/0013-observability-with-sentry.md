@@ -1,6 +1,7 @@
 # 0013. Sentry is the second channel, wired into the chokepoints that exist
 
-Status: Accepted (2026-10-09), amended 2026-12-24, 2026-12-25 and 2026-12-27.
+Status: Accepted (2026-10-09), amended 2026-12-24, 2026-12-25, 2026-12-27 and
+2026-12-29.
 **Nothing is reported until the user has answered**, in a window that blocks and
 is shown to everybody once. After an **Allow**, reports are sent automatically.
 #705.
@@ -957,18 +958,17 @@ gate it.
 9.30.0 is the floor: it fixed a native worker leaked per engine, reported by a
 BLE app with a headless engine — the home widget's shape (sentry-dart#3960).
 
-**10.0 has shipped**, and the reason to stay on 9 is narrower than it was.
+**10.0 has shipped**, and since #283 nothing holds the app on 9.
 Every floor 10 raises is already met here: Flutter 3.47.1 against its 3.44,
 Dart 3.13.1
 against 3.12, Android `minSdk` 29 against API 26, iOS 15.0 and macOS 12.0
 against 15 and 12. Nothing in the app is below the bar.
 
-What is left is Swift Package Manager, which 10 requires because it drops
-CocoaPods for the native Cocoa SDK, and which this repository turns off on
-purpose — a hold waiting on one Apple release to prove the project-level key
-holds. #283 has the two places it is set, the comment that records why, and the
-exit test; it needs a Mac, which is why it is not a commit here. Whoever clears
-that hold clears the way to 10, and then 10 is a version bump.
+Swift Package Manager was the one requirement left: 10 needs it because it
+drops CocoaPods for the native Cocoa SDK. **Amended 2026-12-29, #283:** the
+Apple builds use it now, turned on by `flutter: config:` in `pubspec.yaml`; a
+release build on GitHub's Macs built both platforms with it, and the macOS app
+started. What moving to 10 still costs is the `enableLogs` line below.
 
 9.30.1 pins `jni` to 0.14.2 exactly. Measured rather than predicted
 (2026-10-09): the lockfile moves `jni` from 1.0.0 to 0.14.2 and
@@ -1096,7 +1096,7 @@ most of them are expected.
 
 **Profiling.** Alpha, iOS and macOS only, and removed in 10.
 
-**10.0 now.** Behind the Swift Package Manager hold — §7.
+**10.0 now.** Its own pull request; nothing blocks it since #283 — §7.
 
 ## Consequences
 

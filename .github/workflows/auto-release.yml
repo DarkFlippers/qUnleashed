@@ -638,8 +638,6 @@ jobs:
 
       - name: Set up Flutter
         uses: ./.github/actions/setup-flutter
-        with:
-          swift-package-manager: "false"
 
       - name: Restore Flutter Firebase options
         env:
@@ -699,12 +697,14 @@ jobs:
           retention-days: ${{ env.ASSET_RETENTION }}
 
       # `pod install` writes `ios/Podfile.lock` and `macos/Podfile.lock`, and
-      # this job is the only place in this project's automation that runs it:
-      # both build scripts refuse a non-Darwin host outright, and no job on a
-      # pull request builds iOS or macOS at all. So when the locks are not in
-      # git - which is where this commit leaves them, and why - a release run
-      # is the only thing that can produce a pair to commit. This hands them
-      # out so that decision can be made from real files.
+      # since #283 Swift Package Manager writes a `Package.resolved` into each
+      # Xcode workspace (the same file twice per platform). This job is the
+      # only place in this project's automation that runs either: both build
+      # scripts refuse a non-Darwin host outright, and no job on a pull
+      # request builds iOS or macOS at all. So when the locks are not in git -
+      # which is where `.gitignore` leaves them, and says why - a release run
+      # is the only thing that can produce the files to commit. This hands
+      # them out so that decision can be made from real files.
       #
       # Deliberately the last steps in the job, and deliberately
       # `continue-on-error`. Everything above has already produced the DMG and
@@ -717,15 +717,17 @@ jobs:
       # iOS then failed is exactly when the resolved lock is worth having.
       # `warn` rather than `error` on a missing file, because a step whose only
       # output is a diagnostic must not be the thing that reddens a release.
-      - name: Upload the resolved Podfile.lock files
+      - name: Upload the resolved Podfile.lock and Package.resolved files
         if: ${{ !cancelled() }}
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: podfile-locks
+          name: apple-lock-files
           path: |
             ios/Podfile.lock
             macos/Podfile.lock
+            ios/**/xcshareddata/swiftpm/Package.resolved
+            macos/**/xcshareddata/swiftpm/Package.resolved
           if-no-files-found: warn
           retention-days: ${{ env.ASSET_RETENTION }}
 
