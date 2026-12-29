@@ -61,7 +61,7 @@ const Map<String, String> _extensionByType = {
 /// file of a type it does not know. There the contents decide, and the name
 /// gets the extension back.
 IncomingContent? identifyIncoming(String? rawName, Uint8List bytes) {
-  final name = _safeName(rawName);
+  final name = _bareName(rawName);
   final extension = _extensionOf(name);
   final named = _content(name, extension);
   // Not for the others: a `.sub` with a broken first line is what the editor
@@ -72,9 +72,12 @@ IncomingContent? identifyIncoming(String? rawName, Uint8List bytes) {
 }
 
 IncomingContent? _content(String name, String extension) {
-  if (extension == 'fap') return AppFile(name);
+  // Only here, where the name has its extension. A dot at the end of a name
+  // that lost it is for [_withExtension], and the rule would make it a `_`.
+  final safe = sanitizePathSegment(name);
+  if (extension == 'fap') return AppFile(safe);
   final category = ArchiveCategory.fromExtension(extension);
-  return category == null ? null : ArchiveFile(name, category);
+  return category == null ? null : ArchiveFile(safe, category);
 }
 
 /// In small letters, and empty when there is none.
@@ -102,10 +105,10 @@ String _withExtension(String name, String extension) {
 }
 
 /// [raw] as one name: another app may have chosen it, so it can hold a path or
-/// be a path's `..`.
-String _safeName(String? raw) {
+/// be a path's `..`. What else a file system refuses is [_content]'s to replace.
+String _bareName(String? raw) {
   final last = (raw ?? '').split(RegExp(r'[/\\]')).last;
   // A name that starts with a dot is hidden, here and on the Flipper.
-  final name = sanitizePathSegment(last).replaceFirst(RegExp(r'^[.\s]+'), '');
+  final name = last.trim().replaceFirst(RegExp(r'^[.\s]+'), '');
   return name.isEmpty ? 'file' : name;
 }
