@@ -306,8 +306,9 @@ class NativeHardnestedRecoverer implements HardnestedRecoverer {
       // Logged all the same, because the case that gets here is not only a
       // missing library. On Apple the lookup is DynamicLibrary.process(), which
       // never fails, so a build carrying the engine but *not these two symbols*
-      // lands here - and the isolate then looks up a different, older symbol,
-      // succeeds, and reports nothing. That exact fault has shipped before (see
+      // lands here - and the isolate then fails on `qunleashed_hn_progress_size`
+      // and reports the engine unavailable, but nothing says the gate was
+      // skipped. That exact fault has shipped before (see
       // the note in lib/modules/cpp/qunleashed_export.h), and without
       // this line the only trace of a silently disabled gate would be an app
       // that disappears.

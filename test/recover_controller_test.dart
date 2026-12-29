@@ -745,7 +745,7 @@ class FakeHardnested implements HardnestedRecoverer {
   }
 }
 
-/// Answers every weak-nested nonce with [key], so a test can get a key into the
+/// Answers every weak-nested nonce with [keys], so a test can get a key into the
 /// run before the step it means to interrupt.
 ///
 /// [onFirstCall] fires once, as the first nonce is attacked, for a test that
@@ -1627,6 +1627,31 @@ void _unitAccountingGroup() {
       expect(controller.totalUnits, 1);
       expect(controller.doneUnits, 1);
     });
+
+    // No key is an answer, not a failure: the sector key keeps its row, with
+    // nothing on it, and its unit.
+    test(
+      'a nested nonce that fits no key keeps its row and its unit',
+      () async {
+        const weak =
+            'Sec 1 key A cuid e37aa759 nt0 aaaaaaaa ks0 11111111 par0 1111 '
+            'nt1 bbbbbbbb ks1 22222222 par1 1111 dist 0';
+        final controller = RecoverController(
+          client: FakeUploadClient(weak),
+          nestedRecoverer: FakeNested.several(const []),
+          knownKeyFilter: (_) => FakeKnownKeys(),
+        );
+        addTearDown(controller.dispose);
+
+        await controller.start();
+
+        expect(controller.entries.map((e) => (e.sectorName, e.key, e.note)), [
+          ('1', null, null),
+        ]);
+        expect(controller.totalUnits, 1);
+        expect(controller.doneUnits, 1);
+      },
+    );
 
     // A build before #832 saved one of the keys that fit, often not the real
     // one. A key in the dictionary must not stop the attack, or the real key

@@ -110,9 +110,10 @@ class RecoverController extends ChangeNotifier {
   // not be generated/written) though the run still completes - the summary then
   // shows a partial-failure headline instead of a clean success.
   bool _hadFailure = false;
-  // The attacks that have found the native engine missing, each logged once.
-  // Per attack rather than one flag: mfkey32 and nested look up different
-  // symbols, and a build missing both would otherwise report only the first.
+  // The attacks that have found the native engine unusable - missing, or built
+  // from other structs - each logged once. Per attack rather than one flag:
+  // mfkey32, nested and hardnested look up their own symbols, and a build
+  // missing several would otherwise report only the first.
   // Never cleared: a build without them is still without them on a rerun.
   final _engineMissingFor = <String>{};
 
@@ -721,7 +722,7 @@ class RecoverController extends ChangeNotifier {
           // The engine's own fault, not an answer about the card. Its status is
           // logged where it was read, in the attack's isolate, and not again
           // here: a line naming the sector between two identical ones would
-          // stop the fold from keeping one.
+          // keep the fold from merging them.
           _hadFailure = true;
           note = l10n.mfHardnestedFailed;
         case HardnestedOutcome.stopped:
@@ -759,8 +760,8 @@ class RecoverController extends ChangeNotifier {
       // anything else is this group failing, and saying otherwise sends the
       // user after the wrong fix.
       if (e is NativeEngineUnavailable) {
-        // Once a run, as _attackFailed does: every group after this one fails
-        // the same way, and a line naming each is a burst.
+        // Once per page, as _attackFailed does: every group after this one
+        // fails the same way, and a line naming each is a burst.
         if (_engineMissingFor.add('hardnested')) {
           LogService.error('[Recover] hardnested engine unavailable: $e\n$st');
         }

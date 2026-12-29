@@ -53,6 +53,9 @@ void main() {
       (uid, nt0, ks0, nt1, ks1, out, room) {
         handed = [uid, nt0, ks0, nt1, ks1];
         rooms.add(room);
+        // A loop that never stops asking would hang the suite: a timeout cannot
+        // fire inside a synchronous loop.
+        if (rooms.length > 3) throw StateError('asked ${rooms.length} times');
         buffers.add(out.address);
         for (var i = 0; i < keys.length && i < room; i++) {
           out[i] = keys[i];
@@ -95,6 +98,13 @@ void main() {
 
     test('reads none as no key', () {
       expect(crackWith([]), isEmpty);
+    });
+
+    test('asks once when they fill the room exactly', () {
+      final full = List.generate(nestedKeysRoom, (i) => i + 1);
+
+      expect(crackWith(full), hasLength(nestedKeysRoom));
+      expect(rooms, [nestedKeysRoom]);
     });
 
     test('asks again with room for all of them when there are more', () {

@@ -128,10 +128,9 @@ type would have one reader, and that reader does not care which engine it has.
 
 ## Consequences
 
-- Adding a field to a C struct is a four-file change: the struct, its
-  `_Static_assert`s, the Dart mirror, and for hardnested
-  `hardnestedProgressBytes`, the size its binding expects. faaccrack and
-  ulcbrute expect `sizeOf` the mirror, so for them that is all.
+- Adding a field to a C struct changes the struct, its `_Static_assert`s and
+  the Dart mirror, and for hardnested `hardnestedProgressBytes` too, the size
+  its binding expects. faaccrack and ulcbrute expect `sizeOf` the mirror.
 - A field added to `faaccrack_progress` or `ulcbrute_progress` must be added to
   the other one and to `NativeProgress`. A field added to
   `qunleashed_hn_progress` must be added to all three, or the prefix rule

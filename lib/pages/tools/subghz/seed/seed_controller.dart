@@ -500,8 +500,9 @@ class SeedController extends ChangeNotifier {
         if (attempt.outcome != SeedOutcome.nothingMatched) break;
       }
     } on NativeEngineUnavailable catch (e) {
-      // The library did not load, or an entry point is missing from it - a
-      // packaging fault that has shipped in this repo before. Without this the
+      // The library did not load, an entry point is missing from it, or it was
+      // built from other structs - a packaging fault that has shipped in this
+      // repo before. Without this the
       // throw escapes a discarded future, the page sits on "Searching..."
       // forever with a dead Stop button, and the only trace is an uncaught
       // zone error naming no operation.
@@ -528,9 +529,9 @@ class SeedController extends ChangeNotifier {
   ///
   /// `seedResultIsMeaningful` says which outcomes carry figures at all; this
   /// says whether they arrived. The native result struct holds the seed, the
-  /// rebuilt frame and the hop count as plain integers, so a gap is a broken
-  /// bridge - an ABI mismatch, or a recoverer that is not the engine - and not
-  /// a thin answer about the remote. `engineFault` is the outcome documented
+  /// rebuilt frame and the hop count as plain integers, so a gap is a
+  /// recoverer that is not the native one, and not a thin answer about the
+  /// remote. `engineFault` is the outcome documented
   /// for "answered something this build does not know", and it is also the
   /// honest headline: reported as `found`, this put "Seed recovered" above a
   /// card with no figures, no Save button and nothing saying why, which is the

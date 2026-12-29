@@ -45,9 +45,9 @@ const _faaccrackProgressBytes = 16;
 
 void main() {
   test('the mirror is the size both the bridge and faaccrack.h agree on', () {
-    // The faaccrack binding compares this against the bridge's exported size
-    // before it reads any result, in release. If this drifts, every seed search
-    // is refused as an engine fault - which reads to the user as a broken
+    // The faaccrack and ulcbrute bindings hand this to `requireNativeSizes`
+    // before the engine starts, in release. If it drifts, every search is
+    // refused as an unavailable engine - which reads to the user as a broken
     // build, not as a wrong answer, and is the safe half of the failure.
     expect(sizeOf<NativeProgress>(), _faaccrackProgressBytes);
   });

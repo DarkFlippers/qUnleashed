@@ -128,10 +128,11 @@ DynamicLibrary openFaaccrackNativeLibrary() =>
 DynamicLibrary openUlcbruteNativeLibrary() =>
     openNativeLibrary('qunleashed_ulcbrute');
 
-/// A bundled native library, or a symbol in it, could not be loaded.
+/// A bundled native library could not be loaded, lacks a symbol, or was built
+/// from other structs ([requireNativeSizes]).
 ///
-/// Distinct from a failure while running an engine: this one means the build is
-/// missing a component, and nothing the user does will help.
+/// Distinct from a failure while running an engine: either way this build cannot
+/// use it, and nothing the user does will help.
 class NativeEngineUnavailable implements Exception {
   const NativeEngineUnavailable(this.cause);
 
