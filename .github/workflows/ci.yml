@@ -46,6 +46,9 @@ jobs:
       - name: Test the release checksums
         run: .github/scripts/checksums_test.sh
 
+      - name: Test the release file check
+        run: .github/scripts/check_release_assets_test.sh
+
       - name: Test the Android artifact verification
         run: .github/scripts/verify_apks_test.sh
 

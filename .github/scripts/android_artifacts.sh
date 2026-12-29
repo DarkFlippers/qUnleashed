@@ -18,8 +18,7 @@
 
 # The dist filenames, as globs. `_android.aab` deliberately has no second
 # underscore, which is the whole reason `*_android_*` cannot reach the bundle -
-# in this repository, in the release-asset upload, and in
-# `action-gh-release`'s file list. ADR 0017 §3.
+# in this repository, and in the release-asset upload. ADR 0017 §3.
 # shellcheck disable=SC2034
 ANDROID_APK_GLOB='*_android_*.apk'
 # shellcheck disable=SC2034
