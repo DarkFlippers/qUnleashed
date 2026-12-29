@@ -145,6 +145,9 @@ jobs:
           # The script refuses to guess rather than produce one.
           fetch-depth: 0
 
+      # No `cache: gradle`: it keeps `~/.gradle/wrapper` too, and an unpacked
+      # Gradle runs without its checksum being compared -
+      # `android/gradle/wrapper/gradle-wrapper.properties`. #52
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
