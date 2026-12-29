@@ -7,7 +7,6 @@
 import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
 import 'package:flipperlib/flipperlib.dart' as fl show File;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/services/key_dicts/key_dict_device.dart';
 
 import 'archive_fakes.dart';
@@ -47,11 +46,8 @@ class _Card with FlipperRpcFake {
   @override
   Future<List<Main>> callRpcFramesMulti(
     Future<void> Function(Future<void> Function(Main frame) sendFrame) send, {
-    Duration timeout = const Duration(seconds: 8),
+    Duration timeout = const Duration(seconds: 60),
     FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    bool retainFrames = true,
-    bool interleavable = false,
   }) async {
     priorities.add(priority);
     await send((frame) async {
@@ -66,45 +62,12 @@ class _Card with FlipperRpcFake {
   }
 
   @override
-  Future<List<Main>> callRpcFrames(
-    Main request, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    void Function()? onSent,
-    bool retainFrames = true,
-    bool interleavable = false,
-    bool pipelined = true,
-  }) {
-    priorities.add(priority);
-    return super.callRpcFrames(
-      request,
-      timeout: timeout,
-      priority: priority,
-      onFrame: onFrame,
-      onSent: onSent,
-      retainFrames: retainFrames,
-      interleavable: interleavable,
-      pipelined: pipelined,
-    );
-  }
-
-  @override
-  Future<FlipperRpcBatch<T>> callRpc<T extends GeneratedMessage>(
+  void noteRequest(
     Main request,
-    T? Function(Main frame) pick, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-  }) {
+    Duration timeout,
+    FlipperRequestPriority priority,
+  ) {
     priorities.add(priority);
-    return super.callRpc(
-      request,
-      pick,
-      timeout: timeout,
-      priority: priority,
-      onFrame: onFrame,
-    );
   }
 
   @override

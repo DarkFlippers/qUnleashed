@@ -2,17 +2,14 @@ import 'dart:async';
 
 import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
 import 'package:flipperlib/flipperlib.dart' as fl show File;
-// Not exported by the package root, and storageWriteChunked reads it off the
-// client to size its frames, so a fake has to answer it by name.
-import 'package:flipperlib/src/transport/transport.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/components/navigation.dart';
 import 'package:qunleashed/pages/archive/browser/page.dart';
 import 'package:qunleashed/pages/devices/controllers/device.dart';
 
+import 'archive_fakes.dart';
 import 'firmware_fixture.dart';
 
 /// Opening the same file twice in one gesture.
@@ -26,7 +23,7 @@ import 'firmware_fixture.dart';
 /// The read is parked rather than answered: that is the whole window the bug
 /// lived in, and it also keeps `storageReadChunked` from reaching disk, so no
 /// path_provider stub is needed.
-class _ParkedStorage implements FlipperClient {
+class _ParkedStorage with FlipperRpcFake {
   /// One read per file the page actually fetched.
   int reads = 0;
 
@@ -57,46 +54,9 @@ class _ParkedStorage implements FlipperClient {
   bool get isConnected => true;
 
   @override
-  bool get isRpcReady => true;
-
-  @override
-  FlipperMode get mode => FlipperMode.rpc;
-
-  @override
-  Transport? get transport => null;
-
-  @override
-  bool isLinkDropError(Object e) => false;
-
-  /// Straight through, not serialised: a queue of its own would make the
-  /// assertions below pass on the second read being *queued* rather than on it
-  /// never being started.
-  @override
-  Future<T> runTask<T>(
-    FlipperRequestPriority priority,
-    Future<T> Function() body,
-  ) => body();
-
-  @override
-  Future<List<Main>> callRpcFrames(
-    Main request, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    void Function()? onSent,
-    bool retainFrames = true,
-    bool interleavable = false,
-    bool pipelined = true,
-  }) async {
+  FutureOr<List<Main>> framesFor(Main request) {
     if (request.hasStorageListRequest()) {
-      return [
-        Main(
-          storageListResponse: ListResponse()
-            ..file.addAll(
-              _listing[request.storageListRequest.path] ?? const [],
-            ),
-        ),
-      ];
+      return [listingOf(_listing, request.storageListRequest.path)];
     }
     if (request.hasStorageReadRequest()) {
       reads++;
@@ -104,42 +64,6 @@ class _ParkedStorage implements FlipperClient {
       return Completer<List<Main>>().future;
     }
     return const [];
-  }
-
-  @override
-  Future<List<Main>> callRpcFramesMulti(
-    Future<void> Function(Future<void> Function(Main frame) sendFrame) send, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    bool retainFrames = true,
-    bool interleavable = false,
-  }) async {
-    await send((_) async {});
-    return const [];
-  }
-
-  @override
-  Future<FlipperRpcBatch<T>> callRpc<T extends GeneratedMessage>(
-    Main request,
-    T? Function(Main frame) pick, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-  }) async {
-    final frames = await callRpcFrames(request);
-    final items = <T>[];
-    for (final frame in frames) {
-      onFrame?.call(frame);
-      final picked = pick(frame);
-      if (picked != null) items.add(picked);
-    }
-    return FlipperRpcBatch<T>(
-      commandId: 0,
-      request: request,
-      frames: frames,
-      items: items,
-    );
   }
 
   @override
