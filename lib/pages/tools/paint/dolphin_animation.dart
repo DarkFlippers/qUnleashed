@@ -160,6 +160,15 @@ abstract final class DolphinAnimationParser {
 const int dolphinFrameWidth = kCanvasWidth;
 const int dolphinFrameHeight = kCanvasHeight;
 
+/// The frame files in [dir], which [writeDolphinFolder] deletes, all of them.
+Future<List<io.File>> dolphinFrameFiles(io.Directory dir) async {
+  final framePattern = RegExp(r'(^|/|\\)frame_\d+\.bm$');
+  return [
+    await for (final e in dir.list(followLinks: false))
+      if (e is io.File && framePattern.hasMatch(e.path)) e,
+  ];
+}
+
 /// Serializes [frames] (128×64 monochrome pixel buffers) into [dir] as a Flipper
 /// dolphin animation: `meta.txt` + `frame_<i>.bm`. Stale frame files from a
 /// previous, longer animation are removed first. Shared by the editor's Dolphin
@@ -177,11 +186,8 @@ Future<void> writeDolphinFolder(
   await dir.create(recursive: true);
 
   // Drop old frame_*.bm so a shrunk animation doesn't leave orphans behind.
-  final framePattern = RegExp(r'(^|/|\\)frame_\d+\.bm$');
-  await for (final e in dir.list(followLinks: false)) {
-    if (e is io.File && framePattern.hasMatch(e.path)) {
-      await e.delete();
-    }
+  for (final file in await dolphinFrameFiles(dir)) {
+    await file.delete();
   }
 
   final n = frames.length;
