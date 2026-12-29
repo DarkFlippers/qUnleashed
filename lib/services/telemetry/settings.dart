@@ -39,10 +39,11 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   /// Whether replay can record on this platform at all.
   ///
   /// `ReplayIntegration` gates on `supportsReplay` - `@internal`, with no
-  /// public accessor anywhere in `sentry_flutter` **9.30.1**, so this mirrors
-  /// it by hand and §7's bump to 10 is the moment to re-check it. It is true
-  /// only in the Java binding and, for Cocoa, only on iOS - so the four desktop targets
-  /// and web record nothing whatever the rates say. The same shape as
+  /// public accessor anywhere in `sentry_flutter`, so this mirrors it by hand
+  /// (checked again at 10.10.0). It is true only in the Java binding and, for
+  /// Cocoa, only on iOS - so the four desktop targets record nothing whatever
+  /// the rates say, and neither does web without the experimental
+  /// `enableWebReplay`, which this app does not set. The same shape as
   /// `HomeWidgetService.supported` and `PushService.isSupported`, and here
   /// rather than in `Telemetry` because the Diagnostics screen needs it too
   /// and already holds this object.
@@ -238,9 +239,9 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   /// Applies the replay choice to this object and persists it.
   ///
   /// The same shape as [setShareLogs], and for the same reason - but what
-  /// `Telemetry` does with the notification differs: there is no app-facing
-  /// pause API in this major, so a replay sample rate can only be changed by
-  /// bringing the SDK down and up again. `Telemetry._reconcile` owns that;
+  /// `Telemetry` does with the notification differs: the SDK reads a replay
+  /// sample rate once, at `init`, so it is changed by bringing the SDK down and
+  /// up again. `Telemetry._reconcile` owns that;
   /// this still knows nothing about Sentry.
   Future<bool> setShareReplay(bool value) async {
     if (value == _shareReplay) return true;

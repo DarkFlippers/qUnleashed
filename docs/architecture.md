@@ -391,7 +391,7 @@ them. It keeps upstream's style, so `flutter analyze` excludes it, and
 | `file_picker`, `path_provider`, `share_plus`, `pasteboard` | files and sharing |
 | `flutter_svg`, `diffutil_dart`, `permission_handler`, `url_launcher`, `device_info_plus`, `package_info_plus` | the rest |
 | `logger`, `logging` | both are imported by exactly one file, `lib/services/logging.dart`; the project's own `LogService` is built on top of them |
-| `sentry_flutter` | pinned to 9.30.1, imported only under `lib/services/telemetry/`, and that is enforced by a ratchet; ADR 0013 §7 has the pin's argument |
+| `sentry_flutter` | pinned to 10.10.0, imported only under `lib/services/telemetry/`, and that is enforced by a ratchet; ADR 0013 §7 has what the move to 10 changed |
 
 **Dev:** `flutter_test`, `flutter_lints ^6.0.0`, `analyzer ^14.4.0`,
 `path_provider_platform_interface`, `shared_preferences_platform_interface`.

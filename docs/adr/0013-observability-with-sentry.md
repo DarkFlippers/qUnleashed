@@ -37,9 +37,9 @@ the rates say; below iOS 17 it would, and §6.4 has why it may not. The Diagnost
 (`DiagnosticsSettings.replaySupported`), which is the same judgement that
 drops it when sharing is off: a switch that does nothing is worse than no
 switch, and here it also promised a recording that never happens. Restarting
-the SDK for a rate no recorder will read is gated on the same flag - on the
-desktop targets `Sentry.close()` is a synchronous FFI call that cannot be
-interrupted.
+the SDK for a rate no recorder will read is gated on the same flag - on
+Linux `Sentry.close()` is a synchronous FFI call that cannot be interrupted,
+and on Windows a close of up to five seconds on a worker.
 
 Phase 1 is built and **an event has been seen to arrive**: a forced Dart
 error from a local Windows build reached `dark-flippers` as
@@ -124,11 +124,8 @@ once and is not in this phase.
 
 What is left of the phase is the `FlipperRpcObserver` PR in flipperlib, §3.
 
-Three things about it are uncomfortable and are written down rather than
-smoothed over. `privacy.mask<T>()` is `@experimental` in 9.30.1, so every call
-carries `// ignore: experimental_member_use` - the same wall that left
-`attachViewHierarchy` alone, except that there the default was already the safe
-value and here it is the unsafe one. Masking by widget type means
+Two things about it are uncomfortable and are written down rather than
+smoothed over. Masking by widget type means
 `telemetry/options.dart` imports three pages for their types, pointing a
 service at the UI; the alternative, `SentryMask` in the pages, puts the SDK
 outside this folder and breaks §2. And the first version of this shipped with
@@ -169,8 +166,8 @@ One SDK, `sentry_flutter`, covers all five shipped platforms:
 | Android | yes | Java + NDK | yes | yes | yes |
 | iOS | yes | yes | yes | yes | yes |
 | macOS | yes | yes | yes | to verify | no |
-| Windows | yes | crashpad | no | no | no |
-| Linux | yes | crashpad | no | no | no |
+| Windows | yes | Breakpad | no | no | no |
+| Linux | yes | Breakpad | no | no | no |
 
 Windows and Linux have no offline cache either: an event raised without a
 network is lost.
@@ -649,9 +646,11 @@ gate it.
    line 1, the DSN's public key on line 2. The reader checks the UUID's
    shape rather than trusting the file, so a format change shows up as that
    `caught` line and not as something else sent as the user. §7's bump to
-   10 is the moment to look again, and to check whether sentry-native has
+   10 was the moment to look again, and to check whether sentry-native had
    since exposed the ID through its API, so the file read can go. 0.16.6
-   has no getter for it, and one for the scope's user would not do: the ID
+   has no getter for it, and neither has 0.17.8, the version 10.10.0
+   builds, whose file is the same two lines. One for the scope's user would
+   not do either: the ID
    is added to each event and never stored there. Set from Dart on
    Android, iOS or macOS a user would replace the native one, which is why
    the list is two platforms and not five.
@@ -847,15 +846,17 @@ gate it.
    key from a MAC, which is why the blanket went.
 
    **What actually triggers a replay upload**, since it is the fact this
-   whole amendment turns on: `ReplayEventProcessor` keys on an event with a
-   non-empty `exceptions` list. A `captureMessage` is not one, and neither is
+   whole amendment turns on: the SDK keys on an event with a non-empty
+   `exceptions` list (`ReplayEventProcessor` in 9, `ReplayIntegration` in
+   10). A `captureMessage` is not one, and neither is
    a Sentry Log - so `LogService` at any of its three kept levels is
    replay-safe, and the level is never the lever. Two things followed from
    that. *Every* `guarded()` failure uploaded a replay, through
    `_reportGuarded`'s `captureException`, so silencing one call site handed the
-   role to the next. And - still true, and the reason the lever had to be the
-   call itself - `beforeSend` is no backstop: event processors run first, so a
-   filter there uploads the replay and then drops the event.
+   role to the next. And - true in 9, and the reason the lever had to be the
+   call itself - `beforeSend` was no backstop: event processors ran first, so a
+   filter there uploaded the replay and then dropped the event. 10 decides
+   after `beforeSend` and sampling; the lever stays at the call.
 
    **That lever has now been pulled** (#333). `_reportGuarded` sends a
    `captureEvent` carrying a message and no exception, so a handled failure -
@@ -953,42 +954,80 @@ gate it.
    so a mask that silently stops applying, or a missing
    `SentryScreenshotWidget`, would be invisible in a shipped build.
 
-### 7. `sentry_flutter` 9.30.1, written to move to 10
+### 7. `sentry_flutter` 10.10.0, moved from 9.30.1
 
-9.30.0 is the floor: it fixed a native worker leaked per engine, reported by a
-BLE app with a headless engine — the home widget's shape (sentry-dart#3960).
-
-**10.0 has shipped**, and since #283 nothing holds the app on 9.
-Every floor 10 raises is already met here: Flutter 3.47.1 against its 3.44,
-Dart 3.13.1
-against 3.12, Android `minSdk` 29 against API 26, iOS 15.0 and macOS 12.0
-against 15 and 12. Nothing in the app is below the bar.
+Every floor 10 raises is met here: Flutter 3.47.1 against its 3.44, Dart 3.13.1 against 3.12, Android
+`minSdk` 29 against API 24, iOS 15.0 and macOS 12.0 against 15 and 12.
 
 Swift Package Manager was the one requirement left: 10 needs it because it
 drops CocoaPods for the native Cocoa SDK. **Amended 2026-12-29, #283:** the
 Apple builds use it now, turned on by `flutter: config:` in `pubspec.yaml`; a
 release build on GitHub's Macs built both platforms with it, and the macOS app
-started. What moving to 10 still costs is the `enableLogs` line below.
+started.
 
-9.30.1 pins `jni` to 0.14.2 exactly. Measured rather than predicted
-(2026-10-09): the lockfile moves `jni` from 1.0.0 to 0.14.2 and
-`path_provider_android` from 2.3.1 to 2.2.23, **and drops `jni_flutter`
-entirely** — 2.3.1 depends on `jni: ^1.0.0` and `jni_flutter: ^1.0.1`, and
-2.2.23 on neither. Nothing in this repository imports `package:jni`, and the
-analyzer and the suite are green across the downgrade. 10 changes that
-constraint, so the move also undoes this.
+9.30.1 pinned `jni` to 0.14.2 exactly, which moved `path_provider_android`
+from 2.3.1 to 2.2.23 and dropped `jni_flutter`. 10.10.0 asks for `jni: ^1.1.0`
+and gets 1.3.0; `path_provider_android` can go back to 2.3.x now, and has not
+been moved in the same change.
 
-Code is written so that 10 is close to a version bump: no SDK profiling, and
-no `enableMetrics` - phase 3's counters do not want one. `Sentry.metrics` is
-the same three calls in both majors, and the option gates only what the SDK's
-own integrations capture by themselves, which is nothing here; 10 drops it
-altogether. It is not quite free any more - phase 2 sets
-`options.enableLogs = true`, which this major needs and 10 configures
-differently, so the move has that one line to revisit. One line with a comment
-pointing here is the whole delta, which is a different thing from the rewrite
-this section was written to avoid. The feedback widgets do not come up at all -
-§1 took the "send to developers" action out, because sending is not something
-the user does.
+The code was written so that 10 would be close to a version bump, and it was.
+What the move changed in the app:
+
+- **`traceLifecycle` is set to `static`.** 10 sends each span as it finishes by
+  default, and in that mode `Sentry.startTransaction` and `startChild` do
+  nothing - and every span the app makes goes through those two. Moving to
+  `Sentry.startSpan` is a task of its own.
+- **`enableLogs` is gone**: 10 always sends Sentry Logs.
+- `beforeSendLog` takes a `Hint`, as does `beforeSendMetric`, which only the
+  tests set; and the logger's methods return nothing, so `_reportKept` no
+  longer awaits them.
+- `mask<T>()`, `unmask<T>()`, `maskCallback<T>()` and `attachViewHierarchy`
+  are no longer experimental. The `// ignore:` lines went, and
+  `attachViewHierarchy` is now set to false beside the rest of §6.1.
+- **A send hook that throws drops what it held.** 9 sent it unscrubbed; 10
+  drops it, and says why only to its own logger, which a release build
+  compiles out. `scrubOrCount` keeps the drop and counts it as
+  `telemetry.scrub_failed`, with the error's type.
+
+What else it changed:
+
+- **Windows and Linux catch native crashes with Breakpad**, 10's default, in
+  the crashed process itself, instead of a `crashpad_handler` process beside
+  it. The user's choice: the handler and `crashpad_wer.dll` leave the bundles,
+  `check_linux_abi.sh` no longer requires a program, and the Linux build no
+  longer installs zlib. What it gives up is what only an outside process
+  sees: on Windows a fast-fail, which skips the process's own handlers and
+  which crashpad caught through `crashpad_wer.dll`, and anywhere a crash that
+  leaves the process too damaged to write its own report.
+  The report also waits for the next launch: Breakpad writes it to disk
+  and sentry-native sends it when it starts again, so a crash after which
+  the app is never reopened, or reopened with sharing off, is not seen.
+  `SENTRY_NATIVE_BACKEND=crashpad` at build time is the way back, with zlib
+  back on the Linux runner and the handler required by name again in
+  `check_linux_abi.sh`.
+- **Windows starts sentry-native on a worker** since 10.6.0, so the platform
+  thread no longer freezes during it or during a close, and a native crash
+  before that start finishes is not caught. The app still waits for it once,
+  at launch and before the first frame: `tagScope` awaits a native `setTag`, which queues behind the
+  start, and the install-ID read relies on that (`install_id.dart`).
+- **Android and iOS send an `app.start` transaction** on every cold start, as
+  a root of its own: 10 removed `enableStandaloneAppStartTracing`, and it is
+  on whenever tracing is. One more transaction per launch against §8.
+- Native failed-request capture on iOS and macOS is opt-in in 10, and not
+  turned on: the app's HTTP is `dart:io`, which it never saw.
+- Error sampling runs after `beforeSend`; `sampleRate` is unset, so nothing is
+  sampled out either way.
+- An unhandled Flutter error counts against the session as unhandled rather
+  than as a crash, on Android, iOS and macOS, where the session is the native
+  SDK's; crash-free rates there go up from this build without anything being
+  fixed. The event itself is still `fatal`. Windows and Linux sessions are
+  sentry-native's and never saw a Dart error.
+- The native SDKs: Cocoa 9.38.0 from 8.58.4, Android 8.69.1 from 8.56.0,
+  sentry-native 0.17.8 from 0.16.6.
+
+10 also has `SentryFlutter.replay` - start, stop, pause and resume a recording
+without a restart. The replay switch still restarts the SDK; moving it onto
+those is a task of its own.
 
 ### 8. Sampling
 
@@ -1033,7 +1072,8 @@ gated on a failure.
 turns the session into a recorded one: what follows it is uploaded in segments
 of five seconds until the session ends or an hour is up
 (`BufferCaptureStrategy.convert` in sentry-android 8.56.0, `startFullReplay` in
-sentry-cocoa 8.58.4). Found on 2026-12-24 in review; the app and policy 1.1 had
+sentry-cocoa 8.58.4, as read then; not read again for 8.69.1 and 9.38.0, which
+10.10.0 brings). Found on 2026-12-24 in review; the app and policy 1.1 had
 said the recording leaves only with an error, and both now say how far it goes.
 
 Which is why `sessionSampleRate` stays 0. Raising it would upload whole
@@ -1094,9 +1134,8 @@ paid rather than a reason.
 **Every `LogService.error` as an issue.** No exception object to group on, and
 most of them are expected.
 
-**Profiling.** Alpha, iOS and macOS only, and removed in 10.
-
-**10.0 now.** Its own pull request; nothing blocks it since #283 — §7.
+**Profiling.** Alpha in 9, iOS and macOS only; 10 replaced it with a
+continuous profiler that is experimental and covers the same two.
 
 ## Consequences
 
@@ -1160,25 +1199,23 @@ most of them are expected.
   launch**, since the answer has nowhere to live. 16 failed reads in 30 days,
   from a handful of Windows machines whose file had been zeroed. The answer
   holds for the run it was given in.
-- **Kept log lines and metrics are batched, and only the desktop exit drains
-  them.** Both go through one `TelemetryProcessor`, which keeps a buffer per
+- **Kept log lines and metrics are batched.** Both go through one
+  `TelemetryProcessor`, which keeps a buffer per
   kind - `logBuffer` and `metricBuffer`, each with its own counters and its own
   timer - and `close()` flushes both, which is why `Telemetry.closeForExit`
   gates its single drain on either kind having been handed over.
   Sentry buffers logs five seconds behind the line that produced them
   (`defaultFlushTimeout`), the only public drain is `Sentry.close()`, and
-  nothing in sentry 9.30.1 - or 10.0.0-rc.1 - lets the app shorten that window:
+  nothing in sentry 9.30.1 - or 10.10.0 - lets the app shorten that window:
   `TelemetryBufferConfig` is unexported and `SentryOptions` still carries the
   `flushTimeoutMillis` TODO. `AppShutdown` closes the SDK before the window
-  goes, so a desktop quit gets its last lines out. Nothing else does: a mobile
-  exit has no hook worth hanging it off (`paused` comes back, `detached` is not
-  reliably delivered) - and note that `SentryWidgetsBindingObserver` *would*
-  flush on `inactive`, but only `if (!_isNavigatorObserverCreated())`, so
-  installing `SentryNavigatorObserver` (§2) is the only reason that sentence is
-  still true; dropping the observer would quietly start draining on mobile -
-  and the headless isolate `widgetMain()` starts never
-  reaches `_runApp`, so it has no flush on any platform. Issues are unbatched
-  and unaffected.
+  goes, so a desktop quit gets its last lines out. In 9 nothing else did. 10's
+  `SentryWidgetsBindingObserver` flushes the buffers on every `inactive` and
+  `paused` - 9 flushed only on `inactive`, and only without
+  `SentryNavigatorObserver`, which §2 installs - so a phone sent to the background drains them too, and a desktop
+  window drains them each time it loses focus. The headless isolate
+  `widgetMain()` starts never reaches `_runApp`, so it has no flush on any
+  platform. Issues are unbatched and unaffected.
 - Desktop gets no crash-free rate and no offline cache. Mobile carries
   replay's overhead in **every** session rather than the ones that fail, since
   buffer mode records continuously and only uploads on a failure (§8): about
@@ -1213,17 +1250,18 @@ most of them are expected.
   ruled on, for a reader that did not exist when they were ruled, rather than a
   triage still to be done. #103 closed when the ratchet began to count the
   closures.
-- **A JDK is required on the Windows runner**, not merely to be verified.
-  `sentry_flutter` pins `jni` to 0.14.2, whose Windows CMake target calls
-  `find_package(JNI)`; without one the configure step fails before anything
-  compiles. The job pins Temurin 17, as the Android one does.
-- **The Linux runner needs libcurl and zlib headers.** `sentry_flutter`
-  builds sentry-native from source during `flutter build linux`, where libcurl
-  is its transport (`find_package(CURL REQUIRED)`) and crashpad takes zlib from
-  the system on everything but MSVC. Without the first the CMake configure
+- **A JDK was required on the Windows runner**, not merely to be verified.
+  `sentry_flutter` 9 pinned `jni` to 0.14.2, whose Windows CMake target made
+  `find_package(JNI)` required; without one the configure step failed before
+  anything compiled. 1.3.0, which 10 brings, only looks for one. The job still
+  pins Temurin 17, as the Android one does, so the bundle does not depend on
+  whether the image has one.
+- **The Linux runner needs libcurl headers.** `sentry_flutter` builds
+  sentry-native from source during `flutter build linux`, where libcurl is its
+  transport (`find_package(CURL REQUIRED)`). Without it the CMake configure
   stops at `Could NOT find CURL` before anything compiles, which is how the
   first dev build after this merged lost Linux. `auto-release.yml`'s apt list
-  is the authority; the image ships zlib, but that is not something to rest on.
+  is the authority. zlib was crashpad's, and left the list with it (§7).
 - **`windows/CMakeLists.txt` had to move one block.** sentry-native includes
   `GNUInstallDirs`, which clears
   `CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT` - and Flutter's template reads
@@ -1232,7 +1270,9 @@ most of them are expected.
   Evaluating the block before the plugins fixes it and keeps the guard's
   intent. Verified by a clean configure: the prefix is Flutter's bundle dir
   again, and `sentry.dll`, `crashpad_handler.exe` and `crashpad_wer.dll` ship
-  beside the executable.
+  beside the executable. Since 10 only `sentry.dll` does (§7); an install
+  updated in place keeps the other two until it is uninstalled, unused,
+  because the setup removes nothing a newer version stops shipping.
 - **IP storage is off, and the city stays.** The first real event carried
   `user.geo: UA, Brovary` with `sendDefaultPii: false` set, which read as the
   address being kept. Measured on 2026-12-24 over 30 days: none of 568 errors
@@ -1255,7 +1295,8 @@ most of them are expected.
   `failed to spawn ... Permission denied (13)`: the handler that writes a
   native crash's minidump never ran. Everything a plugin bundles now goes
   through `install(PROGRAMS)`, and `check_linux_abi.sh` refuses a bundle
-  without the handler, or with a program that lacks the bit. #625.
+  with a program that lacks the bit. #625. Since 10 the bundle has no handler
+  at all (§7).
 - `SentryWidgetsFlutterBinding`, which this list once paired with the handler
   as still to verify before the first release, is moot - nothing installs it,
   because `_initCore` installs Flutter's own and swapping it would mean

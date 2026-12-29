@@ -32,9 +32,9 @@
 # the build - glibc, libstdc++ and the C++ ABI do version their symbols, so for
 # those the artifact states its own requirement. Different evidence from the
 # GLib check, and neither substitutes for the other. The same pass refuses a
-# bundle without the programs EXPECTED_PROGRAMS names, with a program that not
-# everyone may execute - the user who starts the app may not be able to start
-# it, floor or not (#625) - or with a link, which can ship dangling.
+# bundle with a program that not everyone may execute - the user who starts
+# the app may not be able to start it, floor or not (#625) - or with a link,
+# which can ship dangling.
 #
 # Every refusal here fails the build. The modes that run in auto-release.yml
 # never run on a pull request, so a `::warning::` would be an annotation on an
@@ -140,16 +140,6 @@ ROOT_DIR="${QU_REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 # Not configurable. build/linux.sh and linux/CMakeLists.txt both hardcode the
 # same name, so an override could only ever name a bundle that does not exist.
 APP_NAME=qunleashed
-
-# Programs the bundle must carry, relative to it, so that the program check
-# cannot go quiet: with none found it would pass having checked nothing.
-# sentry_flutter 9.30.1 forces the crashpad backend on Linux, which is what
-# builds the handler, unless SENTRY_NATIVE_BACKEND names another; 10.x forces
-# breakpad, which runs in-process and bundles none. Moving to breakpad, by
-# upgrading or through that variable, is the one good reason for this to fire -
-# then empty the list, and change the Linux row of ADR 0013's platform table,
-# whose Native crashes column says crashpad, in the same change.
-EXPECTED_PROGRAMS=(lib/crashpad_handler)
 
 failures=0
 
@@ -354,23 +344,20 @@ check_artifact() {
     die "Could not list the files under $bundle."
   fi
 
-  # Programs the app starts rather than loads. sentry_flutter's crashpad_handler
-  # is one: the app spawns it to write a native crash's minidump. Without its
-  # execute bit the spawn fails with EACCES on every start; the build says
-  # nothing, and the app's only trace is a `failed to spawn` line on stderr
-  # (#625).
+  # Programs the app starts rather than loads. None ships today; sentry_flutter
+  # 9's crash handler was one, and shipped without its execute bit (#625).
+  # This stays for the next one.
   #
   # A program is an ELF image whose name is not a library's - `.so`, or `.so`
   # and a version, at its end - anywhere in the bundle but the app binary:
-  # sentry looks for the handler beside the app, in bin/ and in lib/, so lib/
-  # alone would miss two of its three places. The ELF test keeps data files
+  # that handler was looked for beside the app, in bin/ and in lib/, so lib/
+  # alone would miss two of three places. The ELF test keeps data files
   # out - icudtl.dat, or the native_assets.json the install copies into lib/
   # after a local `flutter test` - which would otherwise be refused for a bit
   # they do not need. Programs are read for the floor below like libraries,
   # since a program that cannot start on the floor is the same failure one
   # process later.
   local -a libraries=() programs=()
-  local -A is_program=()
   local line answer
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
@@ -397,7 +384,6 @@ check_artifact() {
       "that needs its execute bit is unknown. Refusing to pass."
     ((answer == 0)) || continue
     programs+=("$line")
-    is_program[$line]=1
   done <<<"$listed"
 
   # The bundle always ships libflutter_linux_gtk.so beside the plugin
@@ -408,18 +394,11 @@ check_artifact() {
     "The bundle layout changed; this guard would check almost nothing." \
     "Fix its find before trusting a green build."
 
-  local expected program
-  for expected in "${EXPECTED_PROGRAMS[@]}"; do
-    [[ -n "${is_program[$bundle/$expected]:-}" ]] || fault \
-      "$expected is not in the bundle as an ELF program. The app starts it" \
-      "to catch a native crash; see EXPECTED_PROGRAMS in this script."
-  done
-
   # The mode, not `-x`: that asks whether whoever runs this guard may execute
   # the file, and root may whenever anyone may. What ships is the mode, and
   # the user who starts the app is not always the file's owner - a package
   # installs it as root's - so all three bits are required.
-  local mode
+  local mode program
   for program in "${programs[@]}"; do
     mode="$(stat -c %a -- "$program")" ||
       die "Could not read the mode of $program."
@@ -603,8 +582,8 @@ esac
 
 ((failures == 0)) || die \
   "The Linux build would not start on the floor this project supports, a" \
-  "program the app starts is missing from it or may not start, or it holds a" \
-  "link - the faults above say which." \
+  "program the app starts may not start, or it holds a link - the faults" \
+  "above say which." \
   "See the header of this script, #280 and #625."
 
 echo "Linux ABI floor holds."

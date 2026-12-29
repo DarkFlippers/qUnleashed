@@ -279,8 +279,8 @@ void main() {
       // whatever the rate says. Offering the switch there promises a
       // recording that never happens, in the one screen where a false
       // statement costs the most - and tapping it used to tear the SDK down
-      // and back up to apply a rate no recorder would read, paying a
-      // synchronous `sentry_close()` to do it.
+      // and back up to apply a rate no recorder would read, paying a native
+      // close to do it.
       //
       // A `variant` and not a `setUp`: `testWidgets` asserts every
       // foundation debug variable is unset by the end of the body, so an

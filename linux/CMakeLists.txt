@@ -142,8 +142,9 @@ install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}
 install(FILES "${FLUTTER_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   COMPONENT Runtime)
 
-# PROGRAMS, not FILES: sentry_flutter puts its crashpad_handler in this list,
-# and install(FILES) writes 0644, so the app could not start it (#625). Every
+# PROGRAMS, not FILES: sentry_flutter 9 put its crashpad_handler in this list,
+# and install(FILES) writes 0644, so the app could not start it (#625). None
+# is a program since 10, and the next one gets its bit all the same. Every
 # entry is a path, not a target, so programs cannot be told from libraries
 # without parsing names; everything gets 0755 instead, which a library does
 # not need and is not hurt by. check_linux_abi.sh refuses a bundle whose

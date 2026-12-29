@@ -381,8 +381,8 @@ class PushService {
   /// reported a rejection with `Sentry.captureException`. The Settings toggles
   /// reached it a second way, from `void` handlers that awaited nothing, so
   /// there the rejection went to the zone. Both paths ended in an event
-  /// carrying an `exceptions` list, and that is exactly what
-  /// `ReplayEventProcessor` keys on: it flushes the replay buffer, and on iOS
+  /// carrying an `exceptions` list, and that is exactly what the SDK's
+  /// replay keys on: it flushes the replay buffer, and on iOS
   /// the session keeps uploading afterwards. So an offline launch turned §8's
   /// "recorded continuously, uploaded on failure" into "uploaded always" -
   /// Sentry QUNLEASHED-2, and every iOS replay the project has received so far

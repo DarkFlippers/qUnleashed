@@ -7,7 +7,7 @@
 // folder; moving an SDK-typed function in would break that even though the
 // import ratchet allows the whole directory.
 //
-// Three entry points because sentry 9 routes the three classes separately: a
+// Three entry points because the SDK routes the three classes separately: a
 // log reaches `beforeSendLog` and nothing else, a transaction reaches
 // `beforeSendTransaction` and falls to `beforeSend` only when that is unset.
 // §6.2 claimed to cover all three while only the first was wired.
@@ -15,37 +15,6 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 
 import 'scrub.dart';
 
-/// Takes the account name out of everything in [event] that carries free text.
-///
-/// Returns the same object. The protocol classes are mutable, and a `copyWith`
-/// for each of them would be a second place to forget a field.
-///
-/// Four carriers, and the list is what §6.2 is checked against: the message, a
-/// `SentryException`'s `value`, and a breadcrumb's `message` and `data`.
-/// Deliberately **not** stack frames: Dart frames are `package:` and `dart:`
-/// URIs with no home directory in them, and a native crash does not pass
-/// through here at all - it is assembled below Dart, which is why §6.3 asks for
-/// the same patterns as server-side rules.
-///
-/// `data` values are scrubbed **one level deep**: strings, and the strings
-/// inside a list or a map one step down. Not arbitrary depth, which would be a
-/// recursive walk over untyped JSON paid on every event.
-///
-/// One level and not zero because the old reasoning - "nothing the app puts in
-/// a breadcrumb has a nested one" - is no longer true and was about to matter.
-/// The SDK's `RouteObserverBreadcrumb` puts `from_arguments`, `to_arguments`
-/// and `data` into breadcrumb `data`, and `_formatArgs` renders a
-/// `Map<String, dynamic>` argument as a nested `Map<String, String>`. It is
-/// empty today only because nothing in `lib/` passes
-/// `RouteSettings(arguments:)` - so a single `Navigator.push(..., arguments:
-/// {...})` in a later PR would have minted an unscrubbed nested map, with
-/// nothing failing. The same shape is what `SentryUserInteractionWidget`
-/// produces, which `options.dart` keeps switched off partly for this reason.
-///
-/// Returns non-null, and the type says so. `beforeSend` reads null as "drop
-/// this event", which would lose exactly the failures nobody has seen
-/// before - so "never drops" is worth being a fact the compiler holds rather
-/// than a sentence.
 /// Takes the account name out of a transaction's spans, as well as its own
 /// fields.
 ///
@@ -113,6 +82,38 @@ Object? _scrubValue(Object? value, {required bool descend}) {
   return value;
 }
 
+/// Takes the account name out of everything in [event] that carries free text.
+///
+/// Returns the same object. The protocol classes are mutable, and a `copyWith`
+/// for each of them would be a second place to forget a field.
+///
+/// Four carriers, and the list is what §6.2 is checked against: the message, a
+/// `SentryException`'s `value`, and a breadcrumb's `message` and `data`.
+/// Deliberately **not** stack frames: Dart frames are `package:` and `dart:`
+/// URIs with no home directory in them, and a native crash does not pass
+/// through here at all - it is assembled below Dart, which is why §6.3 asks for
+/// the same patterns as server-side rules.
+///
+/// `data` values are scrubbed **one level deep**: strings, and the strings
+/// inside a list or a map one step down. Not arbitrary depth, which would be a
+/// recursive walk over untyped JSON paid on every event.
+///
+/// One level and not zero because the old reasoning - "nothing the app puts in
+/// a breadcrumb has a nested one" - is no longer true and was about to matter.
+/// The SDK's `RouteObserverBreadcrumb` puts `from_arguments`, `to_arguments`
+/// and `data` into breadcrumb `data`, and `_formatArgs` renders a
+/// `Map<String, dynamic>` argument as a nested `Map<String, String>`. It is
+/// empty today only because nothing in `lib/` passes
+/// `RouteSettings(arguments:)` - so a single `Navigator.push(..., arguments:
+/// {...})` in a later PR would have minted an unscrubbed nested map, with
+/// nothing failing. The same shape is what `SentryUserInteractionWidget`
+/// produces, which `options.dart` keeps switched off partly for this reason.
+///
+/// Returns non-null, and the type says so. `beforeSend` reads null as "drop
+/// this event", which would lose exactly the failures nobody has seen
+/// before - so "never drops" is worth being a fact the compiler holds rather
+/// than a sentence. A throw is the one way left to drop, and `scrubOrCount` in
+/// `options.dart` counts it.
 SentryEvent scrubEvent(SentryEvent event) {
   final message = event.message;
   if (message != null) {
