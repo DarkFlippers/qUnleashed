@@ -6975,10 +6975,6 @@
       }
     }
   },
-  "archiveSaveUnsupported": "Guardar no está disponible en esta plataforma",
-  "@archiveSaveUnsupported": {
-    "description": "Toast shown when the platform has no save dialog."
-  },
   "archiveWhereThisPhone": "este teléfono",
   "@archiveWhereThisPhone": {
     "description": "Where files are deleted from, used inside a sentence. In languages with cases, use the form that fits \"delete X from …\"."

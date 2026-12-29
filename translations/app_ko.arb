@@ -6975,10 +6975,6 @@
       }
     }
   },
-  "archiveSaveUnsupported": "이 플랫폼에서는 저장을 지원하지 않습니다",
-  "@archiveSaveUnsupported": {
-    "description": "Toast shown when the platform has no save dialog."
-  },
   "archiveWhereThisPhone": "이 휴대폰",
   "@archiveWhereThisPhone": {
     "description": "Where files are deleted from, used inside a sentence. In languages with cases, use the form that fits \"delete X from …\"."

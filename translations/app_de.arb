@@ -6975,10 +6975,6 @@
       }
     }
   },
-  "archiveSaveUnsupported": "Speichern wird auf dieser Plattform nicht unterstützt",
-  "@archiveSaveUnsupported": {
-    "description": "Toast shown when the platform has no save dialog."
-  },
   "archiveWhereThisPhone": "diesem Telefon",
   "@archiveWhereThisPhone": {
     "description": "Where files are deleted from, used inside a sentence. In languages with cases, use the form that fits \"delete X from …\"."
