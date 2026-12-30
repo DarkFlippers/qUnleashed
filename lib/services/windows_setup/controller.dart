@@ -111,8 +111,7 @@ class WindowsSetupController extends ChangeNotifier {
        _start = start ?? startDetached;
 
   /// The setup's file name beside the executable, as `launcher.cs` and
-  /// `windows.ps1` put it there. Not `setup.exe`, which Windows shims to load
-  /// DLLs such as `version.dll` unsafely (#863).
+  /// `windows.ps1` put it there (#863).
   static const String setupFileName = 'qunleashed_setup.exe';
 
   /// The setup's log, beside it: the name the app's own update gives it.

@@ -143,10 +143,8 @@ function Get-Calls([string]$Tool) {
     return @(Get-Content $Calls -ErrorAction SilentlyContinue | Where-Object { $_ -like "$Tool *" })
 }
 
-# The entries of the ZIP after the download's marker, found the way the
-# launcher finds it: the first one.
-# The names in the download's ZIP, sorted; with -Text each file's as
-# "name=what it holds".
+# The names in the ZIP after the download's marker, found the way the launcher
+# finds it, sorted; with -Text each file's as "name=what it holds".
 function Read-Payload([switch]$Text) {
     if (-not (Test-Path $Download)) { return @() }
     $bytes = [System.IO.File]::ReadAllBytes($Download)
@@ -202,7 +200,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $define = @{}
 foreach ($arg in $args) { if ($arg -match '^/D([^=]+)=(.*)$') { $define[$Matches[1]] = $Matches[2] } }
 if ($env:STUB_ISCC_DOES -ne "nothing") {
-    Set-Content -Path (Join-Path $define.OutputDir "$($define.OutputBaseFilename).exe") -Value "setup"
+    Set-Content -Path (Join-Path $define.OutputDir "$($define.OutputBaseFilename).exe") -Value "$($define.OutputBaseFilename).exe"
 }
 exit 0
 '@
@@ -213,10 +211,8 @@ exit 0
     Assert-That ((Invoke-Build) -eq "built") "a healthy build is built"
     $entries = Read-Payload
     Assert-That (($entries -join ",") -ceq ($Shipped -join ",")) "the download's ZIP holds the bundle and the setup, and nothing only a build needs"
-    # Each fixture file holds its own name, and the stand-in's setup "setup".
-    $held = Get-Sorted @($Shipped | ForEach-Object {
-        if ($_ -like "*/") { $_ } elseif ($_ -like "*_setup.exe") { "$_=setup" } else { "$_=$($_ -replace '/', '\')" }
-    })
+    # Each file holds its own name, as Reset-Case and the stand-in wrote it.
+    $held = Get-Sorted @($Shipped | ForEach-Object { if ($_ -like "*/") { $_ } else { "$_=$($_ -replace '/', '\')" } })
     Assert-That (((Read-Payload -Text) -join ",") -ceq ($held -join ",")) "each file in the download's ZIP holds what the build gave it"
     Assert-That ((Test-Path $Download) -and [System.IO.File]::ReadAllBytes($Download)[0..1] -join "," -ceq "77,90") "the download starts with the compiled launcher"
     $flutterCalls = @(Get-Calls flutter)
@@ -247,14 +243,12 @@ exit 0
     $isccCalls = @(Get-Calls iscc)
     Assert-That ($result -eq "built" -and $isccCalls.Count -eq 1 -and $isccCalls[0].Contains("/DSourceDir=$Root\build\windows\runner\Release ")) "a build where Flutter put it before the x64 folder is found"
 
-    # A hidden file at the top and one inside a folder are both packed:
-    # Compress-Archive, which wrote the ZIP before #864, stopped the build on
-    # the first and left the second out.
+    # A hidden file at the top and one inside a folder are both packed (#864).
     Reset-Case
     (Get-Item "$Fixture\flutter_windows.dll").Attributes = "Hidden"
     (Get-Item "$Fixture\data\flutter_assets\AssetManifest.bin").Attributes = "Hidden"
     $built = (Invoke-Build) -eq "built"
-    $packed = if ($built) { Read-Payload }
+    $packed = Read-Payload
     Assert-That ($built -and $packed -contains "flutter_windows.dll") "a hidden file at the top of the bundle is packed"
     Assert-That ($built -and $packed -contains "data/flutter_assets/AssetManifest.bin") "a hidden file inside a folder of the bundle is packed"
 

@@ -318,8 +318,8 @@ as Inno Setup warns (#863).
   does not stop the start: when the app then fails, a box names it, and
   without `qunleashed_setup.exe` it opens with no window to choose in. The
   app finds `qunleashed_setup.exe` beside itself - nothing else puts one
-  there - and, between
-  `_initCore` and `_runApp`, opens a small fixed window in place of itself
+  there - and, between `_initCore` and `_runApp`, opens a small fixed window
+  in place of itself
   (`lib/pages/windows_setup/setup_window.dart`), in the app's theme and
   language under the About screen's header:
   - nothing installed: **Install**, Just run, Cancel;
@@ -333,8 +333,7 @@ as Inno Setup warns (#863).
     Just run, Cancel.
 
   An installed copy never asks: it has no `qunleashed_setup.exe` beside it,
-  and its §1
-  marker rules it out even if one appeared there.
+  and its §1 marker rules it out even if one appeared there.
 
   Install runs the setup silently with `/CLOSEAPPLICATIONS` and waits, then
   offers to open the installed copy. Just run starts the app in the same

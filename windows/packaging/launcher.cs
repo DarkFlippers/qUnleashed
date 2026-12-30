@@ -38,9 +38,7 @@ using System.Threading;
 internal static class Launcher
 {
     private const string AppExe = "qunleashed.exe";
-    // Not setup.exe: Windows' application compatibility shims every program of
-    // that name to load DLLs such as version.dll unsafely, as Inno Setup warns
-    // (#863).
+    // Not setup.exe: see $SetupName in .github/scripts/build/windows.ps1 (#863).
     private const string SetupExe = "qunleashed_setup.exe";
 
     // Written once the app is unpacked, with the files that make it up: the

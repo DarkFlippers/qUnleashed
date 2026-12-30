@@ -146,7 +146,8 @@ Write-Host "Native libraries in the bundle, each with its PDB: $($FfiLibraries -
 $TempDir = Join-Path ([System.IO.Path]::GetTempPath()) "$AppName-build-$PID"
 # Not "setup": Windows' application compatibility shims every setup.exe to
 # load DLLs such as version.dll unsafely, as Inno Setup warns (#863).
-# launcher.cs and the app's WindowsSetupController use the same name.
+# launcher.cs and the app's WindowsSetupController use it too, and
+# test/windows_setup_controller_test.dart reads this line to hold them to it.
 $SetupName = "qunleashed_setup"
 $SetupExe = Join-Path $TempDir "$SetupName.exe"
 $PayloadZip = Join-Path $TempDir "payload.zip"
@@ -210,20 +211,14 @@ try {
     # The upload step runs after this script and reads the directory, not the
     # archive, so excluding them here costs nothing. The libraries and export
     # files are for the linker, and nothing loads them. qunleashed.iss
-    # excludes the same three.
+    # excludes the same three, at every depth.
     #
-    # `-Exclude` sees only the top level: directories go in whole, and the
-    # check below refuses a build-only file inside one. Entries are named with
-    # `/`, and each folder has one of its own, so an empty one reaches the
-    # download too.
-    #
-    # Every listing has `-Force`, so a hidden or system file goes in like any
-    # other: one silently absent from the shipped ZIP is the same class of
-    # fault as one silently present in it. That is why the ZIP is written here
-    # and not by Compress-Archive, which lists and reads without `-Force`: it
-    # left a hidden file inside a folder out without a word, and, under the
-    # Stop preference GitHub's pwsh sets, stopped the build on one at the top
-    # (#864).
+    # Entries are named with `/`, and each folder has one of its own, so an
+    # empty one reaches the download too. Every listing has `-Force`, so a
+    # hidden or system file goes in like any other: one silently absent from
+    # the shipped ZIP is the same class of fault as one silently present in
+    # it. Compress-Archive lists and reads without `-Force`, so the ZIP is
+    # written here (#864).
     $BuildOnly = @("*.pdb", "*.lib", "*.exp")
     Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
     function Add-ToPayload($Zip, $Item, [string]$Name) {
