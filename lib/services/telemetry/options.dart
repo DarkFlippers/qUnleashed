@@ -145,8 +145,9 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   // `Sentry.startTransaction` and `startChild` do nothing. Every span the app
   // makes goes through those two - `traced.dart`, which the transfer spans
   // go through, and the HTTP span in `telemetry.dart` - so this keeps them as
-  // the transactions they were. Moving to `Sentry.startSpan` is a task of its
-  // own. ADR 0013 §7.
+  // the transactions they were. Moving to `Sentry.startSpan` waits on #843:
+  // on Android, iOS and macOS a streamed span carries no user, so the user
+  // counts would lose those three. ADR 0013 §7.
   options.traceLifecycle = SentryTraceLifecycle.static;
 
   // §8: everything at 100%, revisited after a month of real volume. The
@@ -175,8 +176,11 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   // leaving `onErrorSampleRate` at zero is also how the switch turns the
   // feature off. The SDK reads them once, at `init`, which is why
   // `Telemetry._reconcile` restarts it when that switch moves. 10's
-  // `SentryFlutter.replay` can start and stop a recording without a restart;
-  // moving the switch onto it is a task of its own.
+  // `SentryFlutter.replay` cannot stand in for the restart. Android starts
+  // replay again at every new session, so a `stop` does not hold; a buffer
+  // started while the error rate is zero is never sent; and starting with a
+  // rate above zero and stopping at once records the first moments with the
+  // switch off. #844
   //
   // **`onErrorSampleRate` gates the upload, not the capture.** With it above
   // zero `isEnabled` is true, and `replayStarted` calls `_replayRecorder.start`
