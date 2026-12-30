@@ -547,6 +547,33 @@ void main() {
       expect(crumb.data?['bytes'], 12);
     });
 
+    test('scrubs breadcrumb data that cannot be changed', () {
+      // A write into any of these throws, and since sentry_flutter 10 a
+      // `beforeSend` that throws drops the whole event. #848
+      //
+      // One level down as well: a route's arguments arrive as a map inside
+      // the data, which is what the one level is for.
+      final event = SentryEvent(
+        breadcrumbs: [
+          Breadcrumb(
+            data: const {
+              'path': r'C:\Users\Myte\log.txt',
+              'bytes': 12,
+              'to_arguments': {'file': r'C:\Users\Myte\badge.nfc'},
+              'paths': [r'C:\Users\Myte\badge.nfc', 3],
+            },
+          ),
+        ],
+      );
+      final crumb = scrubEvent(event).breadcrumbs!.single;
+      expect(crumb.data, {
+        'path': r'~\<name>.txt',
+        'bytes': 12,
+        'to_arguments': {'file': r'~\<name>.nfc'},
+        'paths': [r'~\<name>.nfc', 3],
+      });
+    });
+
     test('an event with none of the four carriers survives untouched', () {
       final event = SentryEvent();
       expect(scrubEvent(event), same(event));

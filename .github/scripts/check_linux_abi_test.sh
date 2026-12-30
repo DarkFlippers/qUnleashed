@@ -108,12 +108,13 @@ elf() {
 }
 
 # A bundle in the shape `flutter build linux` leaves behind: the binary at the
-# root and libraries under lib/. No program, as in the real one since
-# sentry_flutter 10.
+# root and libraries under lib/, sentry-native's among them. No program, as in
+# the real one since sentry_flutter 10.
 make_bundle() {
   elf "$1/qunleashed" 755
   elf "$1/lib/libflutter_linux_gtk.so" 644
   elf "$1/lib/libjni.so" 644
+  elf "$1/lib/libsentry.so" 644
 }
 
 BUNDLE="$TMP/bundle"
@@ -412,6 +413,28 @@ link_case dir-link lib/extra . \
   "a link to a directory is refused, not walked"
 link_case link-dangling bin/helper "$TMP/nowhere" \
   "a dangling link is refused"
+
+# --- the libraries the bundle has to carry, or must not -------------------
+
+# Each with a symbol fault beside it, to show the one does not hide the other.
+programs_bundle no-sentry
+rm "$PROGRAMS/lib/libsentry.so"
+expect_red "a bundle without libsentry.so is refused" \
+  "lib/libsentry.so is missing from the bundle" "needs GLIBC_2.38" \
+  -- 2.72.4 "$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
+programs_bundle sentry-elsewhere
+mkdir -p "$PROGRAMS/bin"
+mv "$PROGRAMS/lib/libsentry.so" "$PROGRAMS/bin/"
+expect_red "libsentry.so outside lib/ is refused as missing" \
+  "lib/libsentry.so is missing from the bundle" "needs GLIBC_2.38" \
+  -- 2.72.4 "$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
+for place in lib/libdartjni.so bin/libdartjni.so; do
+  programs_bundle "dartjni-${place%%/*}"
+  elf "$PROGRAMS/$place" 644
+  expect_red "a bundle with $place is refused" \
+    "$place is in the bundle and must not be" "needs GLIBC_2.38" \
+    -- 2.72.4 "$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
+done
 
 # sentry_flutter 9 looked for its handler beside the app and in bin/ as well
 # as in lib/, so a program in either is the same program.

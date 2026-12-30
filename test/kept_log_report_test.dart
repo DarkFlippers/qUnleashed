@@ -52,14 +52,10 @@ void main() {
     'a scrub that throws is counted, and what it held is not sent',
     () async {
       final seen = await captureSignals();
-      // Breadcrumb data is scrubbed in place, which an unmodifiable map
-      // refuses: a real way for `scrubEvent` to throw. Through the app's own
-      // hook, so one left calling the scrubber bare fails here.
-      final event = SentryEvent(
-        breadcrumbs: [
-          Breadcrumb(data: const {'path': r'C:\Users\Myte\badge.nfc'}),
-        ],
-      );
+      // Data that throws when read stands in for a bug in the scrubber: no
+      // real input makes it throw since #848. Through the app's own hook, so
+      // one left calling the scrubber bare fails here.
+      final event = SentryEvent(breadcrumbs: [Breadcrumb(data: _Unreadable())]);
 
       final out = await appOptions().beforeSend!(event, Hint());
       await settleAndClose(seen, until: () => seen.metrics.isNotEmpty);
@@ -67,7 +63,13 @@ void main() {
       expect(out, isNull);
       expect(seen.metric.name, 'telemetry.scrub_failed');
       expect(seen.attributes, containsPair('kind', 'event'));
-      expect(seen.attributes, containsPair('error', 'UnsupportedError'));
+      expect(seen.attributes, containsPair('error', 'StateError'));
     },
   );
+}
+
+/// Breadcrumb data that throws as soon as anything touches it.
+class _Unreadable implements Map<String, dynamic> {
+  @override
+  Never noSuchMethod(Invocation invocation) => throw StateError('unreadable');
 }

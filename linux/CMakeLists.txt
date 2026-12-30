@@ -112,6 +112,15 @@ set_target_properties(${BINARY_NAME}
 )
 
 
+# No JDK is looked for. `jni`, which sentry_flutter uses on Android alone,
+# builds a desktop library when CMake finds one, and nothing in the app loads
+# it. It could not load anyway on a computer without Java: it needs libjvm.so,
+# and it named the CI runner's JDK folder as its RUNPATH. Turned off here so
+# that whether the build machine has a JDK - the x64 Linux runner image does -
+# does not decide what ships. check_linux_abi.sh refuses a bundle that has it.
+# #847
+set(CMAKE_DISABLE_FIND_PACKAGE_JNI TRUE)
+
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 include(flutter/generated_plugins.cmake)

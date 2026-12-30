@@ -299,10 +299,8 @@ jobs:
         include:
           - arch: x64
             runner: ubuntu-22.04
-            jdk: temurin
           - arch: arm64
             runner: ubuntu-22.04-arm
-            jdk: microsoft
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
 
@@ -313,23 +311,6 @@ jobs:
           submodules: recursive
           # fetch-depth: see build-android.
           fetch-depth: 0
-
-      # Linux sets one up for the same reason Windows does, and not for
-      # Gradle: `jni` is in linux/flutter/generated_plugins.cmake. While a
-      # missing JDK still failed the configure step, under sentry_flutter 9,
-      # that stayed hidden as long as Linux shared the Android job, which had
-      # one for Gradle.
-      #
-      # Microsoft's build on arm64. The x64 image carries a Temurin of its own
-      # and downloads nothing; the arm64 one does not, so every run asked
-      # Adoptium's server for it, and with that server down since 2026-12-24
-      # no dev build could be published. It is only built against here: no part
-      # of a JDK goes into a package.
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: ${{ matrix.jdk }}
-          java-version: "17"
 
       - name: Set up Flutter
         uses: ./.github/actions/setup-flutter
@@ -422,21 +403,6 @@ jobs:
           # plausible number that collides with every other shallow build.
           # The script refuses to guess rather than produce one.
           fetch-depth: 0
-
-      # Windows needs one too, and not for Gradle. `sentry_flutter` depends on
-      # `jni`, and 0.14.2, which sentry_flutter 9 pinned, made the JDK
-      # REQUIRED - without one the configure step failed with "Could NOT find
-      # JNI (missing: JAVA_INCLUDE_PATH JAVA_INCLUDE_PATH2 JVM)" before anything
-      # was compiled. 1.3.0 only looks, and leaves its desktop library out
-      # without one; this keeps the bundle the same either way. The runner
-      # image happens to ship one, but an image default is
-      # not something a build should rest on, and this pins the same version the
-      # Android job does.
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
 
       - name: Set up Flutter
         uses: ./.github/actions/setup-flutter
