@@ -1,4 +1,5 @@
-// A rename or a move in Files never replaces a file without a question. #725
+// A rename, a move or an upload in Files never replaces a file without a
+// question. #725, #861
 //
 // The firmware's rename deletes the file that has the new name and then copies
 // the old one there. The app sent it without asking whether the name was taken.
@@ -290,6 +291,16 @@ void main() {
       };
     }
 
+    /// What is on screen at each write: files with their size, and folders.
+    List<List<String>> rowsAtEachWrite() {
+      final rows = <List<String>>[];
+      card.onWrite = () => rows.add([
+        for (final RemoteEntry(:name, :size, :isDir) in ctrl.entries)
+          isDir ? '$name/' : '$name $size',
+      ]);
+      return rows;
+    }
+
     test('asks before an upload replaces a name in another case', () async {
       final before = {...card.files};
       await ctrl.uploadLocal(
@@ -300,6 +311,192 @@ void main() {
 
       expect(asked, ['garage.sub']);
       expect(card.files, before);
+    });
+
+    test('and before one with a dot after it, which the card drops', () async {
+      final before = {...card.files};
+      await ctrl.uploadLocal(
+        [await local('gate.sub.')],
+        into: '/ext',
+        resolve: answer(const ConflictChoice.skip()),
+      );
+
+      expect(asked, ['gate.sub']);
+      expect(card.files, before);
+    }, skip: io.Platform.isWindows ? 'Windows drops it too' : null);
+
+    // Files of one name can come from several folders, and to the card `gate`
+    // and `Gate` are one name too. Each used to be written over the one before,
+    // and all were counted as uploaded. One with the name of a folder failed.
+    // #861
+    group('keeps every file of one name', () {
+      late List<List<String>> rows;
+
+      setUp(() {
+        card.files.clear();
+        rows = rowsAtEachWrite();
+      });
+
+      /// Makes [files] on this computer, each holding its own path, and uploads
+      /// them. With [chosen] it uploads those instead, files or whole folders.
+      Future<({int files, int failed})> upload(
+        List<String> files, {
+        List<String>? chosen,
+        ConflictResolver? resolve,
+      }) async {
+        final root = useTempRoot().path;
+        for (final path in files) {
+          io.File('$root/$path')
+            ..createSync(recursive: true)
+            ..writeAsStringSync(path);
+        }
+        return ctrl.uploadLocal(
+          [for (final path in chosen ?? files) '$root/$path'],
+          into: '/ext',
+          resolve: resolve,
+        );
+      }
+
+      test('chosen in several folders', () async {
+        expect(await upload(['1/gate.sub', '2/gate.sub', '3/a/Gate.sub']), (
+          files: 3,
+          failed: 0,
+        ));
+        expect(card.files, {
+          '/ext/gate.sub': '1/gate.sub',
+          '/ext/gate (2).sub': '2/gate.sub',
+          '/ext/Gate (3).sub': '3/a/Gate.sub',
+        });
+        expect(rows.last, [
+          'gate (2).sub 10',
+          'Gate (3).sub 12',
+          'gate.sub 10',
+        ]);
+      });
+
+      test('in two folders that are one on the Flipper', () async {
+        expect(
+          await upload(
+            ['1/keys/gate.sub', '2/keys/gate.sub', '2/keys/door.sub'],
+            chosen: ['1/keys', '2/keys'],
+          ),
+          (files: 3, failed: 0),
+        );
+        expect(card.files, {
+          '/ext/keys/gate.sub': '1/keys/gate.sub',
+          '/ext/keys/gate (2).sub': '2/keys/gate.sub',
+          '/ext/keys/door.sub': '2/keys/door.sub',
+        });
+        expect(rows.last, ['keys/']);
+      });
+
+      test('with a dot at its start', () async {
+        await upload(['1/.gitkeep', '2/.gitkeep']);
+        expect(card.files, {
+          '/ext/.gitkeep': '1/.gitkeep',
+          '/ext/.gitkeep (2)': '2/.gitkeep',
+        });
+      });
+
+      test('with a dot or a space at its end, which the card drops', () async {
+        expect(
+          await upload(
+            ['1/gate.sub', '2/gate.sub.', '3/keys/a.sub', '4/keys./a.sub '],
+            chosen: ['1/gate.sub', '2/gate.sub.', '3/keys', '4/keys.'],
+          ),
+          (files: 4, failed: 0),
+        );
+        expect(card.files, {
+          '/ext/gate.sub': '1/gate.sub',
+          '/ext/gate (2).sub': '2/gate.sub.',
+          '/ext/keys/a.sub': '3/keys/a.sub',
+          '/ext/keys/a (2).sub': '4/keys./a.sub ',
+        });
+      }, skip: io.Platform.isWindows ? 'Windows drops them too' : null);
+
+      for (final (what, files, chosen, there) in [
+        (
+          'a file that is chosen after it',
+          ['1/gate.sub', '2/gate.sub', '3/gate (2).sub'],
+          null,
+          {
+            '/ext/gate.sub': '1/gate.sub',
+            '/ext/gate (3).sub': '2/gate.sub',
+            '/ext/gate (2).sub': '3/gate (2).sub',
+          },
+        ),
+        (
+          'a folder',
+          ['1/keys', '2/keys', '3/Keys (2)/a.sub'],
+          ['1/keys', '2/keys', '3/Keys (2)'],
+          {
+            '/ext/keys': '1/keys',
+            '/ext/keys (3)': '2/keys',
+            '/ext/Keys (2)/a.sub': '3/Keys (2)/a.sub',
+          },
+        ),
+      ]) {
+        test('without the number of $what', () async {
+          expect(await upload(files, chosen: chosen), (files: 3, failed: 0));
+          expect(card.files, there);
+        });
+      }
+
+      for (final (first, chosen) in [
+        ('the file', ['1/keys', '2/Keys']),
+        ('the folder', ['2/Keys', '1/keys']),
+      ]) {
+        test('when one is a folder, and $first is chosen first', () async {
+          expect(await upload(['1/keys', '2/Keys/gate.sub'], chosen: chosen), (
+            files: 2,
+            failed: 0,
+          ));
+          expect(card.files, {
+            '/ext/keys (2)': '1/keys',
+            '/ext/Keys/gate.sub': '2/Keys/gate.sub',
+          });
+          expect(rows.last, ['Keys/', 'keys (2) 6']);
+        });
+      }
+
+      // As after a lost connection.
+      test('once, when they are sent again', () async {
+        final files = ['1/gate.sub', '2/gate.sub'];
+        await upload(files);
+        final sent = {...card.files};
+
+        expect(
+          await upload(
+            files,
+            resolve: answer(
+              const ConflictChoice.replace(),
+              skipIdentical: true,
+            ),
+          ),
+          (files: 0, failed: 0),
+        );
+        expect(asked, ['gate.sub', 'gate (2).sub']);
+        expect(card.files, sent);
+      });
+
+      test('when a new name is asked for', () async {
+        card.files.addAll({'/ext/gate.sub': 'old', '/ext/Door.sub': 'old'});
+        late List<FileConflict> questions;
+
+        await upload(
+          ['1/keys', '2/keys/a.sub', '3/gate.sub', '4/gate.sub'],
+          chosen: ['1/keys', '2/keys', '3/gate.sub', '4/gate.sub'],
+          resolve: (_, _, conflicts) async {
+            questions = conflicts;
+            return null;
+          },
+        );
+        expect(questions.single.name, 'gate.sub');
+        expect(
+          questions.single.siblings,
+          containsAll(['door.sub', 'gate (2).sub', 'keys (2)']),
+        );
+      });
     });
 
     test('uploads nothing into a folder it cannot read', () async {
@@ -421,6 +618,26 @@ void main() {
       expect(card.files, before);
       expect(ctrl.lastFailure, l10nGlobal.fmMoveIntoItself);
     });
+
+    for (final move in [false, true]) {
+      test('has a row for each item of a ${move ? 'move' : 'copy'}', () async {
+        card.files['/ext/old/set/a.sub'] = 'a';
+        final rows = rowsAtEachWrite();
+        await ctrl.copyInto(
+          [
+            folder('/ext/old/set'),
+            RemoteEntry(path: '/ext/old/gate.sub', size: 8, isDir: false),
+          ],
+          into: '/ext',
+          move: move,
+          resolve: answer(const ConflictChoice.replace()),
+        );
+        expect(rows, [
+          ['set/'],
+          ['set/', 'gate.sub 8'],
+        ]);
+      });
+    }
 
     test('copies a file over the same one by leaving both', () async {
       card.files['/ext/old/gate.sub'] = 'gate';
