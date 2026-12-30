@@ -37,6 +37,20 @@
 # which can ship dangling, or without a library it has to carry or with one
 # it must not (#846, #847).
 #
+# ## Three more, for what Sentry gets
+#
+# build/linux.sh compiles with `-g`, packages a stripped copy, and leaves the
+# bundle the Sentry upload reads as the build left it. Its checks on both are
+# here, where this file's suite drives them, and not in that script, which
+# only a release runs (#340).
+#
+# `--check-debug-info` asserts the bundle has the app and every library
+# `lib/services/native.dart` opens, and that each carries DWARF. Missing and
+# undebuggable are reported apart, because they send the reader to different
+# places: the install loop in linux/CMakeLists.txt (#338) and its debug
+# information block (#310). `--list-elf` prints what the strip runs over, and
+# `--check-stripped` asserts what it left.
+#
 # Every refusal here fails the build. The modes that run in auto-release.yml
 # never run on a pull request, so a `::warning::` would be an annotation on an
 # otherwise green run that is about to publish - the shell version of
@@ -150,6 +164,9 @@ usage() {
   echo "   or: ${BASH_SOURCE[0]} --check-environment  the build image, before one" >&2
   echo "   or: ${BASH_SOURCE[0]} --check-runner [workflow]" >&2
   echo "   or: ${BASH_SOURCE[0]} --print-floor" >&2
+  echo "   or: ${BASH_SOURCE[0]} --check-debug-info [bundle-dir]" >&2
+  echo "   or: ${BASH_SOURCE[0]} --list-elf dir" >&2
+  echo "   or: ${BASH_SOURCE[0]} --check-stripped dir" >&2
 }
 
 ROOT_DIR="${QU_REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
@@ -214,6 +231,52 @@ require_tools() {
   for tool in "$@"; do
     command -v "$tool" >/dev/null 2>&1 || die "$tool is required."
   done
+}
+
+# Is this an ELF image? By its first four bytes, not its name, which would miss
+# the app binary and anything named in a new way. cmp, not `read`, which fails
+# alike at the end of a file and on an error, so an unreadable file would pass
+# as not ELF and be skipped by whatever asked. The here string's newline is
+# past the four bytes compared; no -s, so cmp still says why a file could not
+# be read.
+is_elf() {
+  local answer=0
+  cmp -n 4 -- "$1" - <<<$'\x7fELF' >/dev/null || answer=$?
+  ((answer < 2)) || die "Cannot read $1, so whether it is an ELF image is" \
+    "unknown. Refusing to pass."
+  ((answer == 0))
+}
+
+# Does this ELF image have the named section? objdump failing is a broken tool
+# or an unreadable file, never an answer: read as "no", it would make
+# --check-stripped call a file it could not read clean, which ships debug
+# information and tells nobody. Captured rather than piped into `grep -q`,
+# which can leave objdump killed by SIGPIPE and the pipeline non-zero.
+#
+# Matched in the name column, because the first line of `objdump -h` is the
+# file's own path: a bundle path holding `.debug_info` would read as a leak,
+# and one holding `.dynsym` would satisfy that check by itself. A renamed or
+# compressed section (`.zdebug_info`) is absent, which fails loudly in
+# --check-debug-info and is the safe direction in --check-stripped.
+has_section() {
+  local sections
+  sections="$("$OBJDUMP" -h "$1" 2>&1)" || die \
+    "$OBJDUMP could not read $1, so this guard would check less of the bundle" \
+    "than it reports. Refusing to pass: $sections"
+  awk -v want="$2" '$2 == want { found = 1 } END { exit !found }' <<<"$sections"
+}
+
+# Sets ELF_IMAGES to every ELF image under a directory. Captured rather than
+# read from a process substitution, for the reason check_artifact gives.
+collect_elf_images() {
+  local listed line
+  listed="$(find "$1" -type f | sort)" || die "Could not list the files under $1."
+  ELF_IMAGES=()
+  while IFS= read -r line; do
+    if [[ -n "$line" ]] && is_elf "$line"; then
+      ELF_IMAGES+=("$line")
+    fi
+  done <<<"$listed"
 }
 
 # --- the pin ----------------------------------------------------------------
@@ -375,7 +438,7 @@ check_artifact() {
   # since a program that cannot start on the floor is the same failure one
   # process later.
   local -a libraries=() programs=()
-  local line answer
+  local line
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     # Before the app binary is set aside, as it can be a link like any other
@@ -391,15 +454,7 @@ check_artifact() {
       libraries+=("$line")
       continue
     fi
-    # cmp, not `read`, which fails alike at the end of a file and on an
-    # error, so an unreadable file would pass as not ELF - the quiet failure
-    # this block exists to stop. The here string's newline is past the four
-    # bytes compared; no -s, so cmp still says why a file could not be read.
-    answer=0
-    cmp -n 4 -- "$line" - <<<$'\x7fELF' >/dev/null || answer=$?
-    ((answer < 2)) || die "Cannot read $line, so whether it is a program" \
-      "that needs its execute bit is unknown. Refusing to pass."
-    ((answer == 0)) || continue
+    is_elf "$line" || continue
     programs+=("$line")
   done <<<"$listed"
 
@@ -551,7 +606,169 @@ check_artifact() {
   echo "Read ${#images[@]} images, ${#found[@]} versioned references."
 }
 
+# --- what Sentry gets -------------------------------------------------------
+
+# The app and every library native.dart opens: each in the bundle, an ELF
+# image, and carrying DWARF. Named rather than every image in the bundle:
+# libapp.so is the Dart AOT snapshot and libflutter_linux_gtk.so a prebuilt
+# engine, and neither is built by this tree. Not the app alone either, which
+# is the one target whose debug information survives a partial regression,
+# being the closest to where the flag is set.
+#
+# Read off native.dart, which is what the app opens, and not off the CMake
+# files: a library deleted from those would drop out of its own check (#341).
+# test/ffi_export_test.dart holds the two to one list, and this pattern to
+# the one it checks.
+#
+# What this does not catch, so nobody assumes it does: appending `-g` before C
+# is enabled replaces the C defaults with exactly ` -g`, which still produces
+# DWARF. The damage there is the lost `-O3 -DNDEBUG`, which no debug-file check
+# can see; only `enable_language(C)` prevents it.
+check_debug_info() {
+  local bundle="$1" native_dart="$ROOT_DIR/lib/services/native.dart"
+  require_tools "$OBJDUMP" cmp
+  [[ -f "$native_dart" ]] || die "$native_dart not found. It names the" \
+    "libraries the bundle has to carry."
+  local found openers calls
+  found="$(sed -nE "s/.*openNativeLibrary\('([A-Za-z0-9_]+)'\).*/\1/p" "$native_dart" | sort -u)" ||
+    die "Could not read $native_dart."
+  local -a ffi_libraries=()
+  [[ -z "$found" ]] || mapfile -t ffi_libraries <<<"$found"
+  # As many as there are calls, or one is written in a way the pattern misses
+  # and would ship with nothing looking at it. Less one, the function's own
+  # definition.
+  openers="$({ grep -oF 'openNativeLibrary(' "$native_dart" || true; } | wc -l)"
+  calls=$((openers - 1))
+  ((${#ffi_libraries[@]} > 0 && ${#ffi_libraries[@]} == calls)) || die \
+    "Found ${#ffi_libraries[@]} native libraries in lib/services/native.dart" \
+    "and $calls calls that open one. Does openNativeLibrary still read the" \
+    "way this script expects?"
+
+  local -a required=("$APP_NAME") absent=() malformed=() undebuggable=()
+  local name image
+  for name in "${ffi_libraries[@]}"; do
+    required+=("lib/lib$name.so")
+  done
+  # Three outcomes, because sending someone to the wrong file is what the
+  # split exists to stop. The first version of this guard said "no
+  # .debug_info" about three libraries that were not in the bundle at all, and
+  # cost an afternoon of looking for a strip that did not exist.
+  for image in "${required[@]}"; do
+    if [[ ! -f "$bundle/$image" ]]; then
+      absent+=("$image")
+    elif ! is_elf "$bundle/$image"; then
+      malformed+=("$image")
+    elif ! has_section "$bundle/$image" .debug_info; then
+      undebuggable+=("$image")
+    fi
+  done
+  if ((${#absent[@]})); then
+    fault "These are missing from $bundle, so the app cannot load them and" \
+      "Sentry has nothing to symbolicate. Check the loop over the" \
+      "lib/modules/cpp targets in linux/CMakeLists.txt. (#338)"
+    printf '  %s\n' "${absent[@]}" >&2
+  fi
+  if ((${#malformed[@]})); then
+    fault "These are in $bundle but are not ELF images: truncated, or" \
+      "something other than a shared object was installed over them. Neither" \
+      "-g nor the install loop is the cause; look at what wrote them."
+    printf '  %s\n' "${malformed[@]}" >&2
+  fi
+  if ((${#undebuggable[@]})); then
+    fault "No .debug_info in the following, so Sentry cannot symbolicate a" \
+      "Linux crash in them. Release must compile with -g: see the debug" \
+      "information block in linux/CMakeLists.txt. (#310)"
+    printf '  %s\n' "${undebuggable[@]}" >&2
+  fi
+  ((failures > 0)) || echo "${#required[@]} image(s) carry DWARF: ${required[*]}."
+}
+
+# --- the stripped copy ------------------------------------------------------
+
+# What build/linux.sh packages: a copy of the bundle, with `strip
+# --strip-debug` run over what --list-elf printed. The first assertion keeps
+# the download small. The second keeps it working, since `--strip-debug`
+# damaging a shared object is the #280 shape: green build, uploaded asset,
+# dies at launch.
+check_stripped() {
+  local dir="$1"
+  require_tools "$OBJDUMP" cmp
+  collect_elf_images "$dir"
+  # Against a rewrite of the staging, not today's `cp`: the checks below would
+  # sweep a directory of the wrong shape, find nothing, and report green.
+  [[ -f "$dir/$APP_NAME" ]] || die "$dir has no $APP_NAME at its root." \
+    "The layout changed, and the checks here would cover almost nothing." \
+    "Fix the staging before trusting a green build."
+  ((${#ELF_IMAGES[@]} >= 2)) || die \
+    "$dir has ${#ELF_IMAGES[@]} ELF image(s), and a bundle has the app and its" \
+    "libraries. Fix the staging before trusting a green build."
+  local -a leaked=() unloadable=()
+  local image
+  for image in "${ELF_IMAGES[@]}"; do
+    if has_section "$image" .debug_info; then
+      leaked+=("${image#"$dir"/}")
+    fi
+    if ! has_section "$image" .dynsym; then
+      unloadable+=("${image#"$dir"/}")
+    fi
+  done
+  if ((${#leaked[@]})); then
+    fault "Debug information survived the strip and would ship to users:"
+    printf '  %s\n' "${leaked[@]}" >&2
+  fi
+  if ((${#unloadable[@]})); then
+    fault "The strip removed the dynamic symbol table from the following, so" \
+      "they would not resolve at load:"
+    printf '  %s\n' "${unloadable[@]}" >&2
+  fi
+  ((failures > 0)) || echo "${#ELF_IMAGES[@]} ELF image(s) stripped of DWARF, each with its dynamic symbols."
+}
+
 # --- modes ------------------------------------------------------------------
+
+# Sets `bundle` to the one the build left, or to the one given, resolved.
+resolve_bundle() {
+  # Resolved rather than taken as `build/linux/x64/...`: the architecture is
+  # in that path, and build/linux.sh derives it from `uname -m`. Zero matches
+  # and two matches are both errors - "the bundle" has to mean one thing.
+  # auto-release.yml calls this with no argument on the build;
+  # build/linux_package.sh then names each packaged bundle.
+  bundle="$1"
+  if [[ -z "$bundle" ]]; then
+    local -a candidates=()
+    local candidate
+    for candidate in "$ROOT_DIR"/build/linux/*/release/bundle; do
+      [[ -d "$candidate" ]] && candidates+=("$candidate")
+    done
+    if ((${#candidates[@]} != 1)); then
+      fault "Expected exactly one build/linux/*/release/bundle under $ROOT_DIR, found ${#candidates[@]}."
+      usage
+      exit 1
+    fi
+    bundle="${candidates[0]}"
+  fi
+  [[ -d "$bundle" ]] || die "Bundle directory not found: $bundle"
+  # Its physical path, because every path this script prints or compares is
+  # built as "$bundle/...": a trailing slash from tab completion, or two,
+  # would break the comparison with what find prints, and find lists a
+  # bundle given as a link as the link itself, not what is in it.
+  bundle="$(cd -P -- "$bundle" && pwd -P)" ||
+    die "Could not resolve the bundle directory."
+  [[ -f "$bundle/$APP_NAME" ]] || die "App binary not found: $bundle/$APP_NAME"
+}
+
+# Sets `dir` to the directory given, resolved for the reason resolve_bundle
+# gives.
+resolve_dir() {
+  [[ -n "$1" ]] || {
+    usage
+    exit 1
+  }
+  [[ -d "$1" ]] || die "Directory not found: $1"
+  dir="$(cd -P -- "$1" && pwd -P)" || die "Could not resolve $1."
+}
+
+holds="Linux ABI floor holds."
 
 case "${1:-}" in
   --print-floor)
@@ -573,37 +790,33 @@ case "${1:-}" in
   --check-environment)
     check_environment
     ;;
+  --check-debug-info)
+    resolve_bundle "${2:-}"
+    check_debug_info "$bundle"
+    holds="Debug information for Sentry holds."
+    ;;
+  --list-elf)
+    # Paths only on stdout, for build/linux.sh to strip. None at all means
+    # the layout changed, and a strip over nothing would pass every check.
+    resolve_dir "${2:-}"
+    require_tools cmp
+    collect_elf_images "$dir"
+    ((${#ELF_IMAGES[@]} > 0)) || die "Found no ELF images under $dir." \
+      "The layout changed; there is nothing here to strip."
+    printf '%s\n' "${ELF_IMAGES[@]}"
+    exit 0
+    ;;
+  --check-stripped)
+    resolve_dir "${2:-}"
+    check_stripped "$dir"
+    holds="The stripped copy holds."
+    ;;
   -*)
     usage
     exit 1
     ;;
   *)
-    # Resolved rather than taken as `build/linux/x64/...`: the architecture is
-    # in that path, and build/linux.sh derives it from `uname -m`. Zero matches
-    # and two matches are both errors - "the bundle" has to mean one thing.
-    # auto-release.yml calls this with no argument on the build;
-    # build/linux_package.sh then names each packaged bundle.
-    bundle="${1:-}"
-    if [[ -z "$bundle" ]]; then
-      candidates=()
-      for candidate in "$ROOT_DIR"/build/linux/*/release/bundle; do
-        [[ -d "$candidate" ]] && candidates+=("$candidate")
-      done
-      if ((${#candidates[@]} != 1)); then
-        fault "Expected exactly one build/linux/*/release/bundle under $ROOT_DIR, found ${#candidates[@]}."
-        usage
-        exit 1
-      fi
-      bundle="${candidates[0]}"
-    fi
-    [[ -d "$bundle" ]] || die "Bundle directory not found: $bundle"
-    # Its physical path, because every path this script prints or compares is
-    # built as "$bundle/...": a trailing slash from tab completion, or two,
-    # would break the comparison with what find prints, and find lists a
-    # bundle given as a link as the link itself, not what is in it.
-    bundle="$(cd -P -- "$bundle" && pwd -P)" ||
-      die "Could not resolve the bundle directory."
-    [[ -f "$bundle/$APP_NAME" ]] || die "App binary not found: $bundle/$APP_NAME"
+    resolve_bundle "${1:-}"
     check_environment
     check_artifact "$bundle"
     ;;
@@ -613,4 +826,4 @@ esac
   "The Linux build failed the checks above; each fault says which and why." \
   "See the header of this script for what is checked and the issues behind it."
 
-echo "Linux ABI floor holds."
+echo "$holds"
