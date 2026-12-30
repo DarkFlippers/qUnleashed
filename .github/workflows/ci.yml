@@ -407,8 +407,8 @@ jobs:
           if (-not (Test-Path $iscc)) { throw "No ISCC.exe at $iscc after installing Inno Setup" }
           "ISCC_PATH=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      # The step above stops windows.ps1 where it looks for Flutter. This one
-      # runs it to the end (#858).
+      # The version test stops windows.ps1 where it looks for Flutter. This
+      # one runs it to the end (#858).
       - name: Test the build script past its Flutter call
         shell: pwsh
         run: ./.github/scripts/windows_build_test.ps1

@@ -217,7 +217,7 @@ try {
     # the old `"$BuildDir\*"` glob nor a bare `Get-ChildItem` sees one, and a
     # file silently absent from the shipped ZIP is the same class of fault as
     # a file silently present in it. Compress-Archive, in Archive 1.0.1 (5.1)
-    # and 1.2.5 (7), then undoes part of that: it reads each path it is given
+    # and 1.2.7 (7), then undoes part of that: it reads each path it is given
     # with a `Get-Item` that has no `-Force`, so a hidden file at the top stops
     # the build here ("Could not find item"), and it lists a directory with a
     # `Get-ChildItem -Recurse` that has no `-Force` either, so a hidden file
