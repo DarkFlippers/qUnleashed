@@ -40,8 +40,9 @@ if (-not (Test-Path $FlutterBin)) {
 
 # `windows_build_test.ps1` runs this script to the end on ci.yml's Windows
 # runner, with a stand-in Flutter and Inno Setup, and drives each guard below
-# (#858). It cannot reach Flutter or csc.exe being absent, csc failing, or the
-# older build directory.
+# (#858) but csc.exe being absent or failing, and the older build directory.
+# Of the two Flutter checks above, `windows_version_test.ps1` stops at the
+# second; the lookup on PATH has no test.
 
 # The libraries the build has to give, read off `native.dart` and counted
 # against the calls in it, for the reasons `check_linux_abi.sh` gives.

@@ -115,7 +115,11 @@ function Read-Payload {
     $stream = New-Object System.IO.MemoryStream ($bytes, $start, ($bytes.Length - $start))
     $zip = New-Object System.IO.Compression.ZipArchive ($stream)
     try {
-        return @($zip.Entries | ForEach-Object { $_.FullName -replace '\\', '/' } | Where-Object { $_ -notlike "*/" } | Sort-Object)
+        # By code point: Sort-Object follows the culture, and PowerShell 7's
+        # puts vcruntime140_1.dll before vcruntime140.dll where 5.1's does not.
+        $names = [string[]]@($zip.Entries | ForEach-Object { $_.FullName -replace '\\', '/' } | Where-Object { $_ -notlike "*/" })
+        [Array]::Sort($names, [StringComparer]::Ordinal)
+        return $names
     }
     finally {
         $zip.Dispose()
@@ -170,8 +174,10 @@ exit 0
     Assert-That ($head -ceq "MZ") "the download starts with the compiled launcher"
     Assert-That ((Get-Calls flutter) -ceq "flutter build windows --release") "Flutter is asked for a release build"
     $iscc = @(Get-Calls iscc)
-    Assert-That ($iscc.Count -eq 1 -and $iscc[0] -match '/DSourceDir=\S+\\build\\windows\\x64\\runner\\Release ' -and
-        $iscc[0] -match '/DAppVersion=0\.21\.0 ' -and $iscc[0] -match '/DNumericVersion=0\.21\.0\.0 ') "Inno Setup is given the build directory and pubspec's version"
+    Assert-That ($iscc.Count -eq 1 -and $iscc[0].Contains("/DSourceDir=$Root\build\windows\x64\runner\Release ") -and
+        $iscc[0].Contains("/DAppVersion=0.21.0 ") -and $iscc[0].Contains("/DNumericVersion=0.21.0.0 ")) "Inno Setup is given the build directory and pubspec's version"
+    # Where Test-TempLeft looks, so that "removed" is about a folder that was there.
+    Assert-That ($iscc[0].Contains("/DOutputDir=$Work\temp\qunleashed-build-$PID ")) "the setup is built in the script's temporary folder"
     Assert-That ($script:Said -contains "Debug files for Sentry: 3 PDB(s) in the bundle.") "the PDBs left for Sentry are counted"
     Assert-That (-not (Test-TempLeft)) "the temporary folder is removed"
 
@@ -186,14 +192,14 @@ exit 0
 
     # A bare Get-ChildItem skips a hidden file without a word, which `-Force`
     # stops. Compress-Archive's own Get-Item, with no `-Force`, then refuses
-    # the file, so either answer holds; a file left out unsaid does not.
+    # the file, so either answer holds; a file left out unsaid does not. One no
+    # guard names, so a refusal can only be Compress-Archive's.
     Reset-Case
-    $hidden = Get-Item "$Fixture\msvcp140.dll"
+    $hidden = Get-Item "$Fixture\flutter_windows.dll"
     $hidden.Attributes = $hidden.Attributes -bor [System.IO.FileAttributes]::Hidden
     $outcome = Invoke-Build
-    $packed = $outcome -eq "built" -and (Read-Payload) -contains "msvcp140.dll"
-    Assert-That ($packed -or $outcome -like "refused: *msvcp140.dll*") "a hidden file in the bundle is packed or refused, not left out"
-    Write-Host "      (PowerShell $($PSVersionTable.PSVersion): $(if ($packed) { 'packed' } else { $outcome }))"
+    $packed = $outcome -eq "built" -and (Read-Payload) -contains "flutter_windows.dll"
+    Assert-That ($packed -or $outcome -like "refused: *flutter_windows.dll*") "a hidden file in the bundle is packed or refused, not left out"
 
     # === What Sentry gets (#310) ===
 
@@ -212,10 +218,14 @@ exit 0
     Reset-Case -Omit "alpha.dll", "alpha.pdb"
     Assert-That ((Invoke-Build) -like "refused: No alpha.dll in *(#338)") "a library missing with its PDB is named as missing, not as undebuggable"
 
-    Reset-Case -Omit "vcruntime140_1.dll"
-    Assert-That ((Invoke-Build) -like "refused: No vcruntime140_1.dll in *, so the app cannot start on a machine without the Visual C++ redistributable.*") "a runtime DLL missing is refused"
+    Reset-Case -Omit "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"
+    Assert-That ((Invoke-Build) -like "refused: No vcruntime140.dll, vcruntime140_1.dll, msvcp140.dll in *, so the app cannot start on a machine without the Visual C++ redistributable.*") "the runtime DLLs missing are refused, each named"
 
     # === The download's own checks ===
+
+    Reset-Case
+    $env:QUNLEASHED_ASSET_VERSION = "nightly"
+    Assert-That ((Invoke-Build) -ceq "refused: Cannot derive a numeric version from 'nightly' for the version resources.") "an asset version with no numbers in it is refused"
 
     # -Exclude sees only the top level, so this one is in the ZIP.
     Reset-Case -Add "data\stray.pdb"
@@ -256,7 +266,7 @@ exit 0
     $env:ISCC_PATH = "$Work\bin\iscc.ps1"
     Assert-That ($outcome -like "refused: Inno Setup's ISCC.exe was not found*") "no Inno Setup stops the build"
 
-    # === Before any of that ===
+    # === Before the build directory is looked at ===
 
     Reset-Case
     $env:STUB_FLUTTER_EXIT = "3"
@@ -270,9 +280,6 @@ exit 0
     Assert-That ((Invoke-Build) -like "refused: Found 1 native libraries in lib\services\native.dart and 2 calls that open one.*") "a native.dart call the pattern cannot read is refused"
     Assert-That ((Get-Calls flutter).Count -eq 0) "a native.dart the script cannot read stops it before the build"
 
-    Reset-Case
-    $env:QUNLEASHED_ASSET_VERSION = "nightly"
-    Assert-That ((Invoke-Build) -ceq "refused: Cannot derive a numeric version from 'nightly' for the version resources.") "an asset version with no numbers in it is refused"
 }
 finally {
     foreach ($name in $Touched) { [Environment]::SetEnvironmentVariable($name, $Saved[$name]) }
