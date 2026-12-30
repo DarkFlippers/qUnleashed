@@ -22,13 +22,10 @@ import 'package:qunleashed/services/guarded.dart';
 import 'package:qunleashed/components/notification.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/logging.dart';
-import 'package:qunleashed/services/storage/paths.dart';
 import 'package:qunleashed/theme/theme.dart';
 
-import 'documents_root_fakes.dart';
 import 'fake_system_clipboard.dart';
 import 'kept_lines.dart';
-import 'pump_until.dart';
 
 /// A button that copies, so the helper runs with a real `BuildContext`.
 ///
@@ -153,61 +150,44 @@ void main() {
     expect(find.text(l10nGlobal.commonCopied), findsOneWidget);
   });
 
-  // The half of the Binder cap this change turned into a success: the
-  // refusal above is what the write does with the text, and what it does
-  // with too much of it is now a file the paste target fetches.
-  testWidgets(
-    'text over the inline cap rides as a file, and the file is there',
-    (tester) async {
-      final temp = useTempRoot();
-      useStubPathProvider(StubPathProvider(temporary: temp.path));
-      final clipboard = FakeSystemClipboard();
-      final big = 'x' * (kMaxInlineClipboardBytes + 1);
+  test('Android declares the super_clipboard data provider', () {
+    final manifest = io.File('android/app/src/main/AndroidManifest.xml')
+        .readAsStringSync();
+    final provider = RegExp(
+      r'<provider\b[^>]*?super_native_extensions\.DataProvider[^>]*>',
+      dotAll: true,
+    ).firstMatch(manifest)?[0];
+    expect(provider, isNotNull);
+    expect(
+      provider,
+      contains(
+        r'android:authorities="${applicationId}.SuperClipboardDataProvider"',
+      ),
+    );
+    expect(provider, contains('android:exported="true"'));
+    expect(provider, contains('android:grantUriPermissions="true"'));
+  });
 
-      await tester.pumpWidget(wrap(big));
-      await tester.tap(find.text('copy'));
-      // The copy writes a real file, and the fake clock does not run real
-      // I/O to completion, so this waits on slices of the real clock
-      // interleaved with pumps - the pattern in `pump_until.dart`. The
-      // confirmation toast is part of the waited-for condition because the
-      // toast lands in the fake zone after the write, on a pump of its own.
-      await runUntil(
-        tester,
-        () =>
-            clipboard.copied != null &&
-            find.text(l10nGlobal.commonCopied).evaluate().isNotEmpty,
-        reason: 'the file copy landed and confirmed',
-      );
+  testWidgets('text over the Android cap rides lazily as plain text', (
+    tester,
+  ) async {
+    final clipboard = FakeSystemClipboard();
+    final big = 'x' * (kMaxInlineClipboardBytes + 1);
 
-      // The write landed, and it landed as a reference rather than the text:
-      // what the reference string looks like is platform-coded - a URI on
-      // every target but Windows - so the file is found by name, not parsed
-      // back out of it.
-      expect(clipboard.copied, isNotNull);
-      expect(clipboard.copied, isNot(big));
-      expect(
-        clipboard.copiedName,
-        matches(RegExp(r'^qunleashed-copy-\d+\.txt$')),
-        reason: 'the paste target is told what to name the file it fetches',
-      );
+    await tester.pumpWidget(wrap(big));
+    await tester.tap(find.text('copy'));
+    await tester.pump();
+    await tester.pump();
 
-      final dir = io.Directory(
-        '${temp.path}${io.Platform.pathSeparator}$kCopiedTempName',
-      );
-      final files = dir.listSync().whereType<io.File>().toList();
-      expect(
-        files,
-        hasLength(1),
-        reason: 'exactly the one file that was copied',
-      );
-      expect(files.single.readAsStringSync(), big);
-      expect(find.text(l10nGlobal.commonCopied), findsOneWidget);
-    },
-  );
+    expect(clipboard.copied, isNull, reason: 'the text is not sent inline');
+    expect(clipboard.copiedLazyFormat, 'text/plain');
+    expect(clipboard.copiedName, isNull);
+    expect(find.text(l10nGlobal.commonCopied), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testWidgets('text at the inline cap still rides as text', (tester) async {
-    final temp = useTempRoot();
-    useStubPathProvider(StubPathProvider(temporary: temp.path));
+  testWidgets('text at the Android inline cap still rides as text', (
+    tester,
+  ) async {
     final clipboard = FakeSystemClipboard();
     final atCap = 'x' * kMaxInlineClipboardBytes;
 
@@ -217,27 +197,13 @@ void main() {
     await tester.pump();
 
     expect(clipboard.copied, atCap, reason: 'the cap is inclusive of the text');
-    expect(clipboard.copiedName, isNull);
-    final dir = io.Directory(
-      '${temp.path}${io.Platform.pathSeparator}$kCopiedTempName',
-    );
-    expect(
-      dir.existsSync(),
-      isFalse,
-      reason: 'a file was written only when the write could not carry the text',
-    );
-  });
+    expect(clipboard.copiedLazyFormat, isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testWidgets('a file the copy could not write reports like a refused write', (
+  testWidgets('text over the Android cap stays inline elsewhere', (
     tester,
   ) async {
-    // `temporary: null` - the platform names no temporary folder, so the
-    // file write throws before any clipboard write is attempted. The one
-    // catch in `copyTextToClipboard` has to cover both halves of the copy,
-    // or this path would reach the zone unlabelled.
-    useStubPathProvider(StubPathProvider());
-    recordKeptLines();
-    FakeSystemClipboard();
+    final clipboard = FakeSystemClipboard();
     final big = 'x' * (kMaxInlineClipboardBytes + 1);
 
     await tester.pumpWidget(wrap(big));
@@ -245,13 +211,9 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    expect(find.text(l10nGlobal.commonCopied), findsNothing);
-    final kept = keptAbout(
-      '[Clipboard] copying ${big.length} characters failed',
-    );
-    expect(kept, hasLength(1));
-    expect(keptLevelOf(kept.single), KeptLevel.caught);
-  });
+    expect(clipboard.copied, big);
+    expect(clipboard.copiedLazyFormat, isNull);
+  }, variant: TargetPlatformVariant.desktop());
 
   testWidgets('a caller-supplied message replaces the default', (tester) async {
     // Four of the six call sites pass one. A helper that ignored it would pass

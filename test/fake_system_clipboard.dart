@@ -124,10 +124,14 @@ Future<Object?> _onDataProviderManager(MethodCall call) async {
     case 'registerDataProvider':
       final args = call.arguments as Map;
       current._suggestedName = args['suggestedName'] as String?;
+      current._registered = null;
+      current._lazyFormat = null;
       for (final representation
           in (args['representations'] as Iterable).cast<Map>()) {
         if (representation['type'] == 'simple') {
           current._registered = representation['data'] as String?;
+        } else if (representation['type'] == 'lazy') {
+          current._lazyFormat = representation['format'] as String?;
         }
       }
       return _nextHandle++;
@@ -146,6 +150,7 @@ Future<Object?> _onClipboardWriter(MethodCall call) async {
       if (current.writeFailure case final failure?) throw failure;
       current.copied = current._registered;
       current.copiedName = current._suggestedName;
+      current.copiedLazyFormat = current._lazyFormat;
       return null;
     case 'releaseDataProvider':
       return null;
@@ -195,9 +200,14 @@ class FakeSystemClipboard {
   /// write that threw leaves both at their previous values.
   String? copiedName;
 
+  /// The MIME format of a lazy representation in the last landed write, or
+  /// null when the value was supplied eagerly.
+  String? copiedLazyFormat;
+
   /// How many times a read asked for a reader.
   int reads = 0;
 
   String? _registered;
+  String? _lazyFormat;
   String? _suggestedName;
 }

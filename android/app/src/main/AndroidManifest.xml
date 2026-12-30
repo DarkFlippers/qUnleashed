@@ -195,6 +195,13 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- super_clipboard serves lazy clipboard data (large text, images)-->
+        <provider
+            android:name="com.superlist.super_native_extensions.DataProvider"
+            android:authorities="${applicationId}.SuperClipboardDataProvider"
+            android:exported="true"
+            android:grantUriPermissions="true" />
+
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

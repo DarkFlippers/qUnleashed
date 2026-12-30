@@ -1,23 +1,24 @@
 import 'dart:convert';
-import 'dart:io' as io;
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/widgets.dart';
 import 'package:super_clipboard/super_clipboard.dart';
 
 import '../services/localization/l10n.dart';
 import '../services/logging.dart';
-import '../services/storage/paths.dart';
 import 'notification.dart';
-import 'path.dart';
 
-/// How much text, in utf8 bytes, still rides a clipboard write as text.
+/// How much text, in utf8 bytes, still rides an Android clipboard write
+/// inline.
 ///
 /// Android carries the write over a Binder transaction capped near a
 /// megabyte, and the cap is a per-device story - ROMs and pending
 /// transactions move it - so the threshold sits a quarter under it rather
 /// than at it: text within the cap goes the cheap way, as the text every
-/// paste target wants, and text beyond it goes the way the write can always
-/// carry, as a file.
+/// paste target wants, and text beyond it is provided lazily through
+/// super_clipboard's content provider (`Formats.plainText.lazy`). Other
+/// platforms have no Binder cap and always carry text inline.
 const int kMaxInlineClipboardBytes = 768 * 1024;
 
 /// Puts [text] on the clipboard and says so, or says why it did not go.
@@ -31,10 +32,10 @@ const int kMaxInlineClipboardBytes = 768 * 1024;
 /// That matters most where the payload is largest. Android carries a clipboard
 /// write over a Binder transaction capped near a megabyte, so a big enough
 /// text throws rather than truncating — and the biggest thing anyone copies is
-/// the thing most worth having. Text over [kMaxInlineClipboardBytes] therefore
-/// does not ride the write at all: it is written to a file and the clipboard
-/// carries a reference to it, the same shape `copyFileToClipboard` in
-/// `share.dart` gives a file the user already has.
+/// the thing most worth having. Text over [kMaxInlineClipboardBytes] on
+/// Android therefore does not ride the write inline: it is provided lazily,
+/// and Android keeps a content URI served by the manifest's super_clipboard
+/// data provider instead.
 ///
 /// The failure is kept at `caught` with the length that was refused, since
 /// the toast is gone in two seconds and the length is most of the diagnosis.
@@ -64,7 +65,7 @@ Future<void> copyTextToClipboard(
     return;
   }
   try {
-    final item = await _itemFor(text);
+    final item = _itemFor(text);
     await clipboard.write([item]);
   } catch (e, st) {
     LogService.caught(
@@ -84,31 +85,18 @@ Future<void> copyTextToClipboard(
   context.showNotification(message ?? context.l10n.commonCopied, type: type);
 }
 
-/// The clipboard item carrying [text]: the text itself while the write can
-/// hold it, a reference to a file beyond that.
+/// The clipboard item carrying [text]: inline while the write can hold it,
+/// lazily on Android beyond its Binder cap.
 ///
-/// The file is the trade-off. A file reference is only useful to a paste
-/// target that fetches files - on desktop, which is what
-/// `supportsClipboardFileUri` in `share.dart` guards for - and a mobile
-/// target may ignore it. But the alternative is not "text", it is the
-/// Binder cap refusing the write outright: a file the target may drop beats
-/// text the platform will not carry, and the file outlives the app exactly
-/// as the clipboard buffer does.
-Future<DataWriterItem> _itemFor(String text) async {
-  if (utf8.encode(text).length <= kMaxInlineClipboardBytes) {
-    final item = DataWriterItem();
+/// Lazy text is `text/plain` served through the super_clipboard content
+/// provider, so a paste target reads it as text rather than as a file path.
+DataWriterItem _itemFor(String text) {
+  final item = DataWriterItem();
+  if (defaultTargetPlatform == TargetPlatform.android &&
+      utf8.encode(text).length > kMaxInlineClipboardBytes) {
+    item.add(Formats.plainText.lazy(() => text));
+  } else {
     item.add(Formats.plainText(text));
-    return item;
   }
-  final dir = await copiedFilesDirectory();
-  // No caller has a name context to offer - a CLI scrollback, a device
-  // dump, a build failure report are not files anyone named - so the name
-  // says what it is, and the timestamp keeps two copies from colliding.
-  // `.txt` because the content is text and nothing else is known.
-  final name = 'qunleashed-copy-${DateTime.now().microsecondsSinceEpoch}.txt';
-  final file = io.File(pathJoin([dir.path, name]));
-  await file.writeAsString(text);
-  final item = DataWriterItem(suggestedName: name);
-  item.add(Formats.fileUri(file.absolute.uri));
   return item;
 }
