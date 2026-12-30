@@ -66,11 +66,11 @@ class NotificationCenter {
     // through to the platform interface there, which throws
     // `UnimplementedError`, and the center would never be ready. The plugin's
     // own example skips it on Linux too. #865.
-    if (defaultTargetPlatform != TargetPlatform.linux) {
-      final launchDetails = await _plugin.getNotificationAppLaunchDetails();
-      if (launchDetails?.didNotificationLaunchApp ?? false) {
-        onNotificationTap?.call(launchDetails?.notificationResponse?.payload);
-      }
+    final launchDetails = defaultTargetPlatform == TargetPlatform.linux
+        ? null
+        : await _plugin.getNotificationAppLaunchDetails();
+    if (launchDetails?.didNotificationLaunchApp ?? false) {
+      onNotificationTap?.call(launchDetails?.notificationResponse?.payload);
     }
 
     if (requestPermissions) {

@@ -2,9 +2,11 @@
 // `PushService.start` runs, it does. Where it does not, on Windows and Linux,
 // nothing did, and the notification never showed there. #865.
 //
-// A file of its own: `NotificationCenter` is a singleton for the life of the
-// process, the "Connection Lost" cases in `background_link_test.dart` bring it
-// up, and CI shuffles the order of the cases in a file.
+// A file of its own, with one case: `NotificationCenter` is a singleton for
+// the life of the process that nothing can take down again, the "Connection
+// Lost" cases in `background_link_test.dart` bring it up, CI shuffles the
+// order of the cases in a file, and the first half below needs a center that
+// nothing has brought up.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -29,15 +31,11 @@ void main() {
   const window = MethodChannel('window_manager');
   final flipper = ble('b1');
 
-  // One case, because its halves have to run in this order: the first needs
-  // a center that nothing has brought up, and nothing can take it down again.
-  //
-  // The second half is the app's own service, on a host where push does not
-  // run; on a Mac it does, and the case is skipped. The plugin under it is
-  // still the Android one over a mocked channel, because a test runs as
-  // Android: this shows the center brought up and posted to, not a Windows or
-  // Linux plugin showing it. `notification_center_linux_test.dart` has the
-  // one difference Linux makes to the center.
+  // The plugin under the second half is the Android one over a mocked
+  // channel, because a test runs as Android: this shows the center brought up
+  // and posted to, not a Windows or Linux plugin showing it.
+  // `notification_center_linux_test.dart` has the one difference Linux makes
+  // to the center.
   testWidgets(
     '"Connection Lost" is posted where push does not run, by a plugin the '
     'notifier brought up',
@@ -97,4 +95,3 @@ void main() {
     skip: PushService.isSupported,
   );
 }
-

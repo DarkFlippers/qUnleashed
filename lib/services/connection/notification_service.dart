@@ -34,7 +34,7 @@ class ConnectionNotificationService
            isDesktop ??
            (Platform.isMacOS || Platform.isWindows || Platform.isLinux),
        _isIOS = isIOS ?? Platform.isIOS,
-       _startsNotificationCenter = !(pushRuns ?? PushService.isSupported);
+       _pushRuns = pushRuns ?? PushService.isSupported;
 
   /// A service of its own that takes this machine for a phone, where push
   /// runs and brings [NotificationCenter] up.
@@ -91,15 +91,7 @@ class ConnectionNotificationService
   final bool _isDesktop;
   final bool _isIOS;
 
-  /// Whether [start] brings [NotificationCenter] up itself.
-  ///
-  /// Where `PushService.start` runs, it does, and it has to be the one: it
-  /// passes the tap handler, and the center keeps the settings of its first
-  /// caller only. It gets there only once Firebase is up, so where Firebase
-  /// fails first, as on a checkout without secrets, nobody does. Where push
-  /// does not run, on Windows and Linux, nothing else does, and without this
-  /// every post stops at `isReady` without a word. #865.
-  final bool _startsNotificationCenter;
+  final bool _pushRuns;
 
   /// The notification permission, read at post time and not cached here.
   ///
@@ -137,9 +129,14 @@ class ConnectionNotificationService
     _device = client.connectedDevice;
     _sub = client.connectionStream.listen(_onState);
 
-    // A throw here reaches bootstrap's `guarded`, and posts then stop at
-    // `isReady`.
-    if (_startsNotificationCenter) {
+    // Where push runs, `PushService.start` brings the center up, and it has to
+    // be the one: it passes the tap handler, and the center keeps the settings
+    // of its first caller only. It gets there only once Firebase is up, so
+    // where Firebase fails first, as on a checkout without secrets, nobody
+    // does. Where push does not run, on Windows and Linux, nothing else does,
+    // and without this every post stops at `isReady` without a word. #865. A
+    // throw here reaches bootstrap's `guarded`.
+    if (!_pushRuns) {
       await NotificationCenter.instance.initialize();
     }
   }
