@@ -216,7 +216,7 @@ exit 0
         $isccCalls[0].Contains("/DAppVersion=0.21.0 ") -and $isccCalls[0].Contains("/DNumericVersion=0.21.0.0 ")) "Inno Setup is given the build directory and pubspec's version"
     # So that "removed" below is about a folder that was there.
     Assert-That ($isccCalls.Count -eq 1 -and $isccCalls[0].Contains("/DOutputDir=$BuildTemp ")) "the setup is built in the script's temporary folder"
-    $left = @(Get-ChildItem $Release -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($Release.Length + 1) })
+    $left = @(Get-ChildItem $Release -Recurse -File -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName.Substring($Release.Length + 1) })
     Assert-That (((Get-Sorted $left) -join ",") -ceq ((Get-Sorted $Healthy) -join ",")) "the build directory is left as Flutter left it, for the Sentry upload to read"
     Assert-That ($script:Said -contains "Debug files for Sentry: 3 PDB(s) in the bundle.") "the PDBs left for Sentry are counted"
     Assert-That (-not (Test-Path $BuildTemp)) "the temporary folder is removed"
