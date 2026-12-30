@@ -104,11 +104,10 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   // of these without a word. Here is where that costs a failing diff instead.
   //
   // The breadcrumb carries `_getTouchPath`: the tapped widget's label plus up
-  // to ten ancestors', as a list of maps. `scrubEvent` rewrites **top-level**
-  // string values only - `scrub_event.dart` says so in as many words, on the
-  // grounds that nothing the app puts in a breadcrumb has a nested one. The
-  // SDK does, and those labels are file names and card names, so they would
-  // leave without passing §6.2 at all.
+  // to ten ancestors', as a list of maps. `scrubEvent` walks one level into
+  // breadcrumb data - a string, or the strings in a list or a map - and a
+  // list of maps is two. Those labels are file names and card names, so they
+  // would leave without passing §6.2 at all.
   //
   // The tracing half is a `ui.action.click` **transaction** per tap at
   // `tracesSampleRate = 1.0`, on all six platforms including the four where
@@ -117,8 +116,8 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   // events under load - the same argument that holds `sessionSampleRate` at
   // zero below, and it would be strange to make it there and not here.
   //
-  // The breadcrumb half is reversible: teach `_scrubStringValues` to walk one
-  // level of lists and maps and it becomes safe to switch back on. §4's title
+  // The breadcrumb half is reversible: teach `_scrubbedValues` to walk the
+  // second level and it becomes safe to switch back on. §4's title
   // is "Breadcrumbs come from flipperlib only", so that is an ADR amendment
   // and not just a code change.
   options.enableUserInteractionBreadcrumbs = false;

@@ -4,6 +4,8 @@
 // `sentry_capture.dart` gives: `kept_sink_test.dart` stops at a fake sink, and
 // the lifecycle tests run on a fake SDK whose logger does nothing, so neither
 // sees the level a line is sent at or the scrub `_reportKept` does on the way.
+import 'dart:collection';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/logging.dart';
 import 'package:qunleashed/services/telemetry/scrub.dart';
@@ -52,14 +54,10 @@ void main() {
     'a scrub that throws is counted, and what it held is not sent',
     () async {
       final seen = await captureSignals();
-      // Breadcrumb data is scrubbed in place, which an unmodifiable map
-      // refuses: a real way for `scrubEvent` to throw. Through the app's own
-      // hook, so one left calling the scrubber bare fails here.
-      final event = SentryEvent(
-        breadcrumbs: [
-          Breadcrumb(data: const {'path': r'C:\Users\Myte\badge.nfc'}),
-        ],
-      );
+      // Data that throws when read stands in for a bug in the scrubber: no
+      // real input makes it throw since #848. Through the app's own hook, so
+      // one left calling the scrubber bare fails here.
+      final event = SentryEvent(breadcrumbs: [Breadcrumb(data: _Unreadable())]);
 
       final out = await appOptions().beforeSend!(event, Hint());
       await settleAndClose(seen, until: () => seen.metrics.isNotEmpty);
@@ -67,7 +65,25 @@ void main() {
       expect(out, isNull);
       expect(seen.metric.name, 'telemetry.scrub_failed');
       expect(seen.attributes, containsPair('kind', 'event'));
-      expect(seen.attributes, containsPair('error', 'UnsupportedError'));
+      expect(seen.attributes, containsPair('error', 'StateError'));
     },
   );
+}
+
+/// Breadcrumb data that throws as soon as it is read.
+class _Unreadable extends MapBase<String, dynamic> {
+  @override
+  Object? operator [](Object? key) => throw StateError('unreadable');
+
+  @override
+  void operator []=(String key, Object? value) {}
+
+  @override
+  void clear() {}
+
+  @override
+  Iterable<String> get keys => throw StateError('unreadable');
+
+  @override
+  Object? remove(Object? key) => null;
 }

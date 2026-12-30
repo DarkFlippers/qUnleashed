@@ -36,7 +36,11 @@ SentryTransaction scrubTransaction(SentryTransaction transaction) {
     if (description != null) {
       span.context.description = Scrub.outbound(description);
     }
-    _scrubStringValues(span.data);
+    // Written back into the map the span already has: `data` is the SDK's own
+    // map, which can always be changed, and there is no setter for a new one -
+    // `setData` refuses once the span has finished, which by now it has.
+    final scrubbed = _scrubbedValues(span.data);
+    if (scrubbed != null) span.data.addAll(scrubbed);
   }
   return transaction;
 }
@@ -52,21 +56,21 @@ SentryLog scrubLog(SentryLog log) {
   return log;
 }
 
-/// Scrubs the string values of [data] in place, leaving everything else.
+/// A copy of [data] with its string values scrubbed, leaving everything else.
 ///
 /// Shared by the breadcrumb and span walks. A number or a bool cannot carry a
 /// filename, and rewriting one into a string would change what the event
 /// means.
 ///
-/// One level down into a list or a map, and no further - see the file header
-/// for which live source produces that shape. Depth is capped rather than
+/// A copy, not a write into [data]: a map that cannot be changed - `const`,
+/// `Map.unmodifiable` - would make the write throw, and since sentry_flutter
+/// 10 a `beforeSend` that throws drops the whole event. #848
+///
+/// One level down into a list or a map, and no further - see [scrubEvent] for
+/// which live source produces that shape. Depth is capped rather than
 /// recursive so the cost stays proportional to what the app actually sends.
-void _scrubStringValues(Map<String, dynamic>? data) {
-  if (data == null) return;
-  for (final key in data.keys) {
-    data[key] = _scrubValue(data[key], descend: true);
-  }
-}
+Map<String, dynamic>? _scrubbedValues(Map<String, dynamic>? data) =>
+    data?.map((key, value) => MapEntry(key, _scrubValue(value, descend: true)));
 
 /// [value] with any string in it rewritten, descending one level when
 /// [descend].
@@ -128,7 +132,7 @@ SentryEvent scrubEvent(SentryEvent event) {
   for (final crumb in event.breadcrumbs ?? const <Breadcrumb>[]) {
     final text = crumb.message;
     if (text != null) crumb.message = Scrub.outbound(text);
-    _scrubStringValues(crumb.data);
+    crumb.data = _scrubbedValues(crumb.data);
   }
 
   return event;
