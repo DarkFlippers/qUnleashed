@@ -857,8 +857,8 @@ void main() {
       expect(recorder.child, same(child));
       // `SentryWidget` is what every SDK example reaches for, and it also
       // mounts `SentryUserInteractionWidget` - which turns on a breadcrumb
-      // carrying ten ancestors' labels past a scrubber that only rewrites
-      // top-level strings, and a transaction per tap at `tracesSampleRate`
+      // carrying ten ancestors' labels one level deeper than the scrubber
+      // reaches, and a transaction per tap at `tracesSampleRate`
       // 1.0. `options.dart` pins both flags off; this is the other half of
       // that, and it is a one-word edit away from being undone.
       expect(find.byType(SentryWidget), findsNothing);

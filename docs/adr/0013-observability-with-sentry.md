@@ -967,8 +967,8 @@ started.
 
 9.30.1 pinned `jni` to 0.14.2 exactly, which moved `path_provider_android`
 from 2.3.1 to 2.2.23 and dropped `jni_flutter`. 10.10.0 asks for `jni: ^1.1.0`
-and gets 1.3.0; `path_provider_android` can go back to 2.3.x now, and has not
-been moved in the same change.
+and gets 1.3.0. **Amended 2026-12-30, #845:** `path_provider_android` is back
+on 2.3.2, with `jni_flutter` 1.1.1, which is Android only.
 
 The code was written so that 10 would be close to a version bump, and it was.
 What the move changed in the app:
@@ -976,7 +976,8 @@ What the move changed in the app:
 - **`traceLifecycle` is set to `static`.** 10 sends each span as it finishes by
   default, and in that mode `Sentry.startTransaction` and `startChild` do
   nothing - and every span the app makes goes through those two. Moving to
-  `Sentry.startSpan` is a task of its own.
+  `Sentry.startSpan` waits on #843: on Android, iOS and macOS a streamed span
+  carries no user, so the user counts would lose those three platforms.
 - **`enableLogs` is gone**: 10 always sends Sentry Logs.
 - `beforeSendLog` takes a `Hint`, as does `beforeSendMetric`, which only the
   tests set; and the logger's methods return nothing, so `_reportKept` no
@@ -1026,8 +1027,11 @@ What else it changed:
   sentry-native 0.17.8 from 0.16.6.
 
 10 also has `SentryFlutter.replay` - start, stop, pause and resume a recording
-without a restart. The replay switch still restarts the SDK; moving it onto
-those is a task of its own.
+without a restart. **Amended 2026-12-30, #844:** it cannot stand in for the
+restart, and the replay switch keeps it. Android starts replay again at every
+new session, so a `stop` does not hold; a buffer started while the error rate
+is zero is never sent; and starting with a rate above zero and stopping at once
+records the first moments with the switch off.
 
 ### 8. Sampling
 
@@ -1260,8 +1264,10 @@ continuous profiler that is experimental and covers the same two.
   needs `libjvm.so` and named the runner's JDK folder as its RUNPATH, and the
   Windows one imports `jvm.dll`. `check_linux_abi.sh` and
   `windows_smoke_test.ps1` refuse it, and require `libsentry.so` and
-  `sentry.dll`, which nothing else checked once the crash handler program was
-  gone (#846).
+  `sentry.dll` (#846). On Linux the crash handler program the check required
+  had stood for sentry-native until #841 removed it. On Windows nothing had
+  ever checked for either, and the executable does not import `sentry.dll`:
+  the Dart side opens it at run time.
 - **The Linux runner needs libcurl headers.** `sentry_flutter` builds
   sentry-native from source during `flutter build linux`, where libcurl is its
   transport (`find_package(CURL REQUIRED)`). Without it the CMake configure

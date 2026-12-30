@@ -426,7 +426,8 @@ programs_bundle sentry-elsewhere
 mkdir -p "$PROGRAMS/bin"
 mv "$PROGRAMS/lib/libsentry.so" "$PROGRAMS/bin/"
 expect_red "libsentry.so outside lib/ is refused as missing" \
-  "lib/libsentry.so is missing from the bundle" -- 2.72.4 "$ON_FLOOR"
+  "lib/libsentry.so is missing from the bundle" "needs GLIBC_2.38" \
+  -- 2.72.4 "$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
 for place in lib/libdartjni.so bin/libdartjni.so; do
   programs_bundle "dartjni-${place%%/*}"
   elf "$PROGRAMS/$place" 644

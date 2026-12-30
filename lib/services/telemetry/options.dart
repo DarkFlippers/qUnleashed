@@ -116,7 +116,7 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   // events under load - the same argument that holds `sessionSampleRate` at
   // zero below, and it would be strange to make it there and not here.
   //
-  // The breadcrumb half is reversible: teach `_scrubbedValues` to walk the
+  // The breadcrumb half is reversible: teach `_scrubValue` to descend a
   // second level and it becomes safe to switch back on. §4's title
   // is "Breadcrumbs come from flipperlib only", so that is an ADR amendment
   // and not just a code change.

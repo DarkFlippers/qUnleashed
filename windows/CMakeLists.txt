@@ -175,10 +175,10 @@ endif()
 
 # No JDK is looked for. `jni`, which sentry_flutter uses on Android alone,
 # builds a desktop library when CMake finds one, and nothing in the app loads
-# it. It cannot load anyway on a computer without Java: the Windows one imports jvm.dll. Turned off here,
-# so that whether the build machine has a JDK - the x64 Linux runner image
-# does - does not decide what ships. windows_smoke_test.ps1 refuses
-# an install that has it. #847
+# it. It could not load anyway on a computer without Java: it imports jvm.dll.
+# Turned off here so that whether the build machine has a JDK - the Windows
+# runner image does - does not decide what ships. windows_smoke_test.ps1
+# refuses an install that has it. #847
 set(CMAKE_DISABLE_FIND_PACKAGE_JNI TRUE)
 
 # Generated plugin build rules, which manage building the plugins and adding

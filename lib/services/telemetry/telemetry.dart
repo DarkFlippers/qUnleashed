@@ -241,8 +241,9 @@ class Telemetry {
   /// wrapper would also have switched on a second breadcrumb source §4 does
   /// not have, and a `ui.action.click` transaction per tap at
   /// `tracesSampleRate: 1.0`. The breadcrumb carries a ten-deep list of
-  /// ancestor labels, and `scrubEvent` rewrites top-level strings only, so
-  /// `/ext` paths and file names in a `ValueKey` would have left unscrubbed.
+  /// ancestor labels as a list of maps, one level deeper than `scrubEvent`
+  /// reaches, so `/ext` paths and file names in a `ValueKey` would have left
+  /// unscrubbed.
   /// `options.dart` pins both flags off so a later swap back to `SentryWidget`
   /// fails a diff rather than reopening that quietly.
   ///

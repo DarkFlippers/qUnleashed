@@ -108,8 +108,9 @@ function Assert-Installed([string]$Step) {
     # The executable, the snapshot without which it exits with no window, the
     # engine, the MSVC runtime, crash reporting, the marker that lets it update
     # itself, and the uninstaller. sentry.dll is named because nothing else
-    # would miss it: since sentry_flutter 10 no crash handler program ships
-    # beside it (#846).
+    # would miss it: the executable does not import it - the Dart side opens
+    # it at run time - so an install without it starts and reports no crash
+    # (#846).
     foreach ($file in @("qunleashed.exe", "data\app.so", "flutter_windows.dll", "vcruntime140.dll", "sentry.dll", ".qunleashed-installation", "unins000.exe")) {
         if (-not (Test-Path (Join-Path $InstallDir $file))) {
             throw "${Step}: no $file in $InstallDir."
