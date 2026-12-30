@@ -1,4 +1,4 @@
-// Stand-ins for `file_picker`, and the channel a folder pick talks to.
+// Stand-ins for `file_picker`, and the channels a pick talks to.
 //
 // Four files each set the picker to a one-method fake before this, spelling
 // out the plugin's thirteen-parameter `pickFiles` signature four times and
@@ -19,7 +19,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// The channel `file_picker` registers, which a folder pick goes to on Android.
+/// The channel `file_picker` registers, which a pick goes to on Android.
 ///
 /// A test-side copy of a name the *plugin* owns, deliberately not imported
 /// from `lib/`: a test that asserts the shim talks on this channel would
@@ -84,12 +84,34 @@ void answerFolderPick({
   );
 }
 
+/// Answers a file pick on Android, as the plugin does when it is told not to
+/// copy: with each document's address in place of a path. Every call is appended
+/// to [calls], which is where a test sees what it was told.
+///
+/// [picked] is an address and a name for each, and null for a cancel.
+void answerFilePick(List<(String, String)>? picked, {List<MethodCall>? calls}) {
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(folderPickChannel, (call) async {
+    calls?.add(call);
+    return picked == null
+        ? null
+        : [
+            for (final (address, name) in picked)
+              {'path': address, 'name': name},
+          ];
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(folderPickChannel, null),
+  );
+}
+
 /// A file the platform returned, as the code under test sees it.
 ///
 /// `PlatformFile` is an `abstract base class`, so this extends it rather than
 /// implementing it, and `base` requires this class to be `final` in turn. Only
-/// [path] and [name] answer: production reads the first, and the second for
-/// one log line. Everything else throws, and that is the point - the bytes of
+/// [path] and [name] answer. An upload on Android reads `xFile` as well, and
+/// [answerFilePick] is for that. Everything else throws, and that is the point - the bytes of
 /// a pick are read through `readPickedFile`, which stats and reads the path
 /// itself, so a test that started reaching for them would be a regression
 /// rather than a surprise.
@@ -102,15 +124,15 @@ void answerFolderPick({
 /// that named a file locally named nothing on the runner. Handing the string
 /// back untouched is also what the plugin does with what the platform sent.
 ///
-/// `AndroidPlatformFile` from the `android_file_picker` dev dependency would
-/// also do, and would read bytes for real.
+/// `AndroidPlatformFile` from `android_file_picker` would also do, and would
+/// read bytes for real.
 final class StubPickedFile extends PlatformFile {
   StubPickedFile({required this.path, required this.name});
 
   /// A file the platform returned without a usable path.
   ///
-  /// Android reports one for a Storage Access Framework pick it could not
-  /// resolve to disk - the outcome a page reports and then forgets.
+  /// No platform the app ships on answers a single pick like this. The pages
+  /// check for it all the same.
   StubPickedFile.unusable({required this.name}) : path = null;
 
   @override
@@ -164,11 +186,7 @@ class StubFilePicker extends FilePickerPlatform {
 
   /// What `pickFiles` answers, and whose first entry `pickFile` answers.
   ///
-  /// An empty list is a cancellation - which since 12.0.0 is all it can be:
-  /// every implementation maps the channel's null to `[]`, and
-  /// `android_file_picker` 2.1.1 made a pick whose files could none of them be
-  /// read fail with `unknown_path` rather than answer empty. #354's case is a
-  /// [failure] now.
+  /// An empty list is a cancelled pick, or on Linux one the portal failed.
   final List<PlatformFile> files;
 
   /// What `saveFile` answers: where the file went, or null for a cancel.

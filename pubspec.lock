@@ -26,7 +26,7 @@ packages:
     source: hosted
     version: "14.7.0"
   android_file_picker:
-    dependency: "direct dev"
+    dependency: "direct main"
     description:
       name: android_file_picker
       sha256: "1b741285ad9a1f1e095d2e4ce54c8f27b58029f9cb5f04f735273d98f1f1ed7c"

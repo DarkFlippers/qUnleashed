@@ -370,10 +370,9 @@ void main() {
       //
       // The federated split this used to warn about has happened: 12.0.0
       // replaced `FilePickerIO` with one package per platform, so this
-      // drives `FilePickerAndroid` from `android_file_picker` - a dev
-      // dependency for this one case. If it moves again, this stops
-      // compiling, which is a loud failure on exactly the event that
-      // matters.
+      // drives `FilePickerAndroid` from `android_file_picker`. If it moves
+      // again, this stops compiling, which is a loud failure on exactly the
+      // event that matters.
       //
       // The channel is rebuilt here with the plugin's own codec, which is
       // now the default `StandardMethodCodec`: 8.x's `file_picker_io.dart`

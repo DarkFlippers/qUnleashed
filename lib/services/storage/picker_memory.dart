@@ -64,10 +64,11 @@ enum _FirstFolder { home, downloads, pictures }
 /// The desktops only. On Android and iOS `file_picker` drops
 /// `initialDirectory` for a file and a folder pick, and for a save it hands
 /// it to the platform as a URI - a `content://` tree on Android - which a
-/// filesystem path is not. A file pick there also answers with a copy in the
-/// app's cache, so the folder it was "picked from" is not one the user has
-/// ever seen. Both systems remember the last location per app on their own,
-/// which is the behaviour this file adds to the desktops.
+/// filesystem path is not. A picked file there is also read from a copy in the
+/// app's cache, the plugin's or this app's own, so the folder it was "picked
+/// from" is not one the user has ever seen. Both systems remember the last
+/// location per app on their own, which is the behaviour this file adds to the
+/// desktops.
 ///
 /// Read off `defaultTargetPlatform` rather than `Platform`, so a test can put
 /// a desktop under it.
