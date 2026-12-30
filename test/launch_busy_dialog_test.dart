@@ -70,10 +70,11 @@ void main() {
     expect(find.text(kFlipperBusyMessage, skipOffstage: false), findsNothing);
   });
 
-  // What asked for the launch can be rebuilt away while the dialog is up -
-  // `onAction` says how. A navigator lookup from its context then throws: a
-  // null check inside `Navigator.of` in the release reports, the "deactivated
-  // widget's ancestor" assertion here in debug. QUNLEASHED-2K.
+  // What asked for the launch can be replaced while the dialog is up -
+  // `launchApp`'s `onAction` says how. A navigator lookup from its context
+  // then throws: a null check inside `Navigator.of` in the release reports,
+  // the "deactivated widget's ancestor" assertion here in debug.
+  // QUNLEASHED-2K.
   testWidgets('still opens it once the card that asked is gone', (
     tester,
   ) async {

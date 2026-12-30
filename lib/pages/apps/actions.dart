@@ -70,12 +70,12 @@ Future<void> launchApp(
           actionText: kFlipperBusyAction,
           onAction: () {
             // Through the dialog's navigator, not [context]: what asked can be
-            // rebuilt away while the dialog is up - a reconnect reloads the
-            // catalog's cards, a phone turned sideways rebuilds every page
-            // under the home screen - and a navigator lookup from it throws.
-            // The dialog is on the root navigator, the app's only one, and
-            // `Navigator.of` answers a navigator's own context with itself.
-            // QUNLEASHED-2K.
+            // replaced while the dialog is up - a reconnect reloads the
+            // catalog's cards, and the screen turning between tall and wide
+            // recreates every tab page - and a navigator lookup from it throws.
+            // The dialog is on the root navigator, the app's only one, so this
+            // is the one [context] would have found; `Navigator.of` answers a
+            // navigator's own context with itself. QUNLEASHED-2K.
             final navigator = Navigator.of(dialogContext)..pop();
             openRoute(navigator.context, AppRoute.remoteControl);
           },
