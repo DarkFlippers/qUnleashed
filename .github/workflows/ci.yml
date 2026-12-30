@@ -43,6 +43,12 @@ jobs:
       - name: Test the start of the build scripts
         run: .github/scripts/build_common_test.sh
 
+      # The step above stops linux.sh at its Flutter call. This runs it to the
+      # end, so the strip and the checks after the build run before a release
+      # does (#340).
+      - name: Test the Linux build past its Flutter call
+        run: .github/scripts/build_linux_test.sh
+
       - name: Test the release checksums
         run: .github/scripts/checksums_test.sh
 
@@ -284,7 +290,8 @@ jobs:
   # Not every suite. `checksums_test.sh` calls `sha256sum`, which macOS has not
   # got, and `check_linux_abi_test.sh` is doubly out: its subject uses
   # `declare -A` and macOS still ships bash 3.2, so adding it here fails on the
-  # option rather than on anything about the guard. The rest are simply not here
+  # option rather than on anything about the guard. `build_linux_test.sh` runs
+  # that guard, so it is out too. The rest are simply not here
   # yet - `check_ffi_exports.sh` does run on a macOS build, so its suite would
   # belong.
   #

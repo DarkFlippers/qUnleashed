@@ -1192,47 +1192,6 @@ SUT_MODE=""
 SUT_BUNDLE="$BUNDLE"
 SUT_ENV=()
 
-# --- build/linux.sh hands its checks here -----------------------------------
-
-# The cases in the two sections above are worth nothing once build/linux.sh
-# stops calling these modes, or stops stopping when one refuses, and that
-# script gets past its build only at a release. Its code, not its comments,
-# with continued lines joined.
-linux_sh="$(grep -v '^[[:space:]]*#' "$REPO_ROOT/.github/scripts/build/linux.sh" |
-  awk 'sub(/\\$/, "") { line = line $0; next } { print line $0; line = "" }')"
-
-# Whole lines, so that `|| true` after one cannot pass, and in order: the
-# bundle before the strip, which is the check that fails first, and again
-# after it, which is the one a strip in place would fail.
-calls="$(grep -F '"$ABI_CHECK" --' <<<"$linux_sh" | sed 's/^[[:space:]]*//' || true)"
-# shellcheck disable=SC2016 # the script's own text, not this one's variables
-expected='"$ABI_CHECK" --check-debug-info "$BUILD_DIR"
-listed="$("$ABI_CHECK" --list-elf "$STAGE_DIR")"
-"$ABI_CHECK" --check-stripped "$STAGE_DIR"
-"$ABI_CHECK" --check-debug-info "$BUILD_DIR"'
-if [[ "$calls" == "$expected" ]]; then
-  pass "build/linux.sh checks the bundle, strips a copy, checks both"
-else
-  fail "build/linux.sh checks the bundle, strips a copy, checks both" \
-    "expected:"$'\n'"$expected"$'\n'"got:"$'\n'"$calls"
-fi
-
-# Each call above stops the build only under `set -e`.
-if grep -qE '^set -[A-Za-z]*e' <<<"$linux_sh"; then
-  pass "build/linux.sh stops when a check refuses"
-else
-  fail "build/linux.sh stops when a check refuses" "no 'set -e' in it"
-fi
-
-# --check-stripped vouches for the copy, so the copy is what gets packaged.
-# shellcheck disable=SC2016 # the script's own text, not this one's variables
-if grep -F 'build/linux_package.sh"' <<<"$linux_sh" | grep -qF '"$STAGE_DIR" "$VERSION_NAME"'; then
-  pass "build/linux.sh packages the copy it checked"
-else
-  fail "build/linux.sh packages the copy it checked" \
-    "$(grep -F 'build/linux_package.sh"' <<<"$linux_sh" || echo "no call to linux_package.sh")"
-fi
-
 # --- --print-floor, and the README that quotes it ---------------------------
 
 if ! FLOOR_OUT="$(bash "$SCRIPT" --print-floor 2>&1)"; then

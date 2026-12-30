@@ -24,13 +24,12 @@ BUILD_DIR="$ROOT_DIR/build/linux/$TARGET_ARCH/release/bundle"
 FLUTTER_BIN="$(flutter_bin)"
 
 # The checks on the ELF images are check_linux_abi.sh's, where its suite
-# drives each one. This script gets past its Flutter build only at a release -
-# build_common_test.sh starts it on every pull request and stops it there - so
-# a guard written after the build would first run on the build that publishes
-# (#340). That script needs objdump and this one strip, both checked before a
-# half-hour build.
+# drives each one, and build_linux_test.sh runs this script to the end with a
+# stand-in Flutter, objdump and strip - hence STRIP, beside the OBJDUMP that
+# script reads (#340). Both tools are checked here, before a half-hour build.
 ABI_CHECK="$ROOT_DIR/.github/scripts/check_linux_abi.sh"
-for tool in strip "${OBJDUMP:-objdump}"; do
+STRIP="${STRIP:-strip}"
+for tool in "$STRIP" "${OBJDUMP:-objdump}"; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     echo "$tool is required (binutils)." >&2
     exit 1
@@ -78,7 +77,7 @@ cp -a "$BUILD_DIR" "$STAGE_DIR"
 listed="$("$ABI_CHECK" --list-elf "$STAGE_DIR")"
 mapfile -t elf_images <<<"$listed"
 for f in "${elf_images[@]}"; do
-  strip --strip-debug "$f" \
+  "$STRIP" --strip-debug "$f" \
     || { echo "::error::strip failed on $f; refusing to package it." >&2; exit 1; }
 done
 "$ABI_CHECK" --check-stripped "$STAGE_DIR"
