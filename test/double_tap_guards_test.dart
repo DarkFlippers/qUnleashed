@@ -273,9 +273,9 @@ void main() {
       );
     });
 
-    // Counting presses of one button through one `launchApp`, which is what
-    // the five pages with a Run button all call - so the guard inside it is
-    // one guard for five pages.
+    // Counting presses of one button through one `launchApp`, which every
+    // page that launches an app calls - so the guard inside it is one guard
+    // for all of them.
     //
     // The pushed remote control is counted at the navigator, not with
     // `find.text`: two stacked remote controls would also satisfy
@@ -347,8 +347,8 @@ void main() {
 
     // Why it is keyed: Run on a *different* app is a thing a user does, and
     // the answer to it belongs to the Flipper - which says "busy" through the
-    // dialog this function shows - rather than to a dead button on three
-    // pages. Unkeyed, the second app was refused in silence for up to the
+    // dialog this function shows - rather than to a dead button on every page
+    // with one. Unkeyed, the second app was refused in silence for up to the
     // fifteen seconds appStart allows.
     testWidgets('does not block a different app launched meanwhile', (
       tester,

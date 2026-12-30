@@ -27,18 +27,19 @@ import 'data/models/category.dart';
 /// remote control - not a dead button. Unkeyed, as the first draft had it, Run
 /// was silently inert on three pages for up to fifteen seconds.
 ///
-/// A file-level variable rather than a field, because the five callers are five
-/// different pages - the catalog, the app manager, its installer, the page an
-/// incoming file opens and the Flibler project - and the gesture is as wrong
-/// across two of them as it is twice on one. The engine
+/// A file-level variable rather than a field, because the five callers are on
+/// six different pages - the catalog and an app's own page, the app manager,
+/// its installer, the page an incoming file opens and the Flibler project - and
+/// the gesture is as wrong across two of them as it is twice on one. The engine
 /// cannot hold it either: its per-alias `_actions` map serialises installs and
 /// deletes, but `launchPath` goes straight to the client without touching it.
 /// #244.
 final Set<String> _handingOverScreen = {};
 
 /// Runs [start] and hands the screen over to the remote control, which is where
-/// a launched app shows up. A Flipper that is busy gets the dedicated dialog
-/// instead of a raw error.
+/// a launched app shows up - unless the page that asked was closed meanwhile. A
+/// Flipper that is busy gets the dedicated dialog instead of a raw error, and
+/// that or a failure is said either way.
 ///
 /// [target] is what is being launched - an alias or a path - and a second call
 /// naming the same one while the first is still out does nothing.
@@ -72,7 +73,8 @@ Future<void> launchApp(
     if (!navigator.mounted) return;
     // Only while the page that asked is still open, which its cards being
     // replaced does not change. Closing it is going somewhere else, and the
-    // remote control pushed over that is not what was asked for.
+    // remote control pushed over that is not what was asked for. For a page
+    // inside a tab the route is the shell's, which never closes.
     if (page?.isActive ?? true) {
       unawaited(openRoute(navigator.context, AppRoute.remoteControl));
     }
@@ -104,10 +106,9 @@ Future<void> launchApp(
     );
   } finally {
     // Cleared even when the page has gone, so a launch started from a page the
-    // user left cannot wedge the next one. The push above is deliberately not
-    // awaited, so by here the remote control is on its way and the page that
-    // asked is no longer the one on top. On the busy path, only once the
-    // dialog has closed.
+    // user left cannot wedge the next one. Where the remote control is pushed,
+    // the push is deliberately not awaited, so by here it is on its way over
+    // the page that asked. On the busy path, only once the dialog has closed.
     _handingOverScreen.remove(target);
   }
 }

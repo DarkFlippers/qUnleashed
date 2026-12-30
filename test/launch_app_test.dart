@@ -7,12 +7,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/dialogs/action.dart';
 import 'package:qunleashed/components/navigation.dart';
 import 'package:qunleashed/pages/apps/actions.dart';
+import 'package:qunleashed/services/localization/l10n.dart';
 
 import 'fake_app_client.dart';
 import 'pump_fresh.dart';
 
 /// What `launchApp` answers - the remote control, the busy dialog or why the
-/// app did not start - once what was tapped, or the page it was on, is gone.
+/// app did not start - when what was tapped, or the page it was on, goes while
+/// the Flipper answers, and what the busy dialog's button does.
 ///
 /// Each test launches its own target: the launch guard holds one until its
 /// answer is done, the busy dialog closed included, so a test that failed with
@@ -26,11 +28,17 @@ void main() {
     );
   });
 
-  // Offstage included: a route pushed over the card, or one left under it, is
-  // offstage, and a plain `find.text` would pass on a dialog that never closed.
+  // Offstage included: what an opaque route covers is offstage, so a plain
+  // `find.text` would miss a busy dialog left open under the remote control.
+  // Any failure toast, not only the one these tests cause: a throw after the
+  // wait lands in the same `catch` and says the app did not start.
   final remoteControl = find.text('remote control', skipOffstage: false);
   final busyDialog = find.text(kFlipperBusyMessage, skipOffstage: false);
   final failure = find.textContaining('no answer', skipOffstage: false);
+  final anyFailure = find.textContaining(
+    l10n.appOpenFailed(''),
+    skipOffstage: false,
+  );
 
   Never busy() => throw rpcFailure(FlipperRpcAppSystemLockedException.new);
 
@@ -101,6 +109,7 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(remoteControl, findsOneWidget);
+      expect(anyFailure, findsNothing);
     });
 
     testWidgets('shows the busy dialog', (tester) async {
@@ -157,6 +166,7 @@ void main() {
 
       expect(find.text('home'), findsOneWidget);
       expect(remoteControl, findsNothing);
+      expect(anyFailure, findsNothing);
     });
 
     testWidgets('still shows the busy dialog', (tester) async {
@@ -239,6 +249,29 @@ void main() {
     expect(busyDialog, findsNothing);
 
     await openBusyDialog(tester);
+    expect(starts, 2);
+  });
+
+  // The same, after a failure toast: where appStart's fifteen seconds running
+  // out lands.
+  testWidgets('lets Run start the app again once it failed', (tester) async {
+    var starts = 0;
+    await pumpCard(
+      tester,
+      newCard(),
+      target: 'clock',
+      start: () async {
+        starts++;
+        throw StateError('no answer');
+      },
+    );
+
+    await tester.tap(find.text('run'));
+    await tester.pumpAndSettle();
+    expect(failure, findsOneWidget);
+    await tester.tap(find.text('run'));
+    await tester.pumpAndSettle();
+
     expect(starts, 2);
   });
 }
