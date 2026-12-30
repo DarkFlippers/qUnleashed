@@ -1,6 +1,6 @@
 # 0019. Linux ships as a .deb, an .rpm, an Arch package and an AppImage
 
-Status: Accepted (2026-12-10). Implemented: `.github/scripts/build/linux_package.sh`
+Status: Accepted (2026-12-10), amended 2026-12-30. Implemented: `.github/scripts/build/linux_package.sh`
 builds all four from the bundle `build/linux.sh` stages, and
 `linux/packaging/` holds what they add around it.
 

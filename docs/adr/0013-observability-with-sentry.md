@@ -1,7 +1,7 @@
 # 0013. Sentry is the second channel, wired into the chokepoints that exist
 
-Status: Accepted (2026-10-09), amended 2026-12-24, 2026-12-25, 2026-12-27 and
-2026-12-29.
+Status: Accepted (2026-10-09), amended 2026-12-24, 2026-12-25, 2026-12-27,
+2026-12-29 and 2026-12-30.
 **Nothing is reported until the user has answered**, in a window that blocks and
 is shown to everybody once. After an **Allow**, reports are sent automatically.
 #705.
@@ -79,9 +79,9 @@ list of ancestor widget labels that §6.2's scrubber does not reach, since
 the app keys rows with file names and `/ext` paths. It would also have added a
 `ui.action.click` transaction per tap at `tracesSampleRate: 1.0`, on all six
 platforms - the same envelope pressure this document uses to justify
-`sessionSampleRate: 0`. Both
-flags are pinned off in `options.dart` so a later swap back to `SentryWidget`
-costs a failing diff rather than reopening either quietly.
+`sessionSampleRate: 0`. Both flags are pinned off in `options.dart` so a later
+swap back to `SentryWidget` costs a failing diff rather than reopening either
+quietly.
 
 **Metrics are wired, as two counters.** §2's USB row is one, and its
 `classifyConnectError` row the other: a kind the classifier knows becomes
