@@ -33,8 +33,9 @@
 # those the artifact states its own requirement. Different evidence from the
 # GLib check, and neither substitutes for the other. The same pass refuses a
 # bundle with a program that not everyone may execute - the user who starts
-# the app may not be able to start it, floor or not (#625) - or with a link,
-# which can ship dangling.
+# the app may not be able to start it, floor or not (#625) - with a link,
+# which can ship dangling, or without a library it has to carry or with one
+# it must not (#846, #847).
 #
 # Every refusal here fails the build. The modes that run in auto-release.yml
 # never run on a pull request, so a `::warning::` would be an annotation on an
@@ -115,6 +116,25 @@ declare -A MAX_SYMBOL_VERSION=(
 # exactly it. `OPENSSL_*` is the same shape still waiting - wanting OpenSSL 3.2
 # on a machine with 3.0.2 is #280 again, exactly.
 declare -A UNRULED_FAMILIES=([GCC]=1)
+
+# --- what the bundle carries ------------------------------------------------
+
+# Libraries the bundle has to carry in lib/, and libraries it must not carry
+# anywhere, by name.
+#
+# libsentry.so is native crash reporting. sentry_flutter 9's crash handler was
+# required here by name, and it stood for the whole of sentry-native. 10 uses
+# Breakpad, which has no program (#841), so a build that lost sentry-native
+# would ship without crash reporting and pass every other check. #846
+#
+# libdartjni.so is `jni`'s desktop library, and nothing in the app loads it:
+# sentry_flutter uses `jni` on Android alone. `jni` builds it when CMake finds
+# a JDK, and then it needs libjvm.so, which a machine without Java does not
+# have, and names the build machine's JDK folder as its RUNPATH. Both were true
+# of 0.20.1-dev.121680. linux/CMakeLists.txt tells CMake not to look for a JDK;
+# this is what notices when that stops working. #847
+REQUIRED_LIBRARIES=(libsentry.so)
+REFUSED_LIBRARIES=(libdartjni.so)
 
 # The build image must be a numbered Ubuntu, and this is the file that says so.
 # Here rather than in lint_workflows.sh because the pin and MAX_GLIB are two
@@ -394,6 +414,20 @@ check_artifact() {
     "The bundle layout changed; this guard would check almost nothing." \
     "Fix its find before trusting a green build."
 
+  local name library
+  for name in "${REQUIRED_LIBRARIES[@]}"; do
+    [[ -f "$bundle/lib/$name" ]] || fault \
+      "lib/$name is missing from the bundle. See REQUIRED_LIBRARIES in this" \
+      "script for what it is and why its absence would otherwise go unseen."
+  done
+  for name in "${REFUSED_LIBRARIES[@]}"; do
+    for library in "${libraries[@]}"; do
+      [[ "${library##*/}" != "$name" ]] || fault \
+        "${library#"$bundle"/} is in the bundle and must not be. See" \
+        "REFUSED_LIBRARIES in this script for why."
+    done
+  done
+
   # The mode, not `-x`: that asks whether whoever runs this guard may execute
   # the file, and root may whenever anyone may. What ships is the mode, and
   # the user who starts the app is not always the file's owner - a package
@@ -582,8 +616,9 @@ esac
 
 ((failures == 0)) || die \
   "The Linux build would not start on the floor this project supports, a" \
-  "program the app starts may not start, or it holds a link - the faults" \
-  "above say which." \
-  "See the header of this script, #280 and #625."
+  "program the app starts may not start, it holds a link, or it lacks a" \
+  "library it has to carry or holds one it must not - the faults above say" \
+  "which." \
+  "See the header of this script, #280, #625, #846 and #847."
 
 echo "Linux ABI floor holds."

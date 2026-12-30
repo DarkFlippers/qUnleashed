@@ -81,9 +81,11 @@ DFU mode; and libudev, which watches for a Flipper being plugged in.
   `xdg-desktop-portal`, the only way the file picker opens a dialog. The
   portal's backend, which draws it, comes with the desktop.
 
-`lib/libdartjni.so` asks for `libjvm.so` and `libjawt.so`. It comes with
+`lib/libdartjni.so` asked for `libjvm.so` and `libjawt.so`. It came with
 `sentry_flutter`'s `jni`, is loaded only when Java is used, and never is on
-Linux, so neither is a dependency.
+Linux, so neither was a dependency. **Amended 2026-12-30, #847:** it is no
+longer built for Linux at all - `linux/CMakeLists.txt` tells CMake not to look
+for a JDK - and `check_linux_abi.sh` refuses a bundle that has it.
 
 ### 4. The udev rule grants the session, not a group
 

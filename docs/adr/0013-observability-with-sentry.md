@@ -1253,9 +1253,15 @@ continuous profiler that is experimental and covers the same two.
 - **A JDK was required on the Windows runner**, not merely to be verified.
   `sentry_flutter` 9 pinned `jni` to 0.14.2, whose Windows CMake target made
   `find_package(JNI)` required; without one the configure step failed before
-  anything compiled. 1.3.0, which 10 brings, only looks for one. The job still
-  pins Temurin 17, as the Android one does, so the bundle does not depend on
-  whether the image has one.
+  anything compiled. 1.3.0, which 10 brings, only looks for one, and builds
+  its desktop library only when it finds one. **Amended 2026-12-30, #847:**
+  neither desktop job sets one up any more, and CMake is told not to look, so
+  that library is never built: nothing on the desktop loads it, the Linux one
+  needs `libjvm.so` and named the runner's JDK folder as its RUNPATH, and the
+  Windows one imports `jvm.dll`. `check_linux_abi.sh` and
+  `windows_smoke_test.ps1` refuse it, and require `libsentry.so` and
+  `sentry.dll`, which nothing else checked once the crash handler program was
+  gone (#846).
 - **The Linux runner needs libcurl headers.** `sentry_flutter` builds
   sentry-native from source during `flutter build linux`, where libcurl is its
   transport (`find_package(CURL REQUIRED)`). Without it the CMake configure
