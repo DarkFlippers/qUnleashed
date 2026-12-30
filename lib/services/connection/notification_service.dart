@@ -9,6 +9,7 @@ import 'package:window_manager/window_manager.dart';
 import '../guarded.dart';
 import '../localization/l10n.dart';
 import '../notifications/notification_center.dart';
+import '../notifications/push_service.dart';
 import '../permissions/center.dart';
 import '../permissions/permission.dart';
 import 'link_service.dart';
@@ -25,16 +26,27 @@ class ConnectionNotificationService
     with WidgetsBindingObserver, WindowListener {
   static final ConnectionNotificationService instance =
       ConnectionNotificationService._();
-  ConnectionNotificationService._({bool? isDesktop, bool? isIOS})
-    : _isDesktop =
-          isDesktop ??
-          (Platform.isMacOS || Platform.isWindows || Platform.isLinux),
-      _isIOS = isIOS ?? Platform.isIOS;
+  ConnectionNotificationService._({
+    bool? isDesktop,
+    bool? isIOS,
+    bool? startsNotificationCenter,
+  }) : _isDesktop =
+           isDesktop ??
+           (Platform.isMacOS || Platform.isWindows || Platform.isLinux),
+       _isIOS = isIOS ?? Platform.isIOS,
+       _startsNotificationCenter =
+           startsNotificationCenter ?? !PushService.isSupported;
 
   /// A service of its own that takes this machine for a phone.
   @visibleForTesting
-  factory ConnectionNotificationService.forTest({bool isIOS = false}) =>
-      ConnectionNotificationService._(isDesktop: false, isIOS: isIOS);
+  factory ConnectionNotificationService.forTest({
+    bool isIOS = false,
+    bool startsNotificationCenter = false,
+  }) => ConnectionNotificationService._(
+    isDesktop: false,
+    isIOS: isIOS,
+    startsNotificationCenter: startsNotificationCenter,
+  );
 
   static const int _notificationId = 2001;
   static const _channelId = 'connection_errors';
@@ -81,6 +93,14 @@ class ConnectionNotificationService
   final bool _isDesktop;
   final bool _isIOS;
 
+  /// Whether [start] brings [NotificationCenter] up, for want of anyone else.
+  ///
+  /// Where push runs, `PushService.start` does, and it has to be the one: it
+  /// passes the tap handler, and the center keeps the settings of its first
+  /// caller only. Where push does not run, on Windows and Linux, nothing else
+  /// would, and every post stopped at `isReady` without a word. #865.
+  final bool _startsNotificationCenter;
+
   /// The notification permission, read at post time and not cached here.
   ///
   /// `PermissionCenter` is the one store for this, and reading it rather than
@@ -116,6 +136,12 @@ class ConnectionNotificationService
     // A home-screen widget can have connected it before the app was opened.
     _device = client.connectedDevice;
     _sub = client.connectionStream.listen(_onState);
+
+    // Last, so that a failure here costs the notification and not the rest of
+    // [start].
+    if (_startsNotificationCenter) {
+      await NotificationCenter.instance.initialize();
+    }
   }
 
   void stop() {

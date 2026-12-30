@@ -125,7 +125,7 @@ class FakeForegroundTask extends FlutterForegroundTaskPlatform {
 
 /// The states of one link, in the pairs flipperlib sends them in: the list of
 /// sessions and the state of the one in front.
-extension on FakeDialClient {
+extension LinkStates on FakeDialClient {
   void up(FlipperDevice device) => _report(device, connected: true);
 
   /// The link dropped and flipperlib is trying to get it back.
