@@ -6983,6 +6983,19 @@
     }
   },
 
+  "fmPickUnreadable": "{count, plural, one{{names} could not be read, so it was not uploaded.} other{{count} files could not be read, so they were not uploaded: {names}}}",
+  "@fmPickUnreadable": {
+    "description": "Shown on Android after the user chose files to upload in the system's file picker, when some of them could not be read - a file in a cloud app while there is no internet, for example. Alone when none could be read; otherwise as a second line under the result of uploading the rest. {names} is one file name, or up to three separated by commas, with an ellipsis after them when there are more.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+
   "fmDragFiles": "{count, plural, one{1 file} other{{count} files}}",
   "@fmDragFiles": {
     "description": "Label under the icons while several selected files are dragged out of the app.",

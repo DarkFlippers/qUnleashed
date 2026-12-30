@@ -9,6 +9,7 @@ import 'package:window_manager/window_manager.dart';
 import '../guarded.dart';
 import '../localization/l10n.dart';
 import '../notifications/notification_center.dart';
+import '../notifications/push_service.dart';
 import '../permissions/center.dart';
 import '../permissions/permission.dart';
 import 'link_service.dart';
@@ -20,21 +21,35 @@ import 'link_service.dart';
 /// back, and one that comes back is nothing to report (#805). iOS is the
 /// exception, and [_onState] says why. What the app does after that, waiting
 /// for the Flipper to come in range, can take any time, so the notification
-/// does not wait for it and is taken down again when the link is up.
+/// does not wait for it and is taken down again when the link is up. Windows
+/// keeps it in the Action Center all the same: cancelling there removes a
+/// notification only for an app with a package identity, and the installed
+/// app has none.
 class ConnectionNotificationService
     with WidgetsBindingObserver, WindowListener {
   static final ConnectionNotificationService instance =
       ConnectionNotificationService._();
-  ConnectionNotificationService._({bool? isDesktop, bool? isIOS})
-    : _isDesktop =
-          isDesktop ??
-          (Platform.isMacOS || Platform.isWindows || Platform.isLinux),
-      _isIOS = isIOS ?? Platform.isIOS;
+  ConnectionNotificationService._({
+    bool? isDesktop,
+    bool? isIOS,
+    bool? pushRuns,
+  }) : _isDesktop =
+           isDesktop ??
+           (Platform.isMacOS || Platform.isWindows || Platform.isLinux),
+       _isIOS = isIOS ?? Platform.isIOS,
+       _pushRuns = pushRuns ?? PushService.isSupported;
 
-  /// A service of its own that takes this machine for a phone.
+  /// A service of its own, on a phone unless [isDesktop], where push runs: it
+  /// leaves [NotificationCenter] alone, so a test brings it up itself.
   @visibleForTesting
-  factory ConnectionNotificationService.forTest({bool isIOS = false}) =>
-      ConnectionNotificationService._(isDesktop: false, isIOS: isIOS);
+  factory ConnectionNotificationService.forTest({
+    bool isIOS = false,
+    bool isDesktop = false,
+  }) => ConnectionNotificationService._(
+    isDesktop: isDesktop,
+    isIOS: isIOS,
+    pushRuns: true,
+  );
 
   static const int _notificationId = 2001;
   static const _channelId = 'connection_errors';
@@ -81,6 +96,8 @@ class ConnectionNotificationService
   final bool _isDesktop;
   final bool _isIOS;
 
+  final bool _pushRuns;
+
   /// The notification permission, read at post time and not cached here.
   ///
   /// `PermissionCenter` is the one store for this, and reading it rather than
@@ -116,6 +133,16 @@ class ConnectionNotificationService
     // A home-screen widget can have connected it before the app was opened.
     _device = client.connectedDevice;
     _sub = client.connectionStream.listen(_onState);
+
+    // Where push runs, `PushService.start` brings the center up, and it has to
+    // be the one: it passes the tap handler, and the center keeps the settings
+    // of its first caller only. It gets there only once Firebase is up, so
+    // where Firebase fails, as on a checkout without secrets, nothing brings
+    // the center up and nothing is posted. Where push does not run, on Windows
+    // and Linux, this does. #865. A throw here reaches bootstrap's `guarded`.
+    if (!_pushRuns) {
+      await NotificationCenter.instance.initialize();
+    }
   }
 
   void stop() {

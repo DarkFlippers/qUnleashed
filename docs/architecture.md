@@ -293,7 +293,8 @@ metrics the app emits.
 `KeyWidgetStore.kt`, `WidgetSettings.kt`. "Open with" and "Share" from other
 apps come in through `incoming/OpenFileActivity.kt`; `CopyFileService.kt` holds
 the right to the file while `IncomingFileChannel.kt` copies it, and
-`lib/services/incoming_file/` takes it from there (#737).
+`lib/services/incoming_file/` takes it from there (#737). The same channel
+copies the documents picked for an upload (#354).
 
 **iOS** (`ios/Runner/`): `AppDelegate.swift`, `SceneDelegate.swift`, and
 `FolderPicker.swift`, the folder picker behind
@@ -388,7 +389,7 @@ them. It keeps upstream's style, so `flutter analyze` excludes it, and
 | `flutter_html`, `flutter_html_table`, `markdown` | rendering descriptions and changelogs |
 | `flutter_map`, `geolocator` | the map |
 | `window_manager` | desktop window |
-| `file_picker`, `path_provider`, `share_plus`, `pasteboard` | files and sharing |
+| `file_picker`, `android_file_picker`, `path_provider`, `share_plus`, `pasteboard` | files and sharing |
 | `flutter_svg`, `diffutil_dart`, `permission_handler`, `url_launcher`, `device_info_plus`, `package_info_plus` | the rest |
 | `logger`, `logging` | both are imported by exactly one file, `lib/services/logging.dart`; the project's own `LogService` is built on top of them |
 | `sentry_flutter` | pinned to 10.10.0, imported only under `lib/services/telemetry/`, and that is enforced by a ratchet; ADR 0013 §7 has what the move to 10 changed |

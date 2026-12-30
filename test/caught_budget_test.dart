@@ -303,10 +303,10 @@ import 'ratchet.dart';
 /// swallowed it; the shim's own call sees it, so a refused tree URI on Android
 /// is as reportable as the file pick's. The desktop refusals are unchanged.
 ///
-/// The file browser's new line is the other half of #354: a multi-select that
-/// came back with none of the chosen files, which used to return silently
-/// beside the cancellation. Why those two are separable, and what is left of
-/// the issue, is in `_uploadFromPath` beside the code.
+/// The file browser's new line was the other half of #354: a pick that came
+/// back with none of the chosen files, which used to return silently beside the
+/// cancellation. It is gone since: files that could not be read are the
+/// forty-ninth in `services`.
 ///
 /// **The fourth is `icon.dart`'s** - *a raster the engine refused*, in
 /// `_RasterIconCache._keepOnce`, which both recorders go through. Rasterizing
@@ -587,8 +587,14 @@ import 'ratchet.dart';
 /// left damaged, and the message on screen does not say so: the editor says
 /// only why the save failed, and the map does not say even that. By the type of
 /// the error, at most twice per failed save.
+///
+/// The forty-ninth is `PickedFiles.open`, for files picked for an upload that
+/// Android would not let the app read (#354). The message on screen names them
+/// and cannot say why; the line has the types of the causes and how many of the
+/// chosen files it was, and no names. Once per pick, and for a document that
+/// never comes as well.
 const Map<String, int> kBudget = {
-  'services': 48,
+  'services': 49,
   // `_openSetupWindow` unable to tell what the Windows download should do -
   // the uninstall entry or the build's own version would not read - so the
   // download runs the app, as it did before the setup window existed, instead

@@ -472,6 +472,18 @@ void main() {
     expect(rows, isEmpty);
   });
 
+  // Such a row stands for what the folder does not list yet, and a file has to
+  // be listed to be downloaded.
+  test('a file that is downloaded has no row of its own', () async {
+    flipper.files['/ext/x.sub'] = 'x';
+    List<RemoteEntry>? rows;
+    flipper.troubles['read /ext/x.sub'] = [(_, _) async => rows = ctrl.entries];
+
+    final file = RemoteEntry(path: '/ext/x.sub', size: 1, isDir: false);
+    await ctrl.downloadEntriesTo([file], destDir: local.path);
+    expect(rows, isEmpty);
+  });
+
   test('a file sent under another name has one row, with that name', () async {
     onComputer(['x.sub']);
     flipper.files['/ext/x.sub'] = 'old';

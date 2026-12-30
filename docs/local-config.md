@@ -24,8 +24,9 @@ already there alone. On Windows, run it in Git Bash.
 
 With the placeholders the app runs. It does without:
 
-- **Push notifications, and the one about a lost connection.** Settings →
-  Notifications says that the build is not signed for push.
+- **Push notifications, and on Android, iOS and macOS the one about a lost
+  connection.** Settings → Notifications says that the build is not signed
+  for push.
 - **The map's own background.** The other map sources need no key, or one that
   you type in.
 - **Building an app from its source on the build server.**

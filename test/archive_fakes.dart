@@ -318,16 +318,7 @@ Main contentsOf(String body) => Main(
 
 /// A device whose storage holds one file, `notes.txt`, and nothing else.
 ///
-/// Enough to mount `FileManagerPage` and see that it is still standing, which
-/// is what the two pick tests need it for - `unguarded_pick_test.dart` for a
-/// refused pick and `dropped_pick_test.dart` for one that came back empty.
-///
-/// Shared at the second file rather than the third, which is not what
-/// `ratchet.dart`'s rule says and is not that rule's subject either: it is
-/// about extracting a *predicate* two ratchets happen to agree on today, where
-/// pulling it out early fixes the wrong shape. This is a fixture, and two
-/// copies of a fake whose `framesFor` has to match a submodule's signatures
-/// drift silently - which is the argument the mixin above it was extracted on.
+/// Enough to mount `FileManagerPage` and see that it is still standing.
 class ListingFlipper with FlipperRpcFake, ArchiveRpcFake {
   @override
   List<Main> framesFor(Main request) => request.hasStorageListRequest()

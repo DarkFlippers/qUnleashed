@@ -4,6 +4,7 @@ import '../../../components/sensitive_surface.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../services/guarded.dart';
 import '../../../services/logging.dart';
+import '../../../services/incoming_file/picked.dart';
 
 import 'dart:typed_data';
 
@@ -97,6 +98,16 @@ class _FileManagerPageState extends State<FileManagerPage>
     );
     _ctrl.addListener(_dropGone);
     _ctrl.refresh();
+  }
+
+  /// Taken early, because an upload goes on when the page is closed, and how it
+  /// went is said all the same.
+  late OverlayState _overlay;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _overlay = Overlay.of(context, rootOverlay: true);
   }
 
   @override
@@ -423,18 +434,31 @@ class _FileManagerPageState extends State<FileManagerPage>
     return false;
   }
 
-  void _notifyCancelled(FlipperCancelledException e, {int unreadable = 0}) {
-    final message = _withUnreadable(_cancelledMessage(e), unreadable);
-    if (message.isEmpty) return;
-    context.showNotification(message, type: QNotificationType.warning);
-  }
+  void _notifyCancelled(FlipperCancelledException e, {String? leftOut}) =>
+      _say(_cancelledMessage(e), QNotificationType.warning, leftOut: leftOut);
 
   /// Null when the firmware never acknowledged the cancel: the transfer
   /// leaves the screen, but nothing claims it stopped.
   String? _cancelledMessage(FlipperCancelledException e) =>
-      _ctrl.cancelAcknowledged(e) ? context.l10n.fmTransferCancelled : null;
+      _ctrl.cancelAcknowledged(e) ? l10nGlobal.fmTransferCancelled : null;
 
   ConflictResolver get _askReplace => ReplaceFilesDialog.resolver(context);
+
+  /// Says [message], and [leftOut] under it: one notification shows at a time,
+  /// so a second would close the first. The names in [leftOut] are nowhere else,
+  /// so there is time to read them.
+  void _say(String? message, QNotificationType type, {String? leftOut}) {
+    final text = [?message, ?leftOut].join('\n');
+    if (text.isEmpty || !_overlay.mounted) return;
+    QNotification.showOn(
+      _overlay,
+      message: text,
+      type: type,
+      duration: leftOut == null
+          ? QNotification.defaultDuration
+          : const Duration(seconds: 6),
+    );
+  }
 
   Future<bool> _indexFapIcon(RemoteEntry e, {bool silent = false}) async {
     final remotePath = e.path;
@@ -697,18 +721,11 @@ class _FileManagerPageState extends State<FileManagerPage>
     }
   }
 
-  /// Picks files and uploads them, reporting a refused pick.
+  /// Picks files and uploads them, and says which could not be read.
   ///
-  /// **Reached through `guarded`, not a bare call**, like `_onEntryTap` and
-  /// `_openFile` on this page. The pick catches for itself now, but the upload
-  /// behind it does not: `_upload` catches only `FlipperCancelledException`,
-  /// and `uploadLocal`'s planning pass stats every chosen path and lists the
-  /// folder with nothing around either. A cache copy evicted between the pick
-  /// and the stat - the same provider misbehaviour that produced
-  /// QUNLEASHED-K's `unknown_path` - rejects out of here, and from a bare call
-  /// that reaches the zone as a fatal naming nothing.
-  ///
-  /// `dropped_future_guard_test.dart` fails on one.
+  /// **Reached through `guarded`, not a bare call**: `_upload` shows a failure
+  /// and rethrows it, and `guarded` is what records it.
+  /// `dropped_future_guard_test.dart` fails on a bare one.
   Future<void> _uploadFromPath() async {
     // Not `setState`: the sheet this is tapped in is gone, so there is no
     // control to disable.
@@ -721,63 +738,58 @@ class _FileManagerPageState extends State<FileManagerPage>
       if (!mounted) return;
       // `pickFiles`, which picks several: this is the one surface that means
       // it.
-      picked = await FilePicker.pickFiles(initialDirectory: start);
+      picked = await FilePicker.pickFiles(
+        initialDirectory: start,
+        androidOptions: pickedAsTheyAre,
+      );
     } catch (e, st) {
       // The pick rejects rather than answering, and this is reached from a
       // `ListTile.onTap` - so before this catch the rejection had no listener
       // anywhere, reached the zone as a fatal uncaught error, and the app died
       // behind the picker the user was still looking at.
       //
-      // QUNLEASHED-K was Android's `unknown_path`: `FileUtils.openFileStream`
-      // answered null for the chosen item, so the delegate failed the whole
-      // call.
-      //
-      // **#354's case now arrives here too, and that is upstream's doing.**
-      // It used to be a success carrying no files, which read as a cancel;
-      // `android_file_picker` 2.1.1 changed `handleFileResult` to answer
-      // `unknown_path` when none of the chosen files can be read, so a pick
-      // the platform emptied is a rejection and this catch reports it. The
-      // sentence a user sees is the one #354 asked for, by a different route.
-      //
-      // A *partial* drop is still not answered and cannot be from this side:
-      // the chosen count never crosses the method channel, so nothing here can
-      // subtract. #354 keeps that half, which wants the delegate to report
-      // selected-versus-returned.
-      _pickFailed('the file pick failed: ${LogService.describe(e, st)}');
+      // QUNLEASHED-K was Android's `unknown_path`: the plugin could copy none
+      // of the chosen files. With [pickedAsTheyAre] it copies none, and
+      // [PickedFiles] finds out what cannot be read. iOS still fails here when
+      // none could be loaded.
+      LogService.caught(
+        '[FileManager] the file pick failed: ${LogService.describe(e, st)}',
+      );
+      if (mounted) {
+        context.showNotification(
+          context.l10n.commonPickFailed,
+          type: QNotificationType.error,
+        );
+      }
       return;
     } finally {
       _pickingFiles = false;
     }
-    // Empty is the cancellation, and in 13.x it is only that. Every
-    // implementation maps the channel's null to `[]`, and on Android nothing
-    // else can produce an empty list any more - `handleFileResult` errors
-    // instead, which is the previous branch's business. So returning here is
-    // not the silence #354 was about.
+    // Empty is a cancelled pick. On Linux it can also be one the desktop's
+    // portal failed: the plugin answers both the same.
     if (picked.isEmpty) return;
-    final paths = [
-      for (final file in picked)
-        if (file.path != null) file.path!,
-    ];
-    if (paths.isNotEmpty) {
-      await rememberPickedFile(PickerPlace.disk, paths.first);
+    final files = await PickedFiles.open(picked);
+    try {
+      await rememberPickedFile(PickerPlace.disk, files.paths.firstOrNull);
+      await _upload(
+        files.paths,
+        into: into,
+        leftOut: _unreadablePicks(files.unreadable),
+      );
+    } finally {
+      await files.release();
     }
-    await _upload(paths, into: into, skipped: picked.length - paths.length);
   }
 
-  /// Records [line] and tells the user the pick failed.
-  ///
-  /// The two ways a file pick comes back with nothing - a rejection and a
-  /// result the platform emptied - report the same way, and the shim one file
-  /// over does the same thing for the folder picks. The sentence carries no
-  /// cause, so [line] is what tells the two apart in a report.
-  void _pickFailed(String line) {
-    LogService.caught('[FileManager] $line');
-    if (mounted) {
-      context.showNotification(
-        context.l10n.commonPickFailed,
-        type: QNotificationType.error,
-      );
-    }
+  /// Which of the picked files were not uploaded, or null when all were read.
+  /// Names the first three: a card has no room for a whole folder of them.
+  String? _unreadablePicks(List<String> names) {
+    if (names.isEmpty) return null;
+    final more = names.length > 3 ? '…' : '';
+    return l10nGlobal.fmPickUnreadable(
+      names.length,
+      '${names.take(3).join(', ')}$more',
+    );
   }
 
   Future<void> _uploadFolder() async {
@@ -801,79 +813,83 @@ class _FileManagerPageState extends State<FileManagerPage>
     int unreadable, {
     required String into,
   }) async {
-    // Before the connection check: connecting would not make these readable.
-    if (paths.isEmpty) {
-      context.showNotification(
-        context.l10n.fmDropUnreadable(unreadable),
-        type: QNotificationType.error,
-      );
-      return;
-    }
-    if (!_ctrl.client.isConnected) {
+    // Not when nothing could be read: connecting would not change that.
+    if (paths.isNotEmpty && !_ctrl.client.isConnected) {
       context.showNotification(
         context.l10n.fmNotConnected,
         type: QNotificationType.error,
       );
       return;
     }
-    await _upload(paths, into: into, unreadable: unreadable);
+    await _upload(
+      paths,
+      into: into,
+      leftOut: unreadable > 0
+          ? context.l10n.fmDropUnreadable(unreadable)
+          : null,
+    );
   }
 
-  /// [message], and under it a line counting the [unreadable] dropped files:
-  /// one notification shows at a time, so a second would close the first.
-  String _withUnreadable(String? message, int unreadable) => [
-    ?message,
-    if (unreadable > 0) context.l10n.fmDropUnreadable(unreadable),
-  ].join('\n');
-
-  /// [skipped] picked files are counted as failed uploads, and [unreadable]
-  /// dropped files are counted on a line of their own.
+  /// [leftOut] is the line about files that could not be read, which are not in
+  /// [paths].
   Future<void> _upload(
     List<String> paths, {
     required String into,
-    int skipped = 0,
-    int unreadable = 0,
+    String? leftOut,
   }) async {
+    if (paths.isEmpty && leftOut != null) {
+      _say(null, QNotificationType.error, leftOut: leftOut);
+      return;
+    }
+    // Files the Flipper has already, when the page is closed and there is nobody
+    // to ask: they are left as they are, which is not an upload.
+    var unasked = 0;
     final ({int files, int failed}) result;
     try {
-      result = await _ctrl.uploadLocal(paths, into: into, resolve: _askReplace);
+      result = await _ctrl.uploadLocal(
+        paths,
+        into: into,
+        resolve: (destination, items, conflicts) async {
+          if (mounted) return _askReplace(destination, items, conflicts);
+          unasked = conflicts.length;
+          return null;
+        },
+      );
     } on FlipperCancelledException catch (e) {
       await _ctrl.refresh();
-      if (mounted) _notifyCancelled(e, unreadable: unreadable);
+      _notifyCancelled(e, leftOut: leftOut);
       return;
     } catch (e) {
       // Thrown rather than counted - a local folder that cannot be listed,
       // for one. Said here for every caller; the caller's `guarded` records
       // it.
-      if (mounted) {
-        context.showNotification(
-          _withUnreadable(
-            context.l10n.fmUploadFailedCount(paths.length + skipped, '$e'),
-            unreadable,
-          ),
-          type: QNotificationType.error,
-        );
-      }
+      _say(
+        l10nGlobal.fmUploadFailedCount(paths.length, '$e'),
+        QNotificationType.error,
+        leftOut: leftOut,
+      );
       rethrow;
     }
     await _ctrl.refresh();
-    if (!mounted) return;
-    final failures = result.failed + skipped;
     // `lastFailure` rather than `error`, which the refresh above has just
     // nulled - this line rendered "Upload failed for 1 file(s): " with an
     // empty slot for as long as the two were in that order. Reading the
     // reason after the refresh is now simply safe, rather than something
     // every call site has to remember. #110.
-    final outcome = failures > 0
-        ? context.l10n.fmUploadFailedCount(failures, _ctrl.lastFailure ?? '')
-        : context.l10n.fmUploaded(result.files);
-    context.showNotification(
-      _withUnreadable(outcome, unreadable),
-      type: failures > 0
+    final reason = result.failed > 0
+        ? _ctrl.lastFailure ?? ''
+        : l10nGlobal.fmConflictRenameTaken;
+    final failures = result.failed + unasked;
+    _say(
+      failures > 0
+          ? l10nGlobal.fmUploadFailedCount(failures, reason)
+          : l10nGlobal.fmUploaded(result.files),
+      failures > 0
           ? QNotificationType.error
-          : unreadable > 0
+          : leftOut != null
           ? QNotificationType.warning
           : QNotificationType.good,
+      leftOut: leftOut,
     );
   }
 
