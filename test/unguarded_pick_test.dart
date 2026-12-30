@@ -55,13 +55,9 @@ import 'firmware_fixture.dart';
 import 'kept_lines.dart';
 import 'picker_fakes.dart';
 
-/// The failure the plugin actually reports, and the one that shipped the bug.
-///
-/// `unknown_path` is not a pick that came back with a null path - the page
-/// handles that, and counts it as skipped. The Android delegate fails the
-/// *whole* call when `FileUtils.openFileStream` answers null for what the
-/// user chose, which is what a provider handing back no stream looks like
-/// from here.
+/// The failure that shipped the bug: Android's, when the plugin could copy none
+/// of the chosen files. An upload no longer has it make the copies (#354), so
+/// here it stands for any pick that fails.
 final _refused = PlatformException(
   code: 'unknown_path',
   message: 'Failed to retrieve path.',
@@ -115,7 +111,7 @@ void main() {
     // `describe(e, st)`, so the stack is in it and would have to be pinned
     // here too. What is asserted is the part a reader of a report needs - the
     // area, the operation, and the plugin's own code, which is the whole of
-    // what tells an unreadable file from a missing picker.
+    // what tells one failure from another.
     expect(
       keptLines.where((line) => line.contains('[FileManager]')),
       hasLength(1),

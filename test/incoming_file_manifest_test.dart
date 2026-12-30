@@ -59,10 +59,16 @@ void main() {
 
   test('a file is read through the app that has it', () {
     // Never `file`: read with this app's rights, it could be this app's own.
-    // A shared one passes no filter, so the copy looks again.
+    // A shared one passes no filter, and neither does a picked one, so each copy
+    // looks again.
+    final channel = File('${_kotlin}IncomingFileChannel.kt').readAsStringSync();
     expect(
-      File('${_kotlin}IncomingFileChannel.kt').readAsStringSync(),
+      channel,
       contains('if (uri.scheme != ContentResolver.SCHEME_CONTENT) return'),
+    );
+    expect(
+      channel,
+      contains('if (document.scheme != ContentResolver.SCHEME_CONTENT) throw'),
     );
     for (final filter in filtersFor('VIEW')) {
       expect(values(filter, 'scheme'), {'content'});
@@ -144,6 +150,18 @@ void main() {
     );
   });
 
+  // Its name is what the file will be called on the Flipper, so it is the
+  // document's own, and must not lead out of the copy's folder. Cut short, it
+  // would be uploaded as if it were whole.
+  test('a picked document is copied whole, under its own name', () {
+    final channel = File('${_kotlin}IncomingFileChannel.kt').readAsStringSync();
+    expect(channel, contains('File(folder, File(name).name)'));
+    expect(
+      channel,
+      contains('write(context, document, target, Long.MAX_VALUE)'),
+    );
+  });
+
   test('both sides stop at the same size', () {
     final limit = RegExp(
       r'MAX_BYTES = (\d+)L \* 1024 \* 1024',
@@ -159,10 +177,12 @@ void main() {
       'arrived',
       'name',
       'copy',
+      'copyPicked',
       'error',
       'tooLarge',
       'maxBytes',
       'cause',
+      'uri',
     ]) {
       expect(kotlin, contains('"$word"'));
       expect(

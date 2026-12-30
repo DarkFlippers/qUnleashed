@@ -9,7 +9,8 @@ import '../guarded.dart';
 import '../logging.dart';
 
 /// Files another app opened or shared with this one: the Dart half of
-/// `IncomingFileChannel.kt`, which copies each into the app's cache.
+/// `IncomingFileChannel.kt`, which copies each into the app's cache. The same
+/// channel copies the documents the user picks for an upload, see [copyPicked].
 ///
 /// Android only. `main.dart` builds one there and nowhere else.
 class IncomingFiles extends ChangeNotifier {
@@ -42,11 +43,30 @@ class IncomingFiles extends ChangeNotifier {
     LogService.caught('[IncomingFile] could not read one: ${raw['cause']}');
     return UnreadableFile(name: name);
   }
+
+  /// Copies the picked document at [address], a `content://` URI as Android
+  /// spelled it. The copy is called [name].
+  ///
+  /// Throws a [PlatformException] when it cannot be copied, with the type of
+  /// the cause as its code. Throws a `TimeoutException` after a minute, which
+  /// is what an app that sent a file has too: a cloud drive may download the
+  /// document only now, or never answer. A copy that is made later than that is
+  /// deleted when the app next starts.
+  static Future<CopiedFile> copyPicked(
+    String address, {
+    required String name,
+  }) async {
+    final copy = await _channel
+        .invokeMethod<String>('copyPicked', {'uri': address, 'name': name})
+        .timeout(const Duration(minutes: 1));
+    return CopiedFile(name: name, path: copy!);
+  }
 }
 
 /// The largest file that is opened: the editor holds it in memory, and the
 /// largest Flipper files are raw Sub-GHz captures of a few megabytes.
-/// `IncomingFileChannel.kt` stops copying at the same size.
+/// `IncomingFileChannel.kt` stops copying what another app sent at the same
+/// size. A document picked for an upload has no limit.
 const int maxIncomingBytes = 32 * 1024 * 1024;
 
 sealed class IncomingFile {
@@ -76,9 +96,9 @@ sealed class OpenableFile extends IncomingFile {
   Future<void> release();
 }
 
-/// A copy of another app's file, in this app's cache.
+/// A copy in this app's cache, of a file another app sent or the user picked.
 class CopiedFile extends OpenableFile {
-  /// Only [IncomingFiles.take] makes one, because what [path] names is deleted.
+  /// Only [IncomingFiles] makes one, because what [path] names is deleted.
   @visibleForTesting
   const CopiedFile({required super.name, required super.path});
 
