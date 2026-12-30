@@ -20,8 +20,17 @@ void main() {
   });
 
   /// A Run button whose element is replaced each time [card] changes, the way
-  /// a list's cards are when the list under the dialog rebuilds.
-  Future<void> pumpCard(WidgetTester tester, ValueNotifier<int> card) {
+  /// the catalog's cards are when a reconnect empties the grid and loads it
+  /// again.
+  ///
+  /// Each test launches its own [target]: the launch guard holds it until the
+  /// dialog closes, so a test that failed with the dialog up would otherwise
+  /// make the next one fail at its first tap instead of at its own check.
+  Future<void> pumpCard(
+    WidgetTester tester,
+    ValueNotifier<int> card, {
+    required String target,
+  }) {
     return tester.pumpWidget(
       MaterialApp(
         theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
@@ -35,7 +44,7 @@ void main() {
                   context,
                   () async =>
                       throw rpcFailure(FlipperRpcAppSystemLockedException.new),
-                  target: 'nfc',
+                  target: target,
                 ),
                 child: const Text('run'),
               ),
@@ -55,7 +64,7 @@ void main() {
   testWidgets('opens the remote control and closes itself', (tester) async {
     final card = ValueNotifier<int>(0);
     addTearDown(card.dispose);
-    await pumpCard(tester, card);
+    await pumpCard(tester, card, target: 'nfc');
     await openBusyDialog(tester);
 
     await tester.tap(find.text(kFlipperBusyAction));
@@ -65,16 +74,18 @@ void main() {
     expect(find.text(kFlipperBusyMessage, skipOffstage: false), findsNothing);
   });
 
-  // The card that asked for the launch can be rebuilt away while the dialog is
-  // up: a reconnect refreshes the list under it. Its context then answers no
-  // navigator, and the push threw a null check from `Navigator.of` - in the
-  // reports, after a run of Bluetooth reconnects. QUNLEASHED-2K.
+  // What asked for the launch can be rebuilt away while the dialog is up: a
+  // reconnect empties the catalog's grid and loads it again, and a phone turned
+  // sideways rebuilds every page under the home screen. A navigator lookup from
+  // its context then throws - a null check inside `Navigator.of` in the release
+  // reports, the "deactivated widget's ancestor" assertion here in debug.
+  // QUNLEASHED-2K.
   testWidgets('still opens it once the card that asked is gone', (
     tester,
   ) async {
     final card = ValueNotifier<int>(0);
     addTearDown(card.dispose);
-    await pumpCard(tester, card);
+    await pumpCard(tester, card, target: 'subghz');
     await openBusyDialog(tester);
 
     card.value++;
