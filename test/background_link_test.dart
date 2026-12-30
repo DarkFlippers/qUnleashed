@@ -1089,9 +1089,7 @@ void main() {
       await end(tester);
     });
 
-    // Not posted at all, rather than posted and left to fail: iOS refused the
-    // post for a user who had said no, and before this check that was a crash
-    // report per disconnect. #442.
+    // Not posted at all, rather than posted and left to fail. #442.
     testWidgets('is not sent once the user has turned notifications off', (
       tester,
     ) async {
@@ -1150,10 +1148,8 @@ void main() {
     });
 
     // A failure the permission check cannot rule out, such as a channel that
-    // broke. The timer that posts is the last frame there is, so without
-    // `guarded` it would reach the zone as a fatal, as QUNLEASHED-1Y's did.
-    // The binding fails the case on that, and the label on a catch that drops
-    // it without a record.
+    // broke. Unguarded, it reaches the zone and the binding fails the case; a
+    // catch that keeps no record fails on the label.
     testWidgets('records a post that fails', (tester) async {
       await connected(tester);
       refusing = 'show';
