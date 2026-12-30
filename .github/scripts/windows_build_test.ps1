@@ -1,8 +1,9 @@
 # Runs build/windows.ps1 to the end, past the Flutter check where
 # windows_version_test.ps1 stops it. A stand-in Flutter leaves behind the build
-# directory a case lays out, and a stand-in Inno Setup writes the setup, so the
-# guards between the build and the download run on every pull request and not
-# first in the release that publishes (#858). The real csc.exe, which Windows
+# directory a case lays out, and a stand-in Inno Setup has the real one check
+# each call before it writes the setup, so the guards between the build and
+# the download run on every pull request and not first in the release that
+# publishes (#858). It needs Inno Setup 6.3 or later. The real csc.exe, which Windows
 # carries, compiles the launcher; this suite checks only that it leads the
 # download, and windows_launcher_test.ps1 runs it.
 #
@@ -13,9 +14,6 @@
 #
 #   powershell -ExecutionPolicy Bypass -File .github\scripts\windows_build_test.ps1
 $ErrorActionPreference = "Stop"
-# Compress-Archive draws a progress bar per file, which in Windows PowerShell
-# takes longer than the compression.
-$ProgressPreference = "SilentlyContinue"
 Add-Type -AssemblyName System.IO.Compression
 
 $Repo = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
@@ -27,6 +25,7 @@ $Calls = "$Work\calls.txt"
 $Flutter = "$Work\bin\flutter.ps1"
 $Iscc = "$Work\bin\iscc.ps1"
 $Download = "$Root\dist\qunleashed_0.21.0_windows_x64.exe"
+$Release = "$Root\build\windows\x64\runner\Release"
 # The folder windows.ps1 builds the setup and the launcher in, and removes.
 # Its $PID is this one's: the runspace is in this process.
 $BuildTemp = "$Work\temp\qunleashed-build-$PID"
@@ -45,11 +44,22 @@ $Shipped = @(
     "flutter_windows.dll", "msvcp140.dll", "qunleashed.exe", "setup.exe",
     "vcruntime140.dll", "vcruntime140_1.dll")
 
+# The real Inno Setup, found where windows.ps1 looks, before ISCC_PATH points
+# at the stand-in.
+$RealIscc = @($env:ISCC_PATH, (Get-Command iscc -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -First 1),
+    (Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"), (Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe"),
+    (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe")) |
+    Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+if (-not $RealIscc) {
+    throw "This suite has the real ISCC.exe check each call windows.ps1 makes to Inno Setup, and found none. Install Inno Setup 6.3 or later, or set ISCC_PATH."
+}
+
 # Every variable the suite sets, at the value each case starts from. Inno
 # Setup is the stand-in; the other places it is looked for keep their own,
 # and one case empties them.
 $Baseline = [ordered]@{
-    TEMP = "$Work\temp"; TMP = "$Work\temp"; ISCC_PATH = $Iscc; STUB_FIXTURE = $Fixture; STUB_CALLS = $Calls
+    TEMP = "$Work\temp"; TMP = "$Work\temp"; ISCC_PATH = $Iscc; STUB_REAL_ISCC = $RealIscc
+    STUB_FIXTURE = $Fixture; STUB_CALLS = $Calls
     STUB_BUILD_DIR = $null; STUB_FLUTTER_EXIT = $null; STUB_ISCC_DOES = $null
     QUNLEASHED_ASSET_VERSION = $null; QUNLEASHED_VERSION_NAME = $null; QUNLEASHED_FLUTTER_BUILD_ARGS = $null
 }
@@ -88,36 +98,45 @@ function Reset-Case([string[]]$Omit = @(), [string[]]$Add = @()) {
     foreach ($name in $Baseline.Keys) { [Environment]::SetEnvironmentVariable($name, $Baseline[$name]) }
 }
 
-# Runs the copy with $ErrorActionPreference at Stop, as GitHub's pwsh shell
-# sets it, and answers "built", "refused: " and what stopped the build, or
-# "stand-in failed: " and what a stand-in threw. What the script printed, csc's
-# output among it, goes into $script:Said.
+# Runs the copy with $ErrorActionPreference at Stop in its global scope, as
+# GitHub's pwsh shell sets it: windows.ps1's own setting does not reach
+# Compress-Archive, a module's function. Answers "built", "refused: " and what
+# windows.ps1 threw, or "failed: " and any other error, with the file and line
+# it came from. What the script printed, csc's and Inno Setup's output among
+# it, goes into $script:Said in order.
 function Invoke-Build {
     Remove-Item -Recurse -Force "$Root\build", "$Root\dist", $Calls -ErrorAction SilentlyContinue
-    $runspace = [runspacefactory]::CreateRunspace()
-    $runspace.Open()
-    $runspace.SessionStateProxy.SetVariable("ErrorActionPreference", "Stop")
-    $runspace.SessionStateProxy.SetVariable("ProgressPreference", "SilentlyContinue")
-    $shell = [powershell]::Create()
-    $shell.Runspace = $runspace
+    $shell = [powershell]::Create().AddCommand($Copy).AddParameter("FlutterBin", $Flutter)
+    $shell.Runspace.SessionStateProxy.SetVariable("ErrorActionPreference", "Stop")
+    $shell.Commands.Commands[0].MergeMyResults(
+        [System.Management.Automation.Runspaces.PipelineResultTypes]::Information,
+        [System.Management.Automation.Runspaces.PipelineResultTypes]::Output)
     $output = New-Object 'System.Management.Automation.PSDataCollection[psobject]'
     try {
-        $null = $shell.AddCommand($Copy).AddParameter("FlutterBin", $Flutter)
         $shell.Invoke($null, $output)
         $script:Outcome = "built"
     }
     catch {
-        $record = $_.Exception.InnerException.ErrorRecord
-        if ($null -eq $record) { $script:Outcome = "failed: $($_.Exception.Message)" }
-        elseif ($record.InvocationInfo.ScriptName -like "$Work\bin\*") { $script:Outcome = "stand-in failed: $record" }
-        else { $script:Outcome = "refused: $record" }
+        $thrown = $_.Exception.InnerException
+        $record = $thrown.ErrorRecord
+        $file = [System.IO.Path]::GetFileName($record.InvocationInfo.ScriptName)
+        if ($thrown.WasThrownFromThrowStatement -and $file -eq "windows.ps1") { $script:Outcome = "refused: $record" }
+        elseif ($record) { $script:Outcome = "failed: $record ($($file):$($record.InvocationInfo.ScriptLineNumber))" }
+        else { $script:Outcome = "failed: $($_.Exception.Message)" }
     }
     finally {
-        $script:Said = @($shell.Streams.Information | ForEach-Object { "$_" }) + @($output | ForEach-Object { "$_" })
+        $script:Said = @($output | ForEach-Object { "$_" })
         $shell.Dispose()
-        $runspace.Dispose()
     }
     return $script:Outcome
+}
+
+# By code point: Sort-Object follows the culture, and PowerShell 7's puts
+# vcruntime140_1.dll before vcruntime140.dll where 5.1's does not.
+function Get-Sorted([string[]]$Names) {
+    $sorted = [string[]]$Names.Clone()
+    [Array]::Sort($sorted, [StringComparer]::Ordinal)
+    return , $sorted
 }
 
 # How the stand-ins were called, one line each: "flutter <args>", "iscc <args>".
@@ -137,11 +156,7 @@ function Read-Payload {
     $stream = New-Object System.IO.MemoryStream ($bytes, $start, ($bytes.Length - $start))
     $zip = New-Object System.IO.Compression.ZipArchive ($stream)
     try {
-        # By code point: Sort-Object follows the culture, and PowerShell 7's
-        # puts vcruntime140_1.dll before vcruntime140.dll where 5.1's does not.
-        $names = [string[]]@($zip.Entries | ForEach-Object { $_.FullName -replace '\\', '/' } | Where-Object { $_ -notlike "*/" })
-        [Array]::Sort($names, [StringComparer]::Ordinal)
-        return $names
+        return Get-Sorted @($zip.Entries | ForEach-Object { $_.FullName -replace '\\', '/' } | Where-Object { $_ -notlike "*/" })
     }
     finally {
         $zip.Dispose()
@@ -152,7 +167,8 @@ try {
     New-Item -ItemType Directory -Force "$Root\.github\scripts\build", "$Root\lib\services",
         "$Root\windows\packaging", "$Root\windows\runner\resources", "$Work\bin", "$Work\temp" | Out-Null
     Copy-Item (Join-Path $PSScriptRoot "build\windows.ps1") $Copy
-    Copy-Item "$Repo\windows\packaging\qunleashed.iss" "$Root\windows\packaging"
+    Copy-Item "$Repo\windows\packaging\qunleashed.iss", "$Repo\windows\packaging\installation-marker.txt" "$Root\windows\packaging"
+    Copy-Item "$Repo\LICENSE" $Root
     Copy-Item "$Repo\windows\runner\resources\app_icon.ico" "$Root\windows\runner\resources"
     [System.IO.File]::WriteAllText("$Root\pubspec.yaml", "name: qunleashed`nversion: 0.21.0`n")
 
@@ -168,20 +184,18 @@ New-Item -ItemType Directory -Force $out | Out-Null
 Copy-Item -Recurse -Force "$env:STUB_FIXTURE\*" $out
 exit 0
 '@
-    # ISCC.exe, which writes the setup where /DOutputDir and
-    # /DOutputBaseFilename say, unless the case has it fail or write nothing.
-    # Like the real one it fails on a script that is not there, or without a
-    # define that the script's own `#ifndef` ... `#error` pairs ask for.
+    # ISCC.exe. The real one checks the call first, told to write nothing, so
+    # what it refuses in a release - a define missing, a file the script
+    # names, a version it cannot use - it refuses here; its errors go to the
+    # script's output. Then the setup is written where /DOutputDir and
+    # /DOutputBaseFilename say, unless the case has it write nothing.
     Set-Content -Path $Iscc -Encoding ASCII -Value @'
 Add-Content -Path $env:STUB_CALLS -Value "iscc $args"
-if ($env:STUB_ISCC_DOES -eq "fail") { exit 2 }
+$ErrorActionPreference = "Continue"
+& $env:STUB_REAL_ISCC /O- @args 2>&1 | ForEach-Object { "$_" }
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $define = @{}
 foreach ($arg in $args) { if ($arg -match '^/D([^=]+)=(.*)$') { $define[$Matches[1]] = $Matches[2] } }
-$iss = $args[-1]
-if (-not (Test-Path -LiteralPath $iss -PathType Leaf)) { exit 3 }
-$required = @([regex]::Matches([System.IO.File]::ReadAllText($iss), '(?m)^#ifndef\s+(\w+)\s*\r?\n\s*#error') | ForEach-Object { $_.Groups[1].Value })
-Add-Content -Path $env:STUB_CALLS -Value "iscc-requires $($required -join ',')"
-if (@($required | Where-Object { -not $define.ContainsKey($_) }).Count) { exit 4 }
 if ($env:STUB_ISCC_DOES -ne "nothing") {
     Set-Content -Path (Join-Path $define.OutputDir "$($define.OutputBaseFilename).exe") -Value "setup"
 }
@@ -198,14 +212,12 @@ exit 0
     $flutterCalls = @(Get-Calls flutter)
     Assert-That ($flutterCalls.Count -eq 1 -and $flutterCalls[0] -ceq "flutter build windows --release") "Flutter is asked once for a release build"
     $isccCalls = @(Get-Calls iscc)
-    Assert-That ($isccCalls.Count -eq 1 -and $isccCalls[0].Contains("/DSourceDir=$Root\build\windows\x64\runner\Release ") -and
+    Assert-That ($isccCalls.Count -eq 1 -and $isccCalls[0].Contains("/DSourceDir=$Release ") -and
         $isccCalls[0].Contains("/DAppVersion=0.21.0 ") -and $isccCalls[0].Contains("/DNumericVersion=0.21.0.0 ")) "Inno Setup is given the build directory and pubspec's version"
     # So that "removed" below is about a folder that was there.
     Assert-That ($isccCalls.Count -eq 1 -and $isccCalls[0].Contains("/DOutputDir=$BuildTemp ")) "the setup is built in the script's temporary folder"
-    $requires = @(Get-Calls iscc-requires)
-    Assert-That ($requires.Count -eq 1 -and $requires[0] -like "*RepoRoot*") "the stand-in Inno Setup checks the defines qunleashed.iss asks for"
-    $left = @("qunleashed.pdb", "alpha.pdb", "beta.pdb" | Where-Object { Test-Path "$Root\build\windows\x64\runner\Release\$_" })
-    Assert-That ($left.Count -eq 3) "the PDBs stay in the build directory, where the Sentry upload reads them"
+    $left = @(Get-ChildItem $Release -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($Release.Length + 1) })
+    Assert-That (((Get-Sorted $left) -join ",") -ceq ((Get-Sorted $Healthy) -join ",")) "the build directory is left as Flutter left it, for the Sentry upload to read"
     Assert-That ($script:Said -contains "Debug files for Sentry: 3 PDB(s) in the bundle.") "the PDBs left for Sentry are counted"
     Assert-That (-not (Test-Path $BuildTemp)) "the temporary folder is removed"
 
@@ -226,13 +238,12 @@ exit 0
     Assert-That ($result -eq "built" -and $isccCalls.Count -eq 1 -and $isccCalls[0].Contains("/DSourceDir=$Root\build\windows\runner\Release ")) "a build where Flutter put it before the x64 folder is found"
 
     # Packed or refused both hold; left out unsaid does not (see `-Force` in
-    # windows.ps1). No guard names this file, and Inno Setup has run, so the
-    # refusal is the packing's.
+    # windows.ps1).
     Reset-Case
     (Get-Item "$Fixture\flutter_windows.dll").Attributes = "Hidden"
     $result = Invoke-Build
     $packed = $result -eq "built" -and (Read-Payload) -contains "flutter_windows.dll"
-    $refused = $result -like "refused: *\build\windows\x64\runner\Release\flutter_windows.dll*" -and (Get-Calls iscc).Count -eq 1
+    $refused = $result -like "failed: Could not find item $Release\flutter_windows.dll. (Microsoft.PowerShell.Archive.psm1:*"
     Assert-That ($packed -or $refused) "a hidden file in the bundle is packed or refused, not left out"
 
     # === What Sentry gets (#310) ===
@@ -274,9 +285,10 @@ exit 0
     Reset-Case -Omit "beta.dll" -Add "beta.dll\x"
     Assert-That ((Invoke-Build) -like "refused: The download's ZIP has no beta.dll at its top level*") "a ZIP missing a library is refused"
 
-    Reset-Case
-    $env:STUB_ISCC_DOES = "fail"
-    Assert-That ((Invoke-Build) -ceq "refused: Inno Setup failed with exit code 2.") "Inno Setup failing stops the build"
+    # The .iss's own guard, which the real ISCC runs: no snapshot for
+    # main.cpp to load.
+    Reset-Case -Omit "data\app.so"
+    Assert-That ((Invoke-Build) -ceq "refused: Inno Setup failed with exit code 2." -and ($script:Said -join "`n") -like "*SourceDir has no data\app.so*") "Inno Setup failing stops the build"
     Assert-That (-not (Test-Path "$Root\dist\*") -and -not (Test-Path $BuildTemp)) "after Inno Setup fails, nothing is written and the temporary folder is removed"
 
     Reset-Case

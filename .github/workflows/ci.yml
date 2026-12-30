@@ -394,6 +394,19 @@ jobs:
         shell: pwsh
         run: ./.github/scripts/windows_version_test.ps1
 
+      # The next step has the real ISCC check each call windows.ps1 makes to
+      # Inno Setup. Taken or installed as in auto-release.yml.
+      - name: Set up Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw "choco install innosetup failed with $LASTEXITCODE" }
+          }
+          if (-not (Test-Path $iscc)) { throw "No ISCC.exe at $iscc after installing Inno Setup" }
+          "ISCC_PATH=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       # The step above stops windows.ps1 where it looks for Flutter. This one
       # runs it to the end (#858).
       - name: Test the build script past its Flutter call
