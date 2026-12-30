@@ -274,8 +274,8 @@ void main() {
     });
 
     // Counting presses of one button through one `launchApp`, which is what
-    // the catalog, the app manager and the installer all call - so the guard
-    // inside it is one guard for three pages.
+    // the five pages with a Run button all call - so the guard inside it is
+    // one guard for five pages.
     //
     // The pushed remote control is counted at the navigator, not with
     // `find.text`: two stacked remote controls would also satisfy
@@ -365,7 +365,11 @@ void main() {
       // Not awaited before the gate is completed: both launches are parked in
       // `start`, and awaiting one here would wait for a gate this body has not
       // opened yet.
-      final second = launchApp(_DeadContext(), start, target: 'snake');
+      final second = launchApp(
+        tester.element(find.text('open')),
+        start,
+        target: 'snake',
+      );
       expect(starts, 2);
 
       gate.complete();
@@ -375,11 +379,31 @@ void main() {
       expect(starts, 2);
     });
 
-    test('releases the key even when the page has gone', () async {
+    testWidgets('releases the key even when the page has gone', (tester) async {
+      final answer = Completer<void>();
       var starts = 0;
-      await launchApp(_DeadContext(), () async => starts++, target: 'nfc');
-      await launchApp(_DeadContext(), () async => starts++, target: 'nfc');
+      await tester.pumpWidget(const MaterialApp(home: Text('home')));
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      unawaited(
+        navigator.push(
+          MaterialPageRoute<void>(builder: (_) => const Text('page')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final first = launchApp(tester.element(find.text('page')), () async {
+        starts++;
+        await answer.future;
+      }, target: 'nfc');
+      navigator.pop();
+      await tester.pumpAndSettle();
+      answer.complete();
+      await first;
 
+      await launchApp(
+        tester.element(find.text('home')),
+        () async => starts++,
+        target: 'nfc',
+      );
       expect(starts, 2);
     });
   });
@@ -750,15 +774,6 @@ class _ParkedInfraredApi implements InfraredBackendApi {
 
   @override
   void close() {}
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-/// A context that is never mounted, for the paths that only ask that.
-class _DeadContext implements BuildContext {
-  @override
-  bool get mounted => false;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
