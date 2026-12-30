@@ -42,8 +42,9 @@ $Shipped = @(
     "flutter_windows.dll", "msvcp140.dll", "qunleashed.exe", "setup.exe",
     "vcruntime140.dll", "vcruntime140_1.dll")
 
-# Every variable the suite sets, at the value each case starts from. The
-# places Inno Setup is looked for keep their own; one case empties them.
+# Every variable the suite sets, at the value each case starts from. Inno
+# Setup is the stand-in; the other places it is looked for keep their own,
+# and one case empties them.
 $Baseline = [ordered]@{
     TEMP = "$Work\temp"; TMP = "$Work\temp"; ISCC_PATH = $Iscc; STUB_FIXTURE = $Fixture; STUB_CALLS = $Calls
     STUB_BUILD_DIR = $null; STUB_FLUTTER_EXIT = $null; STUB_ISCC_DOES = $null
@@ -165,15 +166,14 @@ exit 0
     Assert-That ((Invoke-Build) -eq "built") "a healthy build is built"
     $entries = Read-Payload
     Assert-That (($entries -join ",") -ceq ($Shipped -join ",")) "the download's ZIP holds the bundle and the setup, and nothing only a build needs"
-    $head = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($Download), 0, 2)
-    Assert-That ($head -ceq "MZ") "the download starts with the compiled launcher"
+    Assert-That ((Test-Path $Download) -and [System.IO.File]::ReadAllBytes($Download)[0..1] -join "," -ceq "77,90") "the download starts with the compiled launcher"
     $flutterCalls = @(Get-Calls flutter)
     Assert-That ($flutterCalls.Count -eq 1 -and $flutterCalls[0] -ceq "flutter build windows --release") "Flutter is asked once for a release build"
     $isccCalls = @(Get-Calls iscc)
     Assert-That ($isccCalls.Count -eq 1 -and $isccCalls[0].Contains("/DSourceDir=$Root\build\windows\x64\runner\Release ") -and
         $isccCalls[0].Contains("/DAppVersion=0.21.0 ") -and $isccCalls[0].Contains("/DNumericVersion=0.21.0.0 ")) "Inno Setup is given the build directory and pubspec's version"
     # So that "removed" below is about a folder that was there.
-    Assert-That ($isccCalls[0].Contains("/DOutputDir=$BuildTemp ")) "the setup is built in the script's temporary folder"
+    Assert-That ($isccCalls.Count -eq 1 -and $isccCalls[0].Contains("/DOutputDir=$BuildTemp ")) "the setup is built in the script's temporary folder"
     Assert-That ($script:Said -contains "Debug files for Sentry: 3 PDB(s) in the bundle.") "the PDBs left for Sentry are counted"
     Assert-That (-not (Test-Path $BuildTemp)) "the temporary folder is removed"
 
@@ -189,17 +189,17 @@ exit 0
 
     Reset-Case
     $env:STUB_BUILD_DIR = "build\windows\runner\Release"
-    $outcome = Invoke-Build
+    $result = Invoke-Build
     $isccCalls = @(Get-Calls iscc)
-    Assert-That ($outcome -eq "built" -and $isccCalls.Count -eq 1 -and $isccCalls[0].Contains("/DSourceDir=$Root\build\windows\runner\Release ")) "a build where Flutter put it before the x64 folder is found"
+    Assert-That ($result -eq "built" -and $isccCalls.Count -eq 1 -and $isccCalls[0].Contains("/DSourceDir=$Root\build\windows\runner\Release ")) "a build where Flutter put it before the x64 folder is found"
 
     # Packed or refused both hold; left out unsaid does not (see `-Force` in
     # windows.ps1). No guard names this file, so a refusal is Compress-Archive's.
     Reset-Case
     (Get-Item "$Fixture\flutter_windows.dll").Attributes = "Hidden"
-    $outcome = Invoke-Build
-    $packed = $outcome -eq "built" -and (Read-Payload) -contains "flutter_windows.dll"
-    Assert-That ($packed -or $outcome -like "refused: *flutter_windows.dll*") "a hidden file in the bundle is packed or refused, not left out"
+    $result = Invoke-Build
+    $packed = $result -eq "built" -and (Read-Payload) -contains "flutter_windows.dll"
+    Assert-That ($packed -or $result -like "refused: *flutter_windows.dll*") "a hidden file in the bundle is packed or refused, not left out"
 
     # === What Sentry gets (#310) ===
 
