@@ -27,17 +27,18 @@ import 'data/models/category.dart';
 /// remote control - not a dead button. Unkeyed, as the first draft had it, Run
 /// was silently inert on three pages for up to fifteen seconds.
 ///
-/// A file-level variable rather than a field, because the three callers are
-/// three different pages - the catalog, the app manager and the installer - and
-/// the gesture is as wrong across two of them as it is twice on one. The engine
-/// cannot hold it either: its per-alias `_actions` map serialises installs and
-/// deletes, but `launchPath` goes straight to the client without touching it.
-/// #244.
+/// A file-level variable rather than a field, because the callers are several
+/// pages - the apps pages and Flibler's project - and the gesture is as wrong
+/// across two of them as it is twice on one. The engine cannot hold it either:
+/// its per-alias `_actions` map serialises installs and deletes, but
+/// `launchPath` goes straight to the client without touching it. #244.
 final Set<String> _handingOverScreen = {};
 
 /// Runs [start] and hands the screen over to the remote control, which is where
-/// a launched app shows up. A Flipper that is busy gets the dedicated dialog
-/// instead of a raw error.
+/// a launched app shows up - unless the page that asked was closed meanwhile. A
+/// Flipper that is busy gets the dedicated dialog instead of a raw error, and
+/// that or a failure is said either way, being the only word that the app did
+/// not start.
 ///
 /// [target] is what is being launched - an alias or a path - and a second call
 /// naming the same one while the first is still out does nothing.
@@ -46,6 +47,25 @@ Future<void> launchApp(
   Future<void> Function() start, {
   required String target,
 }) async {
+  // Taken before the wait, and nothing after it looks anything up from
+  // [context]: what was tapped can be replaced while the Flipper answers or
+  // while the busy dialog is up - a reconnect reloads the catalog's cards, and
+  // the screen turning between tall and wide recreates every tab page - and a
+  // lookup from it then throws, or `mounted` says no and the answer is
+  // dropped. The navigator is the app's only one, the root, which is where
+  // [context] would have found it; `Navigator.of` answers a navigator's own
+  // context with itself, and its overlay is the root one. Before the key, too,
+  // which nothing would release if a lookup threw. QUNLEASHED-2K, #866.
+  final navigator = Navigator.of(context);
+  // The page that asked: a press reaches nothing under the page on top, and
+  // the app manager's and installer's Open buttons are in a dialog that closes
+  // itself first. Not `ModalRoute.of`, which would rebuild whatever [context]
+  // belongs to - for most callers their whole page - each time it stopped or
+  // started being the route on top, for the rest of its life. A press while
+  // another page slides in over it takes that one instead, which only matters
+  // if that one is closed before the Flipper answers: then no remote control
+  // opens.
+  final page = topRoute(navigator);
   if (!_handingOverScreen.add(target)) {
     // Not silence: a tap that does nothing is otherwise impossible to tell
     // from a tap that was never delivered, in a bug report or in a log.
@@ -54,37 +74,46 @@ Future<void> launchApp(
   }
   try {
     await start();
-    if (context.mounted) {
-      unawaited(openRoute(context, AppRoute.remoteControl));
+    // Only the app being torn down unmounts the root navigator. Checked because
+    // that is what tells the analyzer `navigator.context` is safe past a wait.
+    if (!navigator.mounted) return;
+    // Only while the page that asked is still open, which its cards being
+    // replaced does not change. Closing it is going somewhere else, and the
+    // remote control pushed over that is not what was asked for. For a page
+    // inside a tab the route is the shell's, which never closes.
+    if (page.isActive) {
+      unawaited(openRoute(navigator.context, AppRoute.remoteControl));
     }
   } catch (e) {
-    if (!context.mounted) return;
+    if (!navigator.mounted) return;
     if (e is FlipperRpcAppSystemLockedException) {
       await showDialog<void>(
-        context: context,
-        barrierColor: context.appColors.dialogBarrier,
-        builder: (dialogContext) => FlipperActionDialog(
+        context: navigator.context,
+        barrierColor: navigator.context.appColors.dialogBarrier,
+        builder: (_) => FlipperActionDialog(
           imageAssetPath: kFlipperBusyAssetPath,
           title: kFlipperBusyTitle,
           text: kFlipperBusyMessage,
           actionText: kFlipperBusyAction,
           onAction: () {
-            Navigator.of(dialogContext).pop();
-            openRoute(context, AppRoute.remoteControl);
+            navigator.pop();
+            openRoute(navigator.context, AppRoute.remoteControl);
           },
         ),
       );
       return;
     }
-    context.showNotification(
-      context.l10n.appOpenFailed('$e'),
+    QNotification.showOn(
+      navigator.overlay!,
+      message: navigator.context.l10n.appOpenFailed('$e'),
       type: QNotificationType.error,
     );
   } finally {
     // Cleared even when the page has gone, so a launch started from a page the
-    // user left cannot wedge the next one. The push above is deliberately not
-    // awaited, so by here the remote control is on its way and the page that
-    // asked is no longer the one on top.
+    // user left cannot wedge the next one. Where the remote control is pushed,
+    // the push is deliberately not awaited, so by here it is on its way over
+    // the page that asked. On the busy path the key is held until the dialog
+    // closes.
     _handingOverScreen.remove(target);
   }
 }

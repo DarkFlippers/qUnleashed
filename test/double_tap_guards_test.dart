@@ -18,6 +18,7 @@ import 'package:qunleashed/services/archive/storage.dart';
 
 import 'archive_fakes.dart';
 import 'firmware_fixture.dart';
+import 'open_above.dart';
 import 'picker_fakes.dart';
 
 /// One gesture must not run an action twice. #244.
@@ -273,9 +274,9 @@ void main() {
       );
     });
 
-    // Counting presses of one button through one `launchApp`, which is what
-    // the catalog, the app manager and the installer all call - so the guard
-    // inside it is one guard for three pages.
+    // Counting presses of one button through one `launchApp`, which every
+    // apps page and Flibler's project page calls - so the guard inside it is
+    // one guard for all of them.
     //
     // The pushed remote control is counted at the navigator, not with
     // `find.text`: two stacked remote controls would also satisfy
@@ -347,8 +348,8 @@ void main() {
 
     // Why it is keyed: Run on a *different* app is a thing a user does, and
     // the answer to it belongs to the Flipper - which says "busy" through the
-    // dialog this function shows - rather than to a dead button on three
-    // pages. Unkeyed, the second app was refused in silence for up to the
+    // dialog this function shows - rather than to a dead button on every page
+    // that calls it. Unkeyed, the second app was refused in silence for up to the
     // fifteen seconds appStart allows.
     testWidgets('does not block a different app launched meanwhile', (
       tester,
@@ -365,7 +366,11 @@ void main() {
       // Not awaited before the gate is completed: both launches are parked in
       // `start`, and awaiting one here would wait for a gate this body has not
       // opened yet.
-      final second = launchApp(_DeadContext(), start, target: 'snake');
+      final second = launchApp(
+        tester.element(find.text('open')),
+        start,
+        target: 'snake',
+      );
       expect(starts, 2);
 
       gate.complete();
@@ -375,11 +380,24 @@ void main() {
       expect(starts, 2);
     });
 
-    test('releases the key even when the page has gone', () async {
+    testWidgets('releases the key even when the page has gone', (tester) async {
+      final answer = Completer<void>();
       var starts = 0;
-      await launchApp(_DeadContext(), () async => starts++, target: 'nfc');
-      await launchApp(_DeadContext(), () async => starts++, target: 'nfc');
+      await tester.pumpWidget(const MaterialApp(home: Text('home')));
+      await openAbove(tester, const Text('page'));
+      final first = launchApp(tester.element(find.text('page')), () async {
+        starts++;
+        await answer.future;
+      }, target: 'nfc');
+      await closeTop(tester);
+      answer.complete();
+      await first;
 
+      await launchApp(
+        tester.element(find.text('home')),
+        () async => starts++,
+        target: 'nfc',
+      );
       expect(starts, 2);
     });
   });
@@ -750,15 +768,6 @@ class _ParkedInfraredApi implements InfraredBackendApi {
 
   @override
   void close() {}
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-/// A context that is never mounted, for the paths that only ask that.
-class _DeadContext implements BuildContext {
-  @override
-  bool get mounted => false;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
