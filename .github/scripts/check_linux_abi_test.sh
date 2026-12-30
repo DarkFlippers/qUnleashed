@@ -1185,17 +1185,22 @@ SUT_ENV=()
 # --- build/linux.sh hands its checks here -----------------------------------
 
 # Every case above is worth nothing once build/linux.sh stops calling the mode,
-# and that script runs only at a release. Its code, not its comments.
+# and that script runs only at a release. Its code, not its comments, and in
+# order: the bundle before the strip, which is the check that fails first,
+# and again after it, which is the one a strip in place would fail.
 linux_sh="$(grep -v '^[[:space:]]*#' "$REPO_ROOT/.github/scripts/build/linux.sh")"
+calls="$(grep -oE '"\$ABI_CHECK" --[a-z-]+ "\$[A-Z_]+"' <<<"$linux_sh" || true)"
 # shellcheck disable=SC2016 # the script's own text, not this one's variables
-for call in '--check-debug-info "$BUILD_DIR"' '--list-elf "$STAGE_DIR"' \
-  '--check-stripped "$STAGE_DIR"'; do
-  if says "$linux_sh" "\"\$ABI_CHECK\" $call"; then
-    pass "build/linux.sh calls $call"
-  else
-    fail "build/linux.sh calls $call"
-  fi
-done
+expected='"$ABI_CHECK" --check-debug-info "$BUILD_DIR"
+"$ABI_CHECK" --list-elf "$STAGE_DIR"
+"$ABI_CHECK" --check-stripped "$STAGE_DIR"
+"$ABI_CHECK" --check-debug-info "$BUILD_DIR"'
+if [[ "$calls" == "$expected" ]]; then
+  pass "build/linux.sh checks the bundle, strips a copy, checks both"
+else
+  fail "build/linux.sh checks the bundle, strips a copy, checks both" \
+    "expected:"$'\n'"$expected"$'\n'"got:"$'\n'"$calls"
+fi
 
 # --- --print-floor, and the README that quotes it ---------------------------
 
