@@ -31,6 +31,13 @@ lib/modules/flipengine
 *.p12
 *.pfx
 
+# Apple's keys, for notifications and for App Store Connect.
+*.p8
+
+# Sentry's auth token, which sentry-cli also reads from the folder it runs in.
+.sentryclirc
+sentry.properties
+
 # MacOS
 .DS_Store
 
@@ -93,7 +100,8 @@ app.*.map.json
 # l10n: generated from translations/*.arb by flutter gen-l10n on every build.
 /lib/services/localization/gen/
 
-# Firebase configuration is restored from GitHub Secrets in CI.
+# Firebase configuration is restored from GitHub Secrets in CI. On a clone
+# .github/scripts/stub_local_config.sh writes placeholders.
 /lib/services/notifications/firebase_options.dart
 /android/app/google-services.json
 /ios/Runner/GoogleService-Info.plist
@@ -141,9 +149,6 @@ app.*.map.json
 # Local build defines, which may hold QU_CARTO_KEY and QU_BUILD_SERVER_KEY.
 # See docs/releasing.md. Every name but the template, because those are real
 # secrets and the filename is a free choice.
-#
-# test/local_defines_test.dart is the other half: an ignore rule does nothing
-# against `git add -f`.
 /dart-defines*.json
 !/dart-defines.local.example.json
 

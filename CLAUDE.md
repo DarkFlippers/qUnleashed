@@ -32,8 +32,9 @@ says why.
 
 One generated file is gitignored and has to exist before the code compiles:
 `lib/services/notifications/firebase_options.dart`, for which
-`.github/scripts/stub_firebase_config.sh` writes a placeholder on a checkout
-without secrets.
+`.github/scripts/stub_local_config.sh` writes a placeholder on a checkout
+without secrets. It writes one for every other local file a build needs too;
+[`docs/local-config.md`](docs/local-config.md) lists them.
 
 `lib/modules/cpp/faaccrack/faaccrack.c` is generated too, but it is committed:
 it is the obfuscated engine, and the app is built from it. What must never be

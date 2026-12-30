@@ -16,10 +16,6 @@ import 'package:flutter_test/flutter_test.dart';
 /// not been added yet is exactly the one its author is about to run this
 /// against. Without it a local run before `git add` is a false green - which is
 /// how the formatting check on the first ratchet came to be missed.
-///
-/// Takes the pathspec because `test/local_defines_test.dart` wants the same
-/// question asked of a different glob, and had a verbatim copy of this
-/// function until it did. The pathspec is the only part that differs.
 List<String> gitVisibleFiles(String pathspec) => gitVisibleFilesIn([pathspec]);
 
 /// The same question of several pathspecs at once.

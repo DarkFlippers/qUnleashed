@@ -189,9 +189,9 @@ jobs:
       # below fails on every run with uri_does_not_exist, and the sync reports
       # a broken translation that nobody broke. ci.yml does the same for the
       # same reason.
-      - name: Stub the Firebase configuration
+      - name: Stub the local configuration
         if: steps.pr.outputs.number != ''
-        run: .github/scripts/stub_firebase_config.sh
+        run: .github/scripts/stub_local_config.sh
 
       # Both commands, because neither alone is enough - the three failure
       # shapes and which command sees each are in the script's header.
