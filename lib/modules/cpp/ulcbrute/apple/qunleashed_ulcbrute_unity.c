@@ -12,8 +12,8 @@
 // `ulcbrute_selftest.c` is included here as well as in the CMake target, and
 // that is the point: this unity build is the one compilation of this library
 // that no other platform's build exercises, so the self-test has to be inside
-// it. See its header comment for what the sibling libraries shipped broken on
-// Apple before that was true of them.
+// it. See its header comment for the sibling library that shipped broken on Apple
+// alone.
 //-----------------------------------------------------------------------------
 #include "../ulc_des.c"
 #include "../ulcbrute.c"

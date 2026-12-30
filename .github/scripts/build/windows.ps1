@@ -38,8 +38,14 @@ if (-not (Test-Path $FlutterBin)) {
     throw "Flutter executable not found: $FlutterBin"
 }
 
+# None of the guards below has a test, unlike their Linux twins in
+# `check_linux_abi.sh`. `windows_version_test.ps1` runs this script on ci.yml's
+# Windows runner, but stops it at the Flutter check above: reaching these would
+# take a stand-in Flutter that leaves a build directory behind, which nobody has
+# written yet (#340). Until then a change to one is first run by a release build.
+
 # The libraries the build has to give, read off `native.dart` and counted
-# against the calls in it, for the reasons `linux.sh` gives.
+# against the calls in it, for the reasons `check_linux_abi.sh` gives.
 $NativeDart = Get-Content -Raw -Path (Join-Path $RootDir "lib\services\native.dart")
 $FfiLibraries = @([regex]::Matches($NativeDart, "openNativeLibrary\('([A-Za-z0-9_]+)'\)") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
 # Less one for the function's own definition.
@@ -101,15 +107,15 @@ if ([string]::IsNullOrWhiteSpace($BuildDir)) {
 # `/Zi`: the linker writes a PDB from `/DEBUG` alone, with no source lines in it.
 $ExpectedPdbs = @("$AppName.pdb") + @($FfiLibraries | ForEach-Object { "$_.pdb" })
 # The DLLs first, by a separate check, because they reach this directory by a
-# different route than their PDBs: the DLLs via the POST_BUILD
-# `copy_if_different` in `windows/runner/CMakeLists.txt`, the PDBs via
-# `CMAKE_PDB_OUTPUT_DIRECTORY`. Break the copy and the PDB check below still
+# different route than their PDBs: the DLLs via the install step's loop over
+# the `lib/modules/cpp` targets in `windows/CMakeLists.txt`, the PDBs via
+# `CMAKE_PDB_OUTPUT_DIRECTORY`. Break the loop and the PDB check below still
 # passes on every file while the libraries themselves are gone. That is #338 on
 # the other platform.
 $ExpectedDlls = @($FfiLibraries | ForEach-Object { "$_.dll" })
 $MissingDlls = $ExpectedDlls | Where-Object { -not (Test-Path (Join-Path $BuildDir $_)) }
 if ($MissingDlls) {
-    throw "No $($MissingDlls -join ', ') in $BuildDir, so the app cannot load them. Check the POST_BUILD copy in windows/runner/CMakeLists.txt. (#338)"
+    throw "No $($MissingDlls -join ', ') in $BuildDir, so the app cannot load them. Check the loop over the lib/modules/cpp targets in windows/CMakeLists.txt. (#338)"
 }
 
 # The MSVC runtime, which `include(InstallRequiredSystemLibraries)` in

@@ -73,7 +73,8 @@ Four steps. The version is the only decision.
 1. **Decide the version** and make sure `pubspec.yaml` already holds it. If the
    cycle has been running toward `0.16.0` and that is what you are releasing,
    there is nothing to do. If you want a patch instead, change it to `0.16.1`
-   and push that commit to `main` first.
+   and push that commit to `main` first, and rename the cycle's milestone to
+   match — see [Milestones](#milestones).
 2. **Create the release in GitHub** with the tag set to the bare version —
    `0.16.0`. **No `dev-` prefix** (see the refusals below). A `v` prefix or any
    other letter prefix is accepted.
@@ -212,11 +213,12 @@ including that what it writes satisfies `check_changelog.sh`.
 **One open milestone per cycle, named after its version, plus `Backlog`.**
 This repository's decision, taken on 2026-10-13 and modelled on
 unleashed-firmware's milestones as they stood then. Two jobs in
-`auto-release.yml` hold the ends of a cycle so nobody has to remember:
+`auto-release.yml` hold the ends of a cycle so nobody has to remember, both
+through `cycle_milestone.sh`:
 
 | | |
 |---|---|
-| `close-release-milestone` | On a release, closes the milestone whose title is the released version. No such milestone, or one already closed, leaves the run green and says so in an annotation — the binaries are published and this is bookkeeping. Open items left in it are **named** in a `::warning::` and in the step summary, and it closes anyway. And if what it closed held **nothing at all**, it says so and lists what is still open: an empty milestone for the released version means the work is filed under another name — see the retarget below. |
+| `close-release-milestone` | On a release, closes the milestone whose title is the released version. No such milestone, or one already closed, leaves the run green and says so in an annotation — the binaries are published and this is bookkeeping. It closes with open items left in it too, and then **names** them in a `::warning::` and in the step summary. And if what it closed held **nothing at all**, and the warning below has not named the old milestone already, it says so and lists what is still open: an empty milestone for the released version means the work is filed under another name — see the change of version below. |
 | `ensure-cycle-milestone` | On every dev build that publishes, creates a milestone titled after the version in `pubspec.yaml`, with no description, unless one of that name already exists. One that exists but is **closed** gets a `::warning::` rather than being recreated: the close was somebody's decision, and a cycle with no open milestone has nowhere to file its work. |
 
 **Why the second runs per dev build rather than on the cycle pull request.**
@@ -235,18 +237,27 @@ moment: roughly an hour, and longer if a platform build fails, since the job
 hangs off `publish`. (The cycle opener always edits `pubspec.yaml`, which
 `paths-ignore` does not cover, so that push does always build.)
 
-**Retargeting a version mid-cycle leaves two milestones**, and the release says
-so rather than fixing it. Step 1 above has you push `0.16.1` to `main` before
-tagging it; that push is a dev build, so it creates an empty `0.16.1`
-alongside the `0.16.0` the cycle's work is already in, and the release closes
-the empty one. Renaming the old milestone instead would mean guessing which
-open milestone is the cycle's, which is wrong the first time somebody opens one
-early for triage — so the job warns, names what is still open, and leaves the
-move to you: file the work under the released version, or close the old
-milestone by hand. A Crowdin sync that runs between the push and the tag
-files its pull request in the new milestone, which is then not empty, so the
-release's warning that it held nothing stays quiet: after a retarget, check
-where the cycle's work is yourself.
+**If you change the version mid-cycle, rename the milestone right away.**
+`0.17.3` became `0.18.0` and `0.19.1` became `0.20.0` like that. The push that
+changes `pubspec.yaml` is a dev build like any other. If the milestone has its
+new name by the time that build publishes, `ensure-cycle-milestone` finds it and
+does nothing. If not, it creates a second, empty one, and the cycle's work stays
+under the old name.
+
+Both jobs **warn about an open milestone with a lower version than the one they
+published**. It has two possible causes, which look the same to the jobs, so
+nothing is renamed for you:
+
+- **The cycle changed its version.** Move what is already in the new milestone
+  to the old one - a Crowdin sync files its pull request there - delete the new
+  one, and give the old one its name. Close it if the release is already out.
+- **The lower version was released** and its milestone was never closed. Close
+  it.
+
+They say nothing about a milestone with a higher version, because that is
+usually a later cycle's, opened early to plan it. So after *lowering* a version,
+check yourself where the cycle's work is: only the release can notice, by a new
+milestone that held nothing, and one Crowdin pull request in it hides that.
 
 Nothing scheduled sits in a closed milestone, and nothing unscheduled sits in a
 version's one: that is `Backlog`.
@@ -338,8 +349,11 @@ Re-running `publish` alone is safe: it reuses the artifacts from the first
 attempt, and the version and number it quotes come from the build job's
 outputs rather than from a fresh derivation, so the release cannot describe a
 build nobody made. That is the cheap option when the failure was in publishing
-itself. On a **dev** build what the page then says depends on how far the first
-attempt got, and all three outcomes are fine:
+itself. It does not help when the job stopped on a missing or an unknown file:
+the artifacts are the same, so it stops again.
+
+On a **dev** build what the page then says depends on how far the first attempt
+got, and all three outcomes are fine:
 
 - It published. The first attempt retagged `dev` at this very commit, so the
   re-run baselines against itself and the list is replaced by "Nothing new:
@@ -501,9 +515,8 @@ flutter run --dart-define-from-file=dart-defines.local.json
 ```
 
 `dart-defines.local.json` is gitignored; the `.example.` file beside it is not,
-so never put a real value in the template. It is one of five gitignored
-local-config files a fresh clone needs, and the only one that fails silently;
-#284 is giving all five one document and a stub script.
+so never put a real value in the template. [`local-config.md`](local-config.md)
+lists the other local files a clone lacks.
 
 | Key | What it is | Where it comes from |
 |---|---|---|
@@ -780,14 +793,22 @@ development pod is its own dynamic framework and answers for itself - which is
 why `qunleashed_hardnested` ships one of its own, through `resource_bundles` in
 its podspec.
 
-So two of the app's three entries are **conservative**: the uses behind them are
-real, but they are in binaries the app's manifest does not formally answer for,
-and no Apple text promises it covers them.
+Plugins are different since #283. Swift Package Manager links every plugin that
+ships a Swift package into the app's own executable, so for those this manifest
+is the formal answer, and their own manifests ship beside it as resource
+bundles. Of the plugins, only `irondash_engine_context` and
+`super_native_extensions` are still frameworks of their own on iOS;
+flipperlib's iOS pod compiles nothing.
+
+So one of the app's three entries is **conservative**, and one is in part: the
+uses behind them are real, but they are in `Flutter.framework`, a binary the
+app's manifest does not formally answer for, and no Apple text promises it
+covers them.
 
 | Category | Reason | Why |
 |---|---|---|
-| `UserDefaults` | `CA92.1` | `flutter_foreground_task` and `universal_ble` both reach `UserDefaults.standard` and ship no declaration of their own. Conservative, and the only one of the three with a named cause this project can watch. `CA92.1` and not `1C8F.1`, which is for an App Group: this app has no entitlements file at all. |
-| `SystemBootTime` | `35F9.1` | The engine declares `35F9.1` itself, and `sentry_flutter` wraps a Cocoa SDK with its own manifest; this entry is conservative cover for both. The call this repository owns is `lib/modules/cpp/hardnested/util_posix.c`, and it is declared **in the pod's manifest**, not this one, because that is the framework it lands in. |
+| `UserDefaults` | `CA92.1` | `flutter_foreground_task` and `universal_ble` both reach `UserDefaults.standard` and ship no declaration of their own. Both are in the app's executable since #283, so this entry is their formal answer rather than cover, and the only one of the three with a named cause this project can watch. `CA92.1` and not `1C8F.1`, which is for an App Group: this app has no entitlements file at all. |
+| `SystemBootTime` | `35F9.1` | The engine declares `35F9.1` itself, and this entry is conservative cover for it. Sentry's Cocoa SDK ships its own manifest, but since #283 its code is in the app's executable - the `Sentry.framework` beside it is a stub that carries only that manifest - so for Sentry this entry is the formal answer. The call this repository owns is `lib/modules/cpp/hardnested/util_posix.c`, and it is declared **in the pod's manifest**, not this one, because that is the framework it lands in. |
 | `FileTimestamp` | `C617.1` | Every first-party `File.stat()` and `lastModified()` read goes through `dart:io`, so the symbol is in `Flutter.framework` - which declares this category itself, with `0A2A.1` and `C617.1`. Declared here as well, conservatively. `C617.1` covers metadata of files in the app container; `DDA9.1` was rejected because it forbids sending anything derived off-device, which a log line cannot promise. `0A2A.1` is not available to an app - Apple allows it only to third-party SDKs, which is how the engine declares it and this app may not. |
 
 **What is actually guarded, and why that is the half worth guarding.**
@@ -813,8 +834,8 @@ flipperlib's position, and stops being true the day it gains native iOS code -
 and `Package.swift` is read as the build manifest it is rather than as product
 code.
 
-**One category is used and declared nowhere, and it is not ours to declare.**
-`device_info_plus` 11.5.0 reads `NSFileSystemSize` and `NSFileSystemFreeSize`
+**One category is used and declared nowhere.**
+`device_info_plus` 13.3.0 reads `NSFileSystemSize` and `NSFileSystemFreeSize`
 unconditionally in `FPPDeviceInfoPlusPlugin.m`, and ships a manifest whose
 `NSPrivacyAccessedAPITypes` is an empty array. That call **is** reached on iOS:
 `lib/modules/extensions/super_native_extensions/lib/src/drag_interaction/long_press_handler.dart`
@@ -826,14 +847,13 @@ sibling call in `super_context_menu` is guarded with
 like.
 
 No disk-space reason is declared here, because none of Apple's four describes
-fetching a number and discarding it, and the symbol is in
-`device_info_plus.framework` rather than the app's binary. Three ways out, in
-the order they are worth trying: guard that call in our fork of
+fetching a number and discarding it. Since #283 the symbol is in the app's
+executable rather than `device_info_plus.framework`, so the declaration is
+arguably this manifest's to make. Two ways out, in the order they are worth
+trying: guard that call in our fork of
 `super_native_extensions` (a pull request there plus a submodule bump here);
-`device_info_plus` 13, which the `win32` 6 chain will bring, may declare it;
-failing both, declaring `85F4.1` or `E174.1` is a statement whoever submits has
-to be willing to make. If Apple's scanner attributes the symbol to the app, the
-first upload names it.
+failing that, declaring `85F4.1` or `E174.1` is a statement whoever submits has
+to be willing to make. Version 13.3.0 still declares nothing. The first upload is where Apple would name it.
 
 `file_picker` 8.3.7 ships an empty manifest too, and has no required reason API
 call to declare, so it is not in the same position.
@@ -861,10 +881,12 @@ Honest list, so nobody waits for something that is not coming.
 | `.github/scripts/check_changelog.sh` | The changelog's shape, including that its version line agrees with pubspec. Its tests are beside it. |
 | `docs/changelog-rules.md` | What goes in the changelog and in what shape - the rules `check_changelog.sh` enforces, and the judgement it cannot. |
 | `.github/scripts/open_next_cycle.sh` | The pubspec bump and changelog reset the release-day pull request carries. Its tests are beside it. |
-| `.github/scripts/check_linux_abi.sh` | The Linux runtime floor, checked after every Linux build. `--print-floor` states it. Its tests are beside it. |
+| `.github/scripts/cycle_milestone.sh` | The cycle's milestone: created on a dev build, closed on a release. Its tests are beside it. |
+| `.github/scripts/check_linux_abi.sh` | The Linux runtime floor, checked after every Linux build. `--print-floor` states it. It also holds the checks `build/linux.sh` calls on the debug information Sentry gets and on the stripped copy it packages. Its tests are beside it. |
 | `.github/scripts/macos_sign.py` | The signature of the DMG and Apple's check of it, called by `build/macos.sh`. Its tests are beside it. |
 | `.github/scripts/build/linux_package.sh` | The Linux downloads: a .deb, an .rpm, an Arch package and an AppImage per architecture, built from the stripped bundle with a pinned nfpm and AppImage runtime. It opens each package again, compares the bundle inside with the one built and runs `check_linux_abi.sh` over it. `linux_package_test.sh` is its test; [ADR 0019](adr/0019-linux-packages.md) is the decision. |
 | `linux/packaging/` | What the packages add around the bundle: the `.desktop` file that gives the window its icon, the AppStream metainfo, the udev rule for the USB serial port and DFU mode, the nfpm config and the AppImage's `AppRun`. |
+| `.github/scripts/check_release_assets.sh` | The files a release publishes, by name, all but `SHA256SUMS`. The publish job stops when one is missing or when `dist/` holds another, and publishes all of `dist/` once it passes - so a download that is added, renamed or dropped changes this list. Its tests are beside it. |
 | `.github/scripts/release_body.sh` | What a release page says: the whole changelog for a release, what is new since the previous dev build for a dev one. Its tests are beside it. |
 | `.github/scripts/play_whats_new.py` | What Google Play shows under "What's new": the entries on the release page that fit and are about Android. Its tests are beside it. |
 | `.github/workflows/auto-release.yml` | The triggers, the five builds, the publish job, the rolling prerelease, the Google Play upload, the cycle opener and the two milestone jobs. |

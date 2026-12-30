@@ -68,6 +68,10 @@ class _Client extends FakeAppClient {
         ),
       ];
     }
+    if (request.hasStorageMkdirRequest()) {
+      calls.add('storageMkdir(${request.storageMkdirRequest.path})');
+      return const [];
+    }
     if (request.hasStorageRenameRequest()) {
       final RenameRequest(:oldPath, :newPath) = request.storageRenameRequest;
       calls.add('storageRename($oldPath, $newPath)');
@@ -165,6 +169,24 @@ void main() {
       expect(await FlipperReaderKeyDevice(client).read(path), isNull);
       expect(client.calls, ['storageStat($path)']);
     });
+  });
+
+  // The firmware refuses a mkdir of a folder that is there, which would end
+  // the save.
+  test('a write makes its folder only when there is none', () async {
+    const folder = '/ext/nfc/.reader_keys';
+    client.writeFailure = null;
+    final device = FlipperReaderKeyDevice(client);
+
+    await device.write('$folder/11111111.nfc', 'x');
+    client.sizes[folder] = 0;
+    await device.write('$folder/22222222.nfc', 'x');
+
+    expect(client.calls, [
+      'storageStat($folder)',
+      'storageMkdir($folder)',
+      'storageStat($folder)',
+    ]);
   });
 
   test('a delete of a file already gone is not an error', () async {

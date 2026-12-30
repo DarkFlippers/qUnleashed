@@ -20,10 +20,10 @@
 // `FilePickerPlatform.instance` would never be reached, and an *unregistered* channel
 // does not answer at all, so the pick would simply hang.
 //
-// Mutations run: dropping `_lastExportName = name` fails the second case and
-// nothing else, and offering `_suggestedName()` in its place fails the same
-// one. The first case fails under neither, which is what makes it the control
-// rather than a second detector.
+// Mutations run: dropping `_lastExportName = name` from `_resolveExportName`
+// fails the second case and nothing else, and offering `_suggestedName()` in
+// its place fails the same one. The first case fails under neither, which is
+// what makes it the control rather than a second detector.
 //
 // It also holds the dialog fix this file found, from the other side: before
 // `_NamePrompt` owned the field's controller, the second case failed on "A

@@ -37,6 +37,9 @@ final String sep = Platform.pathSeparator;
 class _RefusingDirectory implements Directory {
   _RefusingDirectory(this._real, {required this.refusesListing});
 
+  /// Whether the user has given the permission after all.
+  static bool granted = false;
+
   final Directory _real;
   final bool refusesListing;
 
@@ -55,7 +58,7 @@ class _RefusingDirectory implements Directory {
     bool recursive = false,
     bool followLinks = true,
   }) {
-    if (!refusesListing) {
+    if (!refusesListing || granted) {
       return _real.list(recursive: recursive, followLinks: followLinks);
     }
     return Stream<FileSystemEntity>.error(
@@ -77,6 +80,7 @@ void main() {
 
   setUp(() {
     recordKeptLines();
+    _RefusingDirectory.granted = false;
     base = Directory.systemTemp.createTempSync('ir_unreadable_test');
     root = Directory('${base.path}${sep}irlib');
   });
@@ -189,6 +193,19 @@ void main() {
       expect(line, contains('leaving the library untouched'));
       expect(line, contains(base.path));
       expect(line, contains('errno = 1'));
+    });
+
+    // The answer used to hold until the next start, so the page offered a
+    // download over a library that only needed its name back. #224
+    test('puts it back once the permission is given', () async {
+      supersededTree('live');
+      parentRefuses();
+      await IrLibLocalRepo.recoverStranded();
+      expect(root.existsSync(), isFalse);
+
+      _RefusingDirectory.granted = true;
+      await IrLibLocalRepo.recoverStranded();
+      expect(markerIn(root), 'live');
     });
   });
 

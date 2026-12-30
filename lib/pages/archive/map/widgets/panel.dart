@@ -20,7 +20,6 @@ class _MapPanel extends StatelessWidget with SensitiveSurface {
     required this.colors,
     required this.onSelect,
     required this.onClose,
-    required this.onCopyCoords,
     this.onEdit,
     this.scrollController,
     this.showHandle = false,
@@ -34,7 +33,6 @@ class _MapPanel extends StatelessWidget with SensitiveSurface {
   final ValueChanged<MapPin> onSelect;
   final VoidCallback onClose;
   final VoidCallback? onEdit;
-  final VoidCallback onCopyCoords;
   final ScrollController? scrollController;
   final bool showHandle;
   final VoidCallback? onHandleTap;
@@ -70,7 +68,6 @@ class _MapPanel extends StatelessWidget with SensitiveSurface {
                           colors: colors,
                           onClose: onClose,
                           onEdit: onEdit,
-                          onCopyCoords: onCopyCoords,
                         ),
                       ),
                   ],
@@ -179,7 +176,6 @@ class _MapPanelHeader extends StatelessWidget {
     required this.controller,
     required this.colors,
     required this.onClose,
-    required this.onCopyCoords,
     this.onEdit,
   });
 
@@ -188,7 +184,6 @@ class _MapPanelHeader extends StatelessWidget {
   final QAppColors colors;
   final VoidCallback onClose;
   final VoidCallback? onEdit;
-  final VoidCallback onCopyCoords;
 
   @override
   Widget build(BuildContext context) {
@@ -265,10 +260,11 @@ class _MapPanelHeader extends StatelessWidget {
             height: 15,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () {
-                Clipboard.setData(ClipboardData(text: coords));
-                onCopyCoords();
-              },
+              onTap: () => copyTextToClipboard(
+                context,
+                coords,
+                message: context.l10n.mapCoordinatesCopied,
+              ),
               child: Row(
                 children: [
                   Flexible(
@@ -327,7 +323,20 @@ class _MapPanelHeader extends StatelessWidget {
           status == MapLocationStatus.serviceDisabled ||
           controller.permanentlyDenied;
       return GestureDetector(
-        onTap: controller.ensureLocation,
+        onTap: () => guarded(
+          '[Map] asking for the location',
+          controller.ensureLocation,
+          onFailure: (_) {
+            if (!context.mounted) return;
+            context.showNotification(
+              controller.locationStatus == MapLocationStatus.serviceDisabled
+                  ? context.l10n.mapLocationDisabled
+                  : context.l10n.permissionSettingsOpenFailed,
+              type: QNotificationType.error,
+              duration: const Duration(seconds: 5),
+            );
+          },
+        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

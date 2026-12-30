@@ -4,9 +4,7 @@
 // The whole recovery runs on the app host. The Flipper only ever collected the
 // nonces, and it cannot crack them - which is why a card is left with its key
 // erased until this runs. See `lib/modules/cpp/ulcbrute/BUILD_NOTES.md`.
-import 'dart:async';
 import 'dart:ffi';
-import 'dart:isolate';
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
@@ -187,7 +185,8 @@ abstract class UlcRecoverer {
 
   /// Recovers the key [challenges] was collected for.
   ///
-  /// [onProgress] is called only once a search has begun publishing.
+  /// [onProgress] is called only once a search has begun publishing, and then
+  /// each time the figure has moved.
   /// [onSegment] is called as each segment's four bytes come back, so a page can
   /// show the key assembling rather than only its end.
   /// [isCancelled] is polled on the same timer; a stop reaches the engine within
@@ -241,7 +240,6 @@ typedef _Int32Dart = int Function();
 /// lands in [UlcOutcome.engineFault], which reads as "this build is wrong"
 /// rather than as an answer about the card.
 const _statusOk = 0;
-const _statusBadArgs = -2;
 const _statusStopped = -3;
 const _statusNotFound = -10;
 
@@ -282,19 +280,18 @@ class NativeUlcRecoverer implements UlcRecoverer {
       return _recoveryOf(UlcOutcome.engineFault);
     }
 
-    // Once per process, before the first sweep of a session. From here a
-    // packaging fault and a wrong answer arrive identically - as "nothing
-    // matched" after four full sweeps - and the sentence that goes with that
-    // blames the card and the challenge file, which is the one file the card's
-    // key is still recoverable from. Milliseconds, against minutes of sweeping
-    // towards an answer that could not be right.
+    // Before the first sweep. From here a packaging fault and a wrong answer
+    // arrive identically - as "nothing matched" after four full sweeps - and the
+    // sentence that goes with that blames the card and the challenge file, which
+    // is the one file the card's key is still recoverable from. Milliseconds,
+    // against minutes of sweeping towards an answer that could not be right.
+    //
     // Off the calling isolate. `recover` runs on whichever isolate asked - the
-    // UI one - and only the sweep itself is spawned, so reading this inline
+    // UI one - and only the sweep itself was spawned, so reading this inline
     // blocked the interface for the whole known-answer run: 15.3 ms measured on
     // a desktop core, so roughly 40-70 ms and two to four dropped frames on a
-    // phone, at the instant the user taps Start. Once per process either way,
-    // because the memo lives in the isolate that ran it.
-    final selfTestStatus = await Isolate.run(NativeUlcRecoverer.selfTest);
+    // phone, at the instant the user taps Start.
+    final selfTestStatus = await spawnAttackIsolate(selfTest, null);
     if (selfTestStatus != 0) {
       LogService.error(
         '[ULC] the engine failed its own known-answer tests with status '
@@ -308,52 +305,35 @@ class NativeUlcRecoverer implements UlcRecoverer {
       return _recoveryOf(UlcOutcome.noGenerator);
     }
 
-    // Allocated on this side: the poll timer has to read it while the other
-    // isolate is blocked inside the engine. Native memory is process-scoped, so
-    // only the address crosses.
-    final channel = calloc<NativeProgress>();
     final threads = _threads;
 
     // The key as far as it is known, which is also what the card itself holds:
     // the recovered segments in place and zeros everywhere else.
     final key = Uint8List(ulcKeyBytes);
-    final firstStep = resumeStep(key, found);
 
-    var step = firstStep;
-    var lastPermille = -1;
-    final poll = Timer.periodic(_pollInterval, (_) {
-      if (isCancelled?.call() ?? false) channel.ref.abort = 1;
-      if (onProgress == null || channel.ref.started == 0) return;
-      // Only when it moved. Each call becomes a notifyListeners() and a page
-      // rebuild, and the sweep publishes far more often than it changes a
-      // thousandth.
-      final permille = channel.ref.permille;
-      if (permille == lastPermille) return;
-      lastPermille = permille;
-      onProgress(
-        _progressAt(step, permille / 1000, channel.ref.threadsStarted),
+    for (
+      var step = resumeStep(key, found);
+      step < ulcStepOrder.length;
+      step++
+    ) {
+      // Asked here as well as by the channel: a Stop that lands between two
+      // searches has no engine to reach, and the next would start regardless.
+      if (isCancelled?.call() ?? false) {
+        return _recoveryOf(UlcOutcome.stopped, lfsr: lfsr);
+      }
+
+      final wiped = ulcStepOrder[step];
+      final segment = ulcSegmentForWiped[wiped];
+
+      late final NativeProgressChannel channel;
+      void report(double fraction) =>
+          onProgress?.call(_progressAt(step, fraction, channel.threadsStarted));
+      channel = NativeProgressChannel(
+        interval: _pollInterval,
+        onProgress: report,
+        isCancelled: isCancelled,
       );
-    });
-
-    try {
-      for (step = firstStep; step < ulcStepOrder.length; step++) {
-        final wiped = ulcStepOrder[step];
-        final segment = ulcSegmentForWiped[wiped];
-
-        // Zeroed per step rather than per recovery: `started` and `permille`
-        // belong to one search, and `abort` is never cleared by the engine - so
-        // a channel carried over would make the second search refuse at once.
-        // A cancel between steps is caught below instead.
-        if (isCancelled?.call() ?? false) {
-          return _recoveryOf(UlcOutcome.stopped, lfsr: lfsr);
-        }
-        channel.ref
-          ..permille = 0
-          ..abort = 0
-          ..started = 0
-          ..threadsStarted = 0;
-        lastPermille = -1;
-
+      try {
         final result = await _spawnSearch(
           _UlcPayload(
             nonce: Uint8List.fromList(challenges.nonces[wiped]),
@@ -397,20 +377,19 @@ class NativeUlcRecoverer implements UlcRecoverer {
         );
         // The step is over, so publish its end rather than leaving the bar at
         // whatever thousandth the answer happened to land on.
-        onProgress?.call(_progressAt(step, 1, channel.ref.threadsStarted));
+        report(1);
+      } finally {
+        channel.dispose();
       }
-      if (key.every((byte) => byte == 0)) {
-        LogService.error(
-          '[ULC] every sweep confirmed an all-zero key, '
-          'which an erased card accepts and proves',
-        );
-        return _recoveryOf(UlcOutcome.zeroKey, lfsr: lfsr);
-      }
-      return _recoveryOf(UlcOutcome.found, key: List.of(key), lfsr: lfsr);
-    } finally {
-      poll.cancel();
-      calloc.free(channel);
     }
+    if (key.every((byte) => byte == 0)) {
+      LogService.error(
+        '[ULC] every sweep confirmed an all-zero key, '
+        'which an erased card accepts and proves',
+      );
+      return _recoveryOf(UlcOutcome.zeroKey, lfsr: lfsr);
+    }
+    return _recoveryOf(UlcOutcome.found, key: List.of(key), lfsr: lfsr);
   }
 
   /// Seeds [key] from [found] and answers which step to start at.
@@ -553,9 +532,9 @@ class NativeUlcRecoverer implements UlcRecoverer {
         'qunleashed_ulc_recover_segment',
       ),
     );
-    if (!_layoutMatches(library)) {
-      return (status: _statusBadArgs, key: null);
-    }
+    requireNativeSizes(library, {
+      'qunleashed_ulc_progress_size': sizeOf<NativeProgress>(),
+    });
 
     final nonce = calloc<Uint8>(ulcNonceBytes);
     final baseKey = calloc<Uint8>(ulcKeyBytes);
@@ -585,50 +564,15 @@ class NativeUlcRecoverer implements UlcRecoverer {
     }
   }
 
-  /// Whether the hand-written progress mirror agrees with the size the engine
-  /// reports.
-  ///
-  /// This is the one hole the build cannot cover. `_Static_assert`s pin the C
-  /// layout, but nothing protects a Dart `Struct`: add a field on one side only
-  /// and Dart reads wrong offsets with no compile error and no link error.
-  ///
-  /// Here that means the bar reading `abort` as `permille` and Stop writing into
-  /// `started` - so a four-minute search could not be stopped at all, which is
-  /// the difference between a button and a page that has locked up.
-  ///
-  /// Checked in release too, deliberately. One FFI call once per isolate is
-  /// cheap against handing a user a key that came out of the wrong offsets, and
-  /// the key's destination is a card.
-  ///
-  /// Logged from the spawned isolate, which `spawnAttackIsolate` forwards to
-  /// the calling one - so this reaches the sink and the console in a release
-  /// build, where it is the only evidence of what went wrong.
-  static bool _layoutMatches(DynamicLibrary library) {
-    final native = lookupNativeFunction(
-      () => library.lookupFunction<_Uint32Native, _Uint32Dart>(
-        'qunleashed_ulc_progress_size',
-      ),
-    )();
-    if (native == sizeOf<NativeProgress>()) return true;
-    LogService.error(
-      '[ULC] ABI mismatch, refusing to search: ulcbrute_progress is $native '
-      'bytes natively and ${sizeOf<NativeProgress>()} in Dart',
-    );
-    return false;
-  }
-
   /// The engine's own known-answer tests.
   ///
-  /// Worth running once before the first recovery of a session: from here a
-  /// packaging fault and a wrong answer arrive identically, as "nothing
-  /// matched", and only this can tell them apart. Returns 0 when every check
-  /// passed.
+  /// Worth running before a recovery: from here a packaging fault and a wrong
+  /// answer arrive identically, as "nothing matched", and only this can tell
+  /// them apart. Returns 0 when every check passed.
   ///
-  /// [recover] runs it before its first search and caches the answer here: the
-  /// tests are deterministic, so a second run of them can only say what the
-  /// first did.
-
-  static int selfTest() {
+  /// [recover] runs it, through [spawnAttackIsolate] - which hands its body one
+  /// argument, and this has no use for one.
+  static int selfTest(void _) {
     try {
       return lookupNativeFunction(
         () => openUlcbruteNativeLibrary()
@@ -659,11 +603,7 @@ class _UlcPayload {
   final int lfsr;
   final int threads;
 
-  /// An address rather than a pointer: a Pointer cannot be sent to an isolate,
-  /// and the memory it names is process-scoped so the address is enough.
-  ///
-  /// This is the only thing the two isolates genuinely share, and it is why the
-  /// progress bar can move while the search blocks.
+  /// [NativeProgressChannel.address].
   final int channelAddress;
 }
 

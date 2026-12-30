@@ -6,20 +6,18 @@
 // a collision check of its own, because `mkdir` onto an existing folder fails
 // the same cause-free way and the taken names are already on screen.
 import 'package:flipperlib/flipperlib.dart' hide File;
-import 'package:flipperlib/flipperlib.dart' as fl show File;
-import 'package:flipperlib/src/transport/transport.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/pages/archive/browser/page.dart';
 import 'package:qunleashed/pages/devices/controllers/device.dart';
 
+import 'archive_fakes.dart';
 import 'firmware_fixture.dart';
 import 'view_size.dart';
 
 /// A Flipper with one folder and one file in `/ext`, answering a listing and
 /// nothing else.
-class _OneFolder implements FlipperClient {
+class _OneFolder with FlipperRpcFake {
   /// Every mkdir the page asked for, which must stay empty for a refused name.
   final mkdirs = <String>[];
 
@@ -27,32 +25,12 @@ class _OneFolder implements FlipperClient {
   bool get isConnected => true;
 
   @override
-  bool get isRpcReady => true;
-
-  @override
-  FlipperMode get mode => FlipperMode.rpc;
-
-  @override
-  Transport? get transport => null;
-
-  @override
-  bool isLinkDropError(Object e) => false;
-
-  @override
-  Future<T> runTask<T>(
-    FlipperRequestPriority priority,
-    Future<T> Function() body,
-  ) => body();
-
-  List<Main> _answer(Main request) {
+  List<Main> framesFor(Main request) {
     if (request.hasStorageListRequest()) {
       return [
         Main(
           storageListResponse: ListResponse(
-            file: [
-              fl.File(name: 'badusb', type: File_FileType.DIR, size: 0),
-              fl.File(name: 'notes.txt', type: File_FileType.FILE, size: 16),
-            ],
+            file: [dir('badusb'), tag('notes.txt')],
           ),
         ),
       ];
@@ -61,47 +39,6 @@ class _OneFolder implements FlipperClient {
       mkdirs.add(request.storageMkdirRequest.path);
     }
     return const [];
-  }
-
-  @override
-  Future<List<Main>> callRpcFrames(
-    Main request, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    void Function()? onSent,
-    bool retainFrames = true,
-    bool interleavable = false,
-    bool pipelined = true,
-  }) async {
-    final frames = _answer(request);
-    for (final frame in frames) {
-      onFrame?.call(frame);
-    }
-    return frames;
-  }
-
-  @override
-  Future<FlipperRpcBatch<T>> callRpc<T extends GeneratedMessage>(
-    Main request,
-    T? Function(Main frame) pick, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-  }) async {
-    final frames = _answer(request);
-    final items = <T>[];
-    for (final frame in frames) {
-      onFrame?.call(frame);
-      final picked = pick(frame);
-      if (picked != null) items.add(picked);
-    }
-    return FlipperRpcBatch<T>(
-      commandId: 0,
-      request: request,
-      frames: frames,
-      items: items,
-    );
   }
 
   @override

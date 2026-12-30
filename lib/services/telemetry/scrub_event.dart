@@ -7,13 +7,80 @@
 // folder; moving an SDK-typed function in would break that even though the
 // import ratchet allows the whole directory.
 //
-// Three entry points because sentry 9 routes the three classes separately: a
+// Three entry points because the SDK routes the three classes separately: a
 // log reaches `beforeSendLog` and nothing else, a transaction reaches
 // `beforeSendTransaction` and falls to `beforeSend` only when that is unset.
 // §6.2 claimed to cover all three while only the first was wired.
 import 'package:sentry_flutter/sentry_flutter.dart';
 
 import 'scrub.dart';
+
+/// Takes the account name out of a transaction's spans, as well as its own
+/// fields.
+///
+/// A transaction *is* a [SentryEvent], so [scrubEvent] covers its message and
+/// breadcrumbs - but not `spans`, which is where every `traced` fact and every
+/// HTTP description lives. With `tracesSampleRate` at 1.0 (§8) that is a
+/// sampled event class carrying free text, so §6.2 has to reach it.
+///
+/// `TraceScope.note` and `_recordExchange` both scrub at the source too. This
+/// is the layer, not the only line: §6 is four layers for the reason the
+/// section opens with, and a call site that forgets is exactly what a layer is
+/// for.
+SentryTransaction scrubTransaction(SentryTransaction transaction) {
+  scrubEvent(transaction);
+  for (final span in transaction.spans) {
+    // On the context, not the span: `SentrySpan` exposes `description` only
+    // through `context`, where it is mutable.
+    final description = span.context.description;
+    if (description != null) {
+      span.context.description = Scrub.outbound(description);
+    }
+    // In place: `data` is the SDK's own map, and `setData` refuses once the
+    // span has finished, which by now it has.
+    span.data.updateAll((_, value) => _scrubValue(value, descend: true));
+  }
+  return transaction;
+}
+
+/// Takes the account name out of one Sentry log line.
+///
+/// The body arrives from `_reportKept`, which has already scrubbed it. This is
+/// the second line: the Logs channel does not pass through [scrubEvent] at
+/// all, so without this a refactor of that one call could un-redact the
+/// channel with nothing failing.
+SentryLog scrubLog(SentryLog log) {
+  log.body = Scrub.outbound(log.body);
+  return log;
+}
+
+/// A copy of a breadcrumb's [data] with its string values scrubbed, leaving
+/// everything else. A number or a bool cannot carry a filename, and rewriting
+/// one into a string would change what the event means.
+///
+/// A copy, not a write into [data]: a map that cannot be changed - `const`,
+/// `Map.unmodifiable` - would make the write throw, and since sentry_flutter
+/// 10 a `beforeSend` that throws drops the whole event. #848
+///
+/// One level down into a list or a map, and no further - see [scrubEvent] for
+/// which live source produces that shape. Depth is capped rather than
+/// recursive so the cost stays proportional to what the app actually sends.
+Map<String, dynamic>? _scrubbedValues(Map<String, dynamic>? data) =>
+    data?.map((key, value) => MapEntry(key, _scrubValue(value, descend: true)));
+
+/// [value] with any string in it rewritten, descending one level when
+/// [descend].
+Object? _scrubValue(Object? value, {required bool descend}) {
+  if (value is String) return Scrub.outbound(value);
+  if (!descend) return value;
+  if (value is List) {
+    return value.map((v) => _scrubValue(v, descend: false)).toList();
+  }
+  if (value is Map) {
+    return value.map((k, v) => MapEntry(k, _scrubValue(v, descend: false)));
+  }
+  return value;
+}
 
 /// Takes the account name out of everything in [event] that carries free text.
 ///
@@ -45,74 +112,8 @@ import 'scrub.dart';
 /// Returns non-null, and the type says so. `beforeSend` reads null as "drop
 /// this event", which would lose exactly the failures nobody has seen
 /// before - so "never drops" is worth being a fact the compiler holds rather
-/// than a sentence.
-/// Takes the account name out of a transaction's spans, as well as its own
-/// fields.
-///
-/// A transaction *is* a [SentryEvent], so [scrubEvent] covers its message and
-/// breadcrumbs - but not `spans`, which is where every `traced` fact and every
-/// HTTP description lives. With `tracesSampleRate` at 1.0 (§8) that is a
-/// sampled event class carrying free text, so §6.2 has to reach it.
-///
-/// `TraceScope.note` and `_recordExchange` both scrub at the source too. This
-/// is the layer, not the only line: §6 is four layers for the reason the
-/// section opens with, and a call site that forgets is exactly what a layer is
-/// for.
-SentryTransaction scrubTransaction(SentryTransaction transaction) {
-  scrubEvent(transaction);
-  for (final span in transaction.spans) {
-    // On the context, not the span: `SentrySpan` exposes `description` only
-    // through `context`, where it is mutable.
-    final description = span.context.description;
-    if (description != null) {
-      span.context.description = Scrub.outbound(description);
-    }
-    _scrubStringValues(span.data);
-  }
-  return transaction;
-}
-
-/// Takes the account name out of one Sentry log line.
-///
-/// The body arrives from `_reportKept`, which has already scrubbed it. This is
-/// the second line: the Logs channel does not pass through [scrubEvent] at
-/// all, so without this a refactor of that one call could un-redact the
-/// channel with nothing failing.
-SentryLog scrubLog(SentryLog log) {
-  log.body = Scrub.outbound(log.body);
-  return log;
-}
-
-/// Scrubs the string values of [data] in place, leaving everything else.
-///
-/// Shared by the breadcrumb and span walks. A number or a bool cannot carry a
-/// filename, and rewriting one into a string would change what the event
-/// means.
-///
-/// One level down into a list or a map, and no further - see the file header
-/// for which live source produces that shape. Depth is capped rather than
-/// recursive so the cost stays proportional to what the app actually sends.
-void _scrubStringValues(Map<String, dynamic>? data) {
-  if (data == null) return;
-  for (final key in data.keys) {
-    data[key] = _scrubValue(data[key], descend: true);
-  }
-}
-
-/// [value] with any string in it rewritten, descending one level when
-/// [descend].
-Object? _scrubValue(Object? value, {required bool descend}) {
-  if (value is String) return Scrub.outbound(value);
-  if (!descend) return value;
-  if (value is List) {
-    return value.map((v) => _scrubValue(v, descend: false)).toList();
-  }
-  if (value is Map) {
-    return value.map((k, v) => MapEntry(k, _scrubValue(v, descend: false)));
-  }
-  return value;
-}
-
+/// than a sentence. A throw is the one way left to drop, and `scrubOrCount` in
+/// `options.dart` counts it.
 SentryEvent scrubEvent(SentryEvent event) {
   final message = event.message;
   if (message != null) {
@@ -127,7 +128,7 @@ SentryEvent scrubEvent(SentryEvent event) {
   for (final crumb in event.breadcrumbs ?? const <Breadcrumb>[]) {
     final text = crumb.message;
     if (text != null) crumb.message = Scrub.outbound(text);
-    _scrubStringValues(crumb.data);
+    crumb.data = _scrubbedValues(crumb.data);
   }
 
   return event;

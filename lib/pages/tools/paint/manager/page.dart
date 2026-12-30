@@ -11,6 +11,7 @@ import '../../../../components/filelist/sync_progress_bar.dart';
 import '../../../../components/navigation.dart';
 import '../../../../components/notification.dart';
 import '../../../../components/path.dart';
+import '../../../../services/logging.dart';
 import '../../../../services/storage/paths.dart' show kManifestTempPrefix;
 
 import 'package:qunleashed/components/appbar.dart';
@@ -82,7 +83,8 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
       return;
     }
     final written = await _ctrl.importFromDevice();
-    // Null is an import that did not finish, and its own toast is already up.
+    // Null is an import that did not finish or could not read every folder,
+    // and its own toast is already up.
     // Zero used to cover both, so "Animations already match the device"
     // replaced the failure the user had just been shown. #114.
     if (!mounted || written == null) return;
@@ -199,9 +201,10 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
     // its text that could not be used.
     var applied = false;
     var dropped = '';
-    final tmp = await io.Directory.systemTemp.createTemp(kManifestTempPrefix);
-    final file = io.File(pathJoin([tmp.path, 'manifest.txt']));
+    io.Directory? tmp;
     try {
+      tmp = await io.Directory.systemTemp.createTemp(kManifestTempPrefix);
+      final file = io.File(pathJoin([tmp.path, 'manifest.txt']));
       await file.writeAsString(_ctrl.manifestText(), flush: true);
       if (!mounted) return;
       await openLocalFileInEditor(
@@ -242,11 +245,12 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
         );
       }
     } catch (e) {
+      LogService.warn('[Paint] the manifest could not be edited: $e');
       if (!mounted) return;
-      context.showNotification('$e', type: QNotificationType.error);
+      context.showNotification(failureReason(e), type: QNotificationType.error);
     } finally {
       try {
-        await tmp.delete(recursive: true);
+        await tmp?.delete(recursive: true);
       } catch (_) {}
     }
   }

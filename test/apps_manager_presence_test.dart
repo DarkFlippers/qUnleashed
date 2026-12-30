@@ -5,7 +5,6 @@ import 'package:crypto/crypto.dart';
 import 'package:flipperlib/flipperlib.dart' hide File;
 import 'package:flipperlib/flipperlib.dart' as fl show File;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/pages/apps/data/catalog_api.dart';
 import 'package:qunleashed/pages/apps/data/catalog_context.dart';
 import 'package:qunleashed/pages/apps/data/device_source.dart';
@@ -14,25 +13,13 @@ import 'package:qunleashed/pages/apps/data/manifest_registry.dart';
 import 'package:qunleashed/pages/apps/data/models/manifest.dart';
 import 'package:qunleashed/services/storage/paths.dart';
 
+import 'archive_fakes.dart';
+
 /// A device whose storage is whatever the test says it is.
 ///
-/// Only the four calls a scan makes are answered; everything else falls to
-/// [noSuchMethod], so a scan that starts reaching for something new fails
-/// loudly instead of quietly reading a default.
-/// This fake is one Flipper for its whole life. A dropped link does not move
-/// the scope in the real client either, so every token it hands out stays
-/// current.
-class _SameDeviceToken implements DeviceToken {
-  const _SameDeviceToken();
-
-  @override
-  bool get isCurrent => true;
-
-  @override
-  bool get isStale => false;
-}
-
-class _FakeClient implements FlipperClient {
+/// Only what a scan reads is answered. A scan writes nothing, so a write is
+/// refused.
+class _FakeClient with FlipperRpcFake {
   /// Directory path -> entries, as `storageList` would report them.
   final Map<String, List<fl.File>> tree = {};
 
@@ -67,35 +54,24 @@ class _FakeClient implements FlipperClient {
   bool get isConnected => connected;
 
   @override
-  FlipperMode get mode => FlipperMode.rpc;
+  Object? get writeFailure => UnsupportedError('a scan writes nothing');
 
+  /// One Flipper for its whole life. A dropped link does not move the scope in
+  /// the real client either, so every token stays current.
   @override
-  bool get isRpcReady => isConnected && mode == FlipperMode.rpc;
-
-  @override
-  DeviceToken get deviceToken => const _SameDeviceToken();
-
-  @override
-  Future<T> runTask<T>(
-    FlipperRequestPriority priority,
-    Future<T> Function() body,
-  ) => body();
+  DeviceToken get deviceToken => DeviceToken.fixed(current: true);
 
   /// storageList and storageReadChunked are extension methods, so they resolve
   /// statically and arrive here rather than being overridable themselves.
-  List<Main> _framesFor(Main request) {
+  @override
+  List<Main> framesFor(Main request) {
     if (request.hasStorageListRequest()) {
       final path = request.storageListRequest.path;
       listed.add(path);
       if (path == failListing) {
         throw StateError('ERROR_STORAGE_NOT_READY: $path');
       }
-      final frames = [
-        Main(
-          storageListResponse: ListResponse()
-            ..file.addAll(tree[path] ?? const []),
-        ),
-      ];
+      final frames = [listingOf(tree, path)];
       if (path == dropAfterListing) connected = false;
       return frames;
     }
@@ -112,56 +88,9 @@ class _FakeClient implements FlipperClient {
       }
       final body = manifestBodies[path];
       if (body == null) return const [];
-      return [
-        Main(
-          storageReadResponse: ReadResponse(
-            file: fl.File(data: utf8.encode(body)),
-          ),
-        ),
-      ];
+      return [contentsOf(body)];
     }
     return const [];
-  }
-
-  @override
-  Future<List<Main>> callRpcFrames(
-    Main request, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    void Function()? onSent,
-    bool retainFrames = true,
-    bool interleavable = false,
-    bool pipelined = true,
-  }) async {
-    final frames = _framesFor(request);
-    for (final frame in frames) {
-      onFrame?.call(frame);
-    }
-    return retainFrames ? frames : const [];
-  }
-
-  @override
-  Future<FlipperRpcBatch<T>> callRpc<T extends GeneratedMessage>(
-    Main request,
-    T? Function(Main frame) pick, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-  }) async {
-    final frames = _framesFor(request);
-    final items = <T>[];
-    for (final frame in frames) {
-      onFrame?.call(frame);
-      final picked = pick(frame);
-      if (picked != null) items.add(picked);
-    }
-    return FlipperRpcBatch<T>(
-      commandId: 0,
-      request: request,
-      frames: frames,
-      items: items,
-    );
   }
 
   @override
@@ -210,8 +139,6 @@ class _FakeEngine implements InstallEngine {
   dynamic noSuchMethod(Invocation invocation) =>
       throw UnimplementedError('engine.${invocation.memberName}');
 }
-
-fl.File dir(String name) => fl.File(name: name, type: File_FileType.DIR);
 
 fl.File fap(String name) => fl.File(
   name: name,

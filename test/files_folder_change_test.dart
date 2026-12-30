@@ -13,7 +13,6 @@ import 'package:flipperlib/flipperlib.dart' hide File;
 import 'package:flipperlib/flipperlib.dart' as fl show File;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/components/path.dart';
 import 'package:qunleashed/pages/archive/browser/controller.dart';
 import 'package:qunleashed/pages/archive/browser/page.dart';
@@ -30,7 +29,7 @@ import 'firmware_fixture.dart';
 import 'picker_fakes.dart';
 
 /// Records what it is asked to change or read, and can take its time over it.
-class _Flipper extends FolderAndFileFlipper {
+class _Flipper with FlipperRpcFake, ArchiveRpcFake {
   /// The deletes, renames, reads, writes and app starts asked for, as
   /// `delete /ext/a.txt`.
   final asked = <String>[];
@@ -83,43 +82,6 @@ class _Flipper extends FolderAndFileFlipper {
     Future<T> Function() body,
   ) => runZoned(body, zoneValues: {#flipper: Zone.current[#flipper] ?? active});
 
-  @override
-  List<Main> framesFor(Main request) {
-    if (request.hasStorageListRequest()) {
-      return [listingOf(files, request.storageListRequest.path)];
-    }
-    if (request.hasStorageStatRequest()) {
-      final path = request.storageStatRequest.path;
-      if (path == broken) throw StateError('no such folder');
-      // A name in another case is the same file to the card.
-      final there = files[dirname(path)]!.any(
-        (f) => f.name.toLowerCase() == basename(path).toLowerCase(),
-      );
-      if (!there) throw FlipperRpcStorageNotExistException(request);
-    }
-    return const [];
-  }
-
-  @override
-  Future<FlipperRpcBatch<T>> callRpc<T extends GeneratedMessage>(
-    Main request,
-    T? Function(Main frame) pick, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-  }) async {
-    if (request.hasStorageListRequest()) {
-      final path = request.storageListRequest.path;
-      listed.add(path);
-      if (path == slow) await listing!.future;
-      if (path == broken) throw StateError('no such folder');
-    } else if (request.hasStorageStatRequest() &&
-        request.storageStatRequest.path == slow) {
-      await listing!.future;
-    }
-    return super.callRpc(request, pick, timeout: timeout, onFrame: onFrame);
-  }
-
   Future<void> _ask(String what) async {
     asked.add(what);
     askedOf.add(Zone.current[#flipper] as String? ?? active);
@@ -127,17 +89,24 @@ class _Flipper extends FolderAndFileFlipper {
   }
 
   @override
-  Future<List<Main>> callRpcFrames(
-    Main request, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    void Function()? onSent,
-    bool retainFrames = true,
-    bool interleavable = false,
-    bool pipelined = true,
-  }) async {
-    if (request.hasStorageDeleteRequest()) {
+  Future<List<Main>> framesFor(Main request) async {
+    if (request.hasStorageListRequest()) {
+      final path = request.storageListRequest.path;
+      listed.add(path);
+      if (path == slow) await listing!.future;
+      if (path == broken) throw StateError('no such folder');
+      return [listingOf(files, path)];
+    }
+    if (request.hasStorageStatRequest()) {
+      final path = request.storageStatRequest.path;
+      if (path == slow) await listing!.future;
+      if (path == broken) throw StateError('no such folder');
+      // A name in another case is the same file to the card.
+      final there = files[dirname(path)]!.any(
+        (f) => f.name.toLowerCase() == basename(path).toLowerCase(),
+      );
+      if (!there) throw FlipperRpcStorageNotExistException(request);
+    } else if (request.hasStorageDeleteRequest()) {
       await _ask('delete ${request.storageDeleteRequest.path}');
     } else if (request.hasStorageRenameRequest()) {
       final rename = request.storageRenameRequest;
@@ -149,17 +118,14 @@ class _Flipper extends FolderAndFileFlipper {
       await _ask('start ${request.appStartRequest.name}');
       throw StateError('not started');
     }
-    return super.callRpcFrames(request, onFrame: onFrame);
+    return const [];
   }
 
   @override
   Future<List<Main>> callRpcFramesMulti(
     Future<void> Function(Future<void> Function(Main frame) sendFrame) send, {
-    Duration timeout = const Duration(seconds: 8),
+    Duration timeout = const Duration(seconds: 60),
     FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    bool retainFrames = true,
-    bool interleavable = false,
   }) async {
     final written = <String>{};
     await send((frame) async {
@@ -172,6 +138,9 @@ class _Flipper extends FolderAndFileFlipper {
     }
     return const [];
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {

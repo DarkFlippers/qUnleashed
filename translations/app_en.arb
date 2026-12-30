@@ -4487,6 +4487,36 @@
     "description": "Title of the dialog asking for a project name."
   },
 
+  "paintReplaceTitle": "Replace the project?",
+  "@paintReplaceTitle": {
+    "description": "Title of the question shown in Pixel Draw when a drawing is saved under the name of another project."
+  },
+
+  "paintReplaceMessage": "There is already a project named \"{name}\". Saving replaces its frames with this drawing.",
+  "@paintReplaceMessage": {
+    "description": "Body of the question before Pixel Draw saves over another project. Its button says Replace.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+
+  "paintExportReplaceTitle": "Replace \"{name}\"?",
+  "@paintExportReplaceTitle": {
+    "description": "Title of the question shown before a Pixel Draw export writes over something. {name} is a file such as drawing.png, or the folder of an animation.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+
+  "paintExportReplaceMessage": "A file or folder with this name is already in the folder you chose. Exporting replaces it.",
+  "@paintExportReplaceMessage": {
+    "description": "Body of the question shown before a Pixel Draw export writes over something. What gets replaced is the file or folder with this name, not the folder that was chosen. Its button says Replace."
+  },
+
   "paintProjectNameHint": "My animation",
   "@paintProjectNameHint": {
     "description": "Placeholder inside the project name field."
@@ -4570,6 +4600,16 @@
         "type": "int"
       }
     }
+  },
+
+  "paintDolphinIncomplete": "Some frames could not be imported",
+  "@paintDolphinIncomplete": {
+    "description": "Toast shown when an animation was imported into the editor without some of its frames, because they are missing or damaged. The others are there."
+  },
+
+  "paintProjectIncomplete": "Some frames could not be opened, so this animation stays as it is. Your changes are saved as a new draft.",
+  "@paintProjectIncomplete": {
+    "description": "Toast shown when a saved animation was opened in the editor without some of its frames, because they are missing or damaged. What is drawn is then not saved over it."
   },
 
   "paintImportDolphinFailed": "Import Dolphin failed: {error}",
@@ -8372,11 +8412,6 @@
     }
   },
 
-  "archiveSaveUnsupported": "Saving is not supported on this platform",
-  "@archiveSaveUnsupported": {
-    "description": "Toast shown when the platform has no save dialog."
-  },
-
   "archiveWhereThisPhone": "this phone",
   "@archiveWhereThisPhone": {
     "description": "Where files are deleted from, used inside a sentence. In languages with cases, use the form that fits \"delete X from …\"."
@@ -8598,6 +8633,15 @@
   "paintImportUpToDate": "Animations already match the device",
   "@paintImportUpToDate": {
     "description": "Shown after an import that transferred nothing because every file matched by md5."
+  },
+  "paintImportUnread": "{count, plural, one{A folder on the Flipper could not be read, so it was not imported.} other{{count} folders on the Flipper could not be read, so they were not imported.}}",
+  "@paintImportUnread": {
+    "description": "Toast shown after an import of animations from the Flipper when some or all of its folders could not be read. The rest, if any, was imported or was here already.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "mapGroupStyle": "{provider} style",
   "@mapGroupStyle": {
@@ -9071,14 +9115,76 @@
     }
   },
 
-  "seedSkippedLines": "{count, plural, one{{count} note on this capture} other{{count} notes on this capture}}",
-  "@seedSkippedLines": {
-    "description": "How many remarks the parser made about the capture file - a line it could not read, a hop it dropped for repeating the one before it, or a count that disagrees with the file.",
+  "seedHopsMissing": "The file lists {listed} hops, but only {read} could be read. If no seed is found, capture the remote again.",
+  "@seedHopsMissing": {
+    "description": "Warning on a capture whose file is damaged, shown before the search. TRANSLATORS: {listed} and {read} are any numbers, so word it to fit all of them, as in 'hops listed: 10, hops read: 7'.",
+    "placeholders": {
+      "listed": {
+        "type": "int"
+      },
+      "read": {
+        "type": "int"
+      }
+    }
+  },
+
+  "seedFileDamaged": "This file looks damaged. If no seed is found, capture the remote again.",
+  "@seedFileDamaged": {
+    "description": "Warning on a capture whose file has a line that cannot be read, or lines that contradict each other. The search can still be started."
+  },
+
+  "seedRepeatedHops": "{count, plural, one{{count} repeated hop was left out. The search does not need it.} other{{count} repeated hops were left out. The search does not need them.}}",
+  "@seedRepeatedHops": {
+    "description": "Remark on a capture whose file has the same hop twice in a row. Nothing is wrong: it says why the page counts fewer hops than the file.",
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
+  },
+
+  "seedNotACapture": "This file was not made by the Seed Capturer app.",
+  "@seedNotACapture": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'. Seed Capturer is the name of an app on the Flipper."
+  },
+
+  "seedNewerFile": "This file is from a newer version of the Seed Capturer app. Update qUnleashed to read it.",
+  "@seedNewerFile": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'. Seed Capturer is the name of an app on the Flipper."
+  },
+
+  "seedUnknownRemote": "qUnleashed cannot recover this kind of remote: {remote}. A newer version may be able to.",
+  "@seedUnknownRemote": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'. TRANSLATORS: {remote} is the remote's brand as the file names it, and is not translated. Nice is a brand of gate openers. A protocol can follow it, as in 'Genius, KeeLoq'.",
+    "placeholders": {
+      "remote": {
+        "type": "String",
+        "example": "Nice"
+      }
+    }
+  },
+
+  "seedTwoRemotes": "This file holds two different remotes. Capture one remote at a time.",
+  "@seedTwoRemotes": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'."
+  },
+
+  "seedTooFewHops": "A search needs at least {needed} different hops, and this file has {count}. Capture the remote again and press it several times.",
+  "@seedTooFewHops": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'. TRANSLATORS: {needed} is currently 2, and {count} is 0 or 1.",
+    "placeholders": {
+      "needed": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
+  "seedUnusableFile": "This file is damaged. Capture the remote again.",
+  "@seedUnusableFile": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'."
   },
 
   "seedLoading": "Reading the capture…",

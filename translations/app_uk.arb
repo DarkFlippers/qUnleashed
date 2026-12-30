@@ -6975,10 +6975,6 @@
       }
     }
   },
-  "archiveSaveUnsupported": "Збереження не підтримується на цій платформі",
-  "@archiveSaveUnsupported": {
-    "description": "Toast shown when the platform has no save dialog."
-  },
   "archiveWhereThisPhone": "цього телефона",
   "@archiveWhereThisPhone": {
     "description": "Where files are deleted from, used inside a sentence. In languages with cases, use the form that fits \"delete X from …\"."
@@ -7573,15 +7569,6 @@
   "seedRefreshed": "{count, plural, =0{На пристрої немає захватів} one{{count} захват на пристрої} few{{count} захвати на пристрої} many{{count} захватів на пристрої} other{{count} захвату на пристрої}}",
   "@seedRefreshed": {
     "description": "Said after the capture list has been re-read, so the button has a visible result even when nothing changed.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "seedSkippedLines": "{count, plural, one{{count} примітка до цього захвату} few{{count} примітки до цього захвату} many{{count} приміток до цього захвату} other{{count} примітки до цього захвату}}",
-  "@seedSkippedLines": {
-    "description": "How many remarks the parser made about the capture file - a line it could not read, a hop it dropped for repeating the one before it, or a count that disagrees with the file.",
     "placeholders": {
       "count": {
         "type": "int"

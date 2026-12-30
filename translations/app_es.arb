@@ -6975,10 +6975,6 @@
       }
     }
   },
-  "archiveSaveUnsupported": "Guardar no está disponible en esta plataforma",
-  "@archiveSaveUnsupported": {
-    "description": "Toast shown when the platform has no save dialog."
-  },
   "archiveWhereThisPhone": "este teléfono",
   "@archiveWhereThisPhone": {
     "description": "Where files are deleted from, used inside a sentence. In languages with cases, use the form that fits \"delete X from …\"."
@@ -7573,15 +7569,6 @@
   "seedRefreshed": "{count, plural, =0{No hay capturas en el dispositivo} one{1 captura en el dispositivo} other{{count} capturas en el dispositivo}}",
   "@seedRefreshed": {
     "description": "Said after the capture list has been re-read, so the button has a visible result even when nothing changed.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "seedSkippedLines": "{count, plural, one{{count} observación sobre esta captura} other{{count} observaciones sobre esta captura}}",
-  "@seedSkippedLines": {
-    "description": "How many remarks the parser made about the capture file - a line it could not read, a hop it dropped for repeating the one before it, or a count that disagrees with the file.",
     "placeholders": {
       "count": {
         "type": "int"

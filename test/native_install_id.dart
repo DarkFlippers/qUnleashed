@@ -6,11 +6,12 @@ import 'dart:io';
 
 import 'documents_root_fakes.dart';
 
-/// A UUID in the shape sentry-native 0.16.6 writes on line 1 of
+/// A UUID in the shape sentry-native 0.16.6 and 0.17.8 write on line 1 of
 /// `installation_id` (`sentry__run_load_installation_id`).
 const String nativeId = '0f8e2a4c-6b1d-4e3f-9a7b-5c2d1e0f3a4b';
 
-/// The whole file as 0.16.6 writes it: [nativeId], then the DSN's public key.
+/// The whole file as 0.16.6 and 0.17.8 write it: [nativeId], then the DSN's
+/// public key.
 const String nativeIdFile = '$nativeId\nabc123publickey\n';
 
 /// A folder laid out as sentry-native's database for one test, holding

@@ -2,21 +2,20 @@
 // Apple.
 //
 // The bug this was written for shipped: on iOS and macOS the qunleashed_mfkey32
-// sources compile straight into the Runner executable rather than into a shared
-// library, and ld64 roots an executable's dead-stripping at the entry point, not
-// at its exported globals. Nothing in Swift or Obj-C calls these - only Dart
-// does, by name, at runtime, through DynamicLibrary.process() - so the linker
-// saw four unreachable functions and dropped them. Every MIFARE recovery path
-// was dead on both Apple platforms, and the one that said anything blamed the
-// build. `used` on QUNLEASHED_EXPORT is what keeps them.
+// sources used to compile straight into the Runner executable, and the linker
+// dropped every function in them, because only Dart calls them and it does so by
+// name at runtime. Every MIFARE recovery path was dead on both Apple platforms,
+// and the one that said anything blamed the build. The note in
+// `lib/modules/cpp/qunleashed_export.h` has the mechanism.
 //
-// That fix is two tokens in a macro and five source entries in two pbxproj
-// files, and nothing else in the tree notices if either goes. The release job
-// checks the linked binary (`.github/scripts/check_ffi_exports.sh`), but that
-// runs on no pull request, on a machine this project does not have, after a
-// full Xcode build - so it is the backstop. These are the checks that can run
-// on every PR on Linux, which is where a "simplification" of the macro would
-// be caught.
+// What keeps them now is that every library is a pod, and so a framework of its
+// own: five lines in each of two Podfiles. `used` on QUNLEASHED_EXPORT would do
+// it for one that is compiled into the app again. Nothing else in the tree
+// notices if either goes. The release job checks the linked binary
+// (`.github/scripts/check_ffi_exports.sh`), but that runs on no pull request, on
+// a machine this project does not have, after a full Xcode build - so it is the
+// backstop. These are the checks that can run on every PR on Linux, which is
+// where a "simplification" of the macro would be caught.
 //
 // It also holds the native libraries to one list: `native.dart`, the CMake
 // files, the Podfiles and the two release scripts (#341). That group has its
@@ -26,9 +25,9 @@
 //
 //  * Whether the linker actually kept the symbols. That is the whole point of
 //    the release-time check; this one only pins the inputs.
-//  * Whether the hardnested, faaccrack and ulcbrute pods end up embedded in
-//    the bundle. They are wired through CocoaPods rather than the pbxproj, and
-//    all this reads is that the Podfiles name them.
+//  * Whether the pods end up embedded in the bundle. All this reads is the
+//    Podfiles, and that each podspec they point at exists. That a pod's unity
+//    file includes every source is `hardnested_sources_wired_test.dart`'s.
 //  * An entry point added to the C without a Dart caller, or the reverse.
 //    The release-time guard derives its list from the C, so it would cover the
 //    first; neither covers the second.
@@ -39,102 +38,63 @@ import 'package:flutter_test/flutter_test.dart';
 import 'native_sources.dart';
 import 'source_files.dart';
 
-/// The bridges whose exported symbols Dart resolves at runtime. They all share
-/// the macro, so they all carry the same risk the day one of them stops being
-/// built as a shared library.
-///
-/// `ulcbrute.h` is the odd one out: that library has no separate bridge
-/// translation unit - its entry points are the library - so the macro is
-/// defined in its header and applied to the definitions directly. The check
-/// below reads a file for the `#define`, so a header serves.
-const _bridges = [
-  'lib/modules/cpp/mfkey32/mfkey32_bridge.c',
-  'lib/modules/cpp/mfkey32/nested_bridge.c',
-  'lib/modules/cpp/hardnested/qunleashed_hardnested_bridge.c',
-  'lib/modules/cpp/faaccrack/faaccrack_bridge.c',
-  'lib/modules/cpp/ulcbrute/ulcbrute.h',
-];
-
-/// The sources the Apple Runner targets must still compile. Dropping one is
-/// silent: the app builds, installs and runs, and only the MIFARE tools fail.
-const _appleSources = ['mfkey32_bridge.c', 'nested_bridge.c'];
-
-const _appleProjects = [
-  'ios/Runner.xcodeproj/project.pbxproj',
-  'macos/Runner.xcodeproj/project.pbxproj',
-];
+/// The one definition of the macro every exported function carries.
+const _exportHeader = '$cppDir/qunleashed_export.h';
 
 void main() {
   group('QUNLEASHED_EXPORT', () {
-    for (final path in _bridges) {
-      test('$path keeps `used`', () {
-        final source = File(path).readAsStringSync();
-        // The _WIN32 branch is dllexport, which already implies retention; it
-        // is the else branch that has to say so.
-        final attribute = RegExp(
-          r'#define\s+QUNLEASHED_EXPORT\s+__attribute__\(\((.*)\)\)',
-        ).firstMatch(source);
-        expect(
-          attribute,
-          isNotNull,
-          reason: 'no __attribute__ form of QUNLEASHED_EXPORT in $path',
-        );
-        expect(
-          attribute!.group(1),
-          contains('used'),
-          reason:
-              'Dropping `used` strips these symbols out of the Apple Runner '
-              'binary. visibility("default") does not keep them - it says who '
-              'may see the symbol, not that the linker must emit it.',
-        );
-      });
-    }
-  });
+    test('is defined in $_exportHeader and nowhere else', () {
+      final define = RegExp(r'#\s*define\s+QUNLEASHED_EXPORT\b');
+      expect(
+        gitVisibleFilesIn(['$cppDir/*.c', '$cppDir/*.h'])
+            .where((path) => define.hasMatch(File(path).readAsStringSync())),
+        [_exportHeader],
+      );
+    });
 
-  group('Apple Runner targets', () {
-    for (final project in _appleProjects) {
-      for (final source in _appleSources) {
-        test('$project still compiles $source', () {
-          final text = File(project).readAsStringSync();
-          // Counting the bare filename is not enough: it appears four times,
-          // and two of those (the PBXFileReference and the group listing) are
-          // just the file being visible in Xcode's navigator. Only `<name> in
-          // Sources` tracks compilation - once declaring the PBXBuildFile, once
-          // listing that build file in the target's Sources phase. Drop either
-          // and the file stops being compiled while still reading, to anyone
-          // skimming the project, as though it were.
-          expect(
-            '$source in Sources'.allMatches(text).length,
-            2,
-            reason:
-                '$source must be declared as a PBXBuildFile and listed in the '
-                'Sources build phase of $project, or it is not compiled into '
-                'Runner and its symbols cannot be looked up at runtime.',
-          );
-        });
-      }
-    }
+    test('keeps `used`', () {
+      // The _WIN32 branch is dllexport, which already implies retention; it
+      // is the else branch that has to say so.
+      expect(
+        File(_exportHeader).readAsLinesSync(),
+        contains(
+          '#define QUNLEASHED_EXPORT '
+          '__attribute__((visibility("default"), used))',
+        ),
+        reason:
+            'Dropping `used` lets the linker strip these symbols from any '
+            'library that is linked into the Apple app itself. '
+            'visibility("default") does not keep them - it says who may see '
+            'the symbol, not that the linker must emit it.',
+      );
+    });
   });
 
   // #341. The app opens its libraries by name in `native.dart`, the CMake files
-  // and the Podfiles name them again, and the two release scripts look for each
-  // one in a build. The scripts read `native.dart` themselves but run on no pull
-  // request, so this is what holds all of it to one list before a merge.
+  // and the Podfiles name them again, and two scripts look for each one in a
+  // release build: `build/windows.ps1`, and `check_linux_abi.sh` for Linux. Both
+  // read `native.dart` themselves, but neither sees a real build before a
+  // release, so this is what holds all of it to one list before a merge.
   group('the native libraries the app opens', () {
     /// How both scripts find them. The same text in `sed` and in PowerShell.
     const pattern = r"openNativeLibrary\('([A-Za-z0-9_]+)'\)";
-    // One per line, as `linux.sh` takes it. `windows.ps1` takes every match.
+    // One per line, as `check_linux_abi.sh` takes it. `windows.ps1` takes
+    // every match.
     final opened = [
       for (final line in File(nativeBindingPath).readAsLinesSync())
         if (RegExp(pattern).firstMatch(line) case final match?) match.group(1)!,
     ];
 
+    String uncommented(String path) => File(path)
+        .readAsStringSync()
+        // An entry that is commented out is not there.
+        .replaceAll(RegExp('[ \t]*#.*'), '');
+
     Set<String> named(String path, String within, String name) {
-      final text = File(path)
-          .readAsStringSync()
-          // An entry that is commented out is not there.
-          .replaceAll(RegExp('[ \t]*#.*'), '');
-      final block = RegExp(within, multiLine: true).allMatches(text);
+      final block = RegExp(
+        within,
+        multiLine: true,
+      ).allMatches(uncommented(path));
       return {
         for (final found in block)
           for (final match in RegExp(name).allMatches(found.group(0)!))
@@ -155,7 +115,7 @@ void main() {
         List.filled(opened.length + 1, nativeBindingPath),
         reason:
             'each call has to be in $nativeBindingPath, on a line of its own '
-            'with the name written out: the release scripts refuse to build '
+            'with the name written out: the release scripts refuse a build '
             'over one they cannot read there, and never see one in another '
             'file',
       );
@@ -163,9 +123,12 @@ void main() {
 
     // A list kept by hand in a script goes stale without a word, at a release
     // too: the script checks only what it lists. Both missed ulcbrute that way.
-    for (final script in ['linux.sh', 'windows.ps1']) {
-      test('are read off $nativeBindingPath by $script', () {
-        final code = File('.github/scripts/build/$script')
+    for (final script in [
+      '.github/scripts/check_linux_abi.sh',
+      '.github/scripts/build/windows.ps1',
+    ]) {
+      test('are read off $nativeBindingPath by ${script.split('/').last}', () {
+        final code = File(script)
             .readAsLinesSync()
             .where((line) => !line.trimLeft().startsWith('#'))
             .join('\n');
@@ -203,30 +166,65 @@ void main() {
     });
 
     for (final platform in ['ios', 'macos']) {
-      // mfkey32 is compiled into Runner itself: the group above.
-      test('are all pods of the $platform app, but for mfkey32', () {
+      test('are all pods of the $platform app', () {
         expect(
           named('$platform/Podfile', r"^ *pod 'qunleashed_.*$", r"'(\w+)'"),
-          unorderedEquals(
-            opened.where((library) => library != 'qunleashed_mfkey32'),
-          ),
+          unorderedEquals(opened),
+        );
+        for (final library in opened) {
+          final pod =
+              '$cppDir/${library.replaceFirst('qunleashed_', '')}/apple';
+          expect(
+            File('$platform/Podfile').readAsLinesSync(),
+            contains("  pod '$library', :path => '../$pod'"),
+          );
+          expect(File('$pod/$library.podspec').existsSync(), isTrue);
+        }
+      });
+
+      test('are frameworks of their own in the $platform app', () {
+        // Linked statically, a pod whose functions only Dart calls is left out
+        // of the app, and `used` does not save it.
+        expect(
+          File('$platform/Podfile').readAsLinesSync(),
+          contains('  use_frameworks!'),
         );
       });
     }
 
-    for (final (platform, bundled) in [
-      ('linux', r'^set\(QUNLEASHED_FFI_LIBRARIES[^)]*\)'),
-      ('windows', r'-E copy_if_different[^)]*\)'),
-    ]) {
+    for (final platform in ['linux', 'windows']) {
+      final project = '$platform/CMakeLists.txt';
       final runner = '$platform/runner/CMakeLists.txt';
       test('are all built before the $platform app, and bundled with it', () {
+        // One loop, whose header names them all...
+        final loops = RegExp(
+          r'^foreach\(ffi_target\s([^)]*)\)([\s\S]*?)^endforeach\(\)',
+          multiLine: true,
+        ).allMatches(uncommented(project)).toList();
         expect(
-          named(runner, r'^add_dependencies\(.*\)$', r' (qunleashed_\w+)\)'),
-          unorderedEquals(opened),
+          loops,
+          hasLength(1),
+          reason: 'one foreach(ffi_target ...) loop in $project',
+        );
+        final [names, body] = loops.single.groups([1, 2]);
+        expect(names!.trim().split(RegExp(r'\s+')), unorderedEquals(opened));
+        // ...and whose body does exactly these two things with each name.
+        // `DESTINATION` matters: outside `lib/` on Linux, or anywhere but
+        // beside the executable on Windows, the app does not find them.
+        expect(
+          body!.trim().replaceAll(RegExp(r'\s+'), ' '),
+          r'add_dependencies(${BINARY_NAME} ${ffi_target}) '
+          r'install(FILES "$<TARGET_FILE:${ffi_target}>" '
+          r'DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)',
         );
         expect(
-          named(runner, bundled, r'\$<TARGET_FILE:(\w+)>'),
-          unorderedEquals(opened),
+          RegExp(r'qunleashed_\w+|lib/modules/cpp')
+              .allMatches(uncommented(runner))
+              .map((match) => match[0]),
+          isEmpty,
+          reason:
+              '$runner must not add or name them: $project adds them, makes '
+              'the app depend on them and installs them (#342).',
         );
       });
     }

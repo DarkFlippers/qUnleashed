@@ -2,7 +2,6 @@ import 'dart:io' as io;
 
 import 'package:flipperlib/flipperlib.dart' hide File;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/pages/apps/data/atp/atp_source.dart';
 import 'package:qunleashed/pages/apps/data/binary_sources.dart';
 import 'package:qunleashed/pages/apps/data/catalog_api.dart';
@@ -13,7 +12,7 @@ import 'package:qunleashed/pages/apps/data/manifest_registry.dart';
 import 'package:qunleashed/pages/apps/data/update_registry.dart';
 import 'package:qunleashed/services/storage/paths.dart';
 
-import 'archive_fakes.dart' show listingOf, tag;
+import 'archive_fakes.dart';
 import 'install_engine_fakes.dart' show packManifest;
 import 'kept_lines.dart';
 
@@ -24,7 +23,7 @@ import 'kept_lines.dart';
 /// nobody could read reads as a Flipper with no apps on it; a release nobody
 /// could fetch reads as a release with nothing in it; an update check that
 /// never finished reads as being up to date. #112.
-class _RefusingFlipper implements FlipperClient {
+class _RefusingFlipper with FlipperRpcFake, ArchiveRpcFake {
   /// Raised instead of answering, when set.
   Object? refuses;
 
@@ -38,27 +37,13 @@ class _RefusingFlipper implements FlipperClient {
   List<String> packApps = const [];
 
   @override
-  bool get isConnected => true;
-
-  @override
-  bool get isRpcReady => true;
-
-  @override
-  FlipperMode get mode => FlipperMode.rpc;
-
-  @override
-  bool isLinkDropError(Object e) => false;
-
-  @override
   DeviceToken get deviceToken => DeviceToken.fixed(current: true);
 
+  @override
+  Object? get writeFailure =>
+      refuses ?? refusesStorage ?? UnsupportedError('no write is answered');
+
   int listings = 0;
-
-  @override
-  String? getName() => 'TestFlipper';
-
-  @override
-  Future<String> awaitName() async => 'TestFlipper';
 
   /// The update check asks for the firmware target before anything else, and
   /// a Flipper that will not answer that is the plainest way to fail one.
@@ -73,12 +58,7 @@ class _RefusingFlipper implements FlipperClient {
   }
 
   @override
-  Future<T> runTask<T>(
-    FlipperRequestPriority priority,
-    Future<T> Function() body,
-  ) => body();
-
-  List<Main> _framesFor(Main request) {
+  List<Main> framesFor(Main request) {
     if (refuses ?? refusesStorage case final refusal?) throw refusal;
     if (request.hasStorageListRequest()) {
       listings++;
@@ -94,47 +74,6 @@ class _RefusingFlipper implements FlipperClient {
       return [packManifest(name.substring(0, name.length - 4))];
     }
     return const [];
-  }
-
-  @override
-  Future<List<Main>> callRpcFrames(
-    Main request, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    void Function()? onSent,
-    bool retainFrames = true,
-    bool interleavable = false,
-    bool pipelined = true,
-  }) async {
-    final frames = _framesFor(request);
-    for (final frame in frames) {
-      onFrame?.call(frame);
-    }
-    return frames;
-  }
-
-  @override
-  Future<FlipperRpcBatch<T>> callRpc<T extends GeneratedMessage>(
-    Main request,
-    T? Function(Main frame) pick, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-  }) async {
-    final frames = _framesFor(request);
-    final items = <T>[];
-    for (final frame in frames) {
-      onFrame?.call(frame);
-      final picked = pick(frame);
-      if (picked != null) items.add(picked);
-    }
-    return FlipperRpcBatch<T>(
-      commandId: 0,
-      request: request,
-      frames: frames,
-      items: items,
-    );
   }
 
   @override

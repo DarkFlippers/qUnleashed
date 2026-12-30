@@ -1,16 +1,14 @@
 import 'dart:io' as io;
 
 import 'package:flipperlib/flipperlib.dart' hide File;
-// Not exported by the package root, and storageWriteChunked reads it off the
-// client to size its frames, so a fake has to answer it by name.
-import 'package:flipperlib/src/transport/transport.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/components/archive/category.dart';
 import 'package:qunleashed/components/archive/models/key.dart';
 import 'package:qunleashed/pages/archive/overview/controller.dart';
 import 'package:qunleashed/services/archive/storage.dart';
 import 'package:qunleashed/services/storage/paths.dart';
+
+import 'archive_fakes.dart';
 
 /// Why a key the user acted on stayed where it was.
 ///
@@ -18,7 +16,7 @@ import 'package:qunleashed/services/storage/paths.dart';
 /// by the refresh each of them ends with - so a delete the Flipper refused
 /// used to reach nobody: the local copy went, the refresh re-listed the
 /// remote file, and the key reappeared seconds later with no message. #110.
-class _RefusingFlipper implements FlipperClient {
+class _RefusingFlipper with FlipperRpcFake, ArchiveRpcFake {
   /// Raised instead of answering, when set.
   Object? refuses;
 
@@ -28,97 +26,15 @@ class _RefusingFlipper implements FlipperClient {
   bool get isConnected => connected;
 
   @override
-  bool get isRpcReady => connected;
+  Object? get writeFailure => refuses;
 
   @override
-  FlipperMode get mode => FlipperMode.rpc;
-
-  @override
-  Transport? get transport => null;
-
-  @override
-  bool isLinkDropError(Object e) => false;
-
-  /// What `connected` says. This fake predates `ArchiveRpcFake` and answers
-  /// the client by hand, so without this the first disconnected-delete case
-  /// added here would die in `noSuchMethod` rather than on its assertion -
-  /// the delete loop asks this whenever the link reads as down.
-  @override
-  Future<bool> waitForRpcSession(Duration timeout) async => connected;
-
-  @override
-  Future<T> runTask<T>(
-    FlipperRequestPriority priority,
-    Future<T> Function() body,
-  ) => body();
-
-  @override
-  String? getName() => 'TestFlipper';
-
-  @override
-  Future<String> awaitName() async => 'TestFlipper';
-
-  @override
-  Future<List<Main>> callRpcFramesMulti(
-    Future<void> Function(Future<void> Function(Main frame) sendFrame) send, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    bool retainFrames = true,
-    bool interleavable = false,
-  }) async {
-    if (refuses != null) throw refuses!;
-    await send((_) async {});
-    return const [];
-  }
-
-  List<Main> _framesFor(Main request) {
+  List<Main> framesFor(Main request) {
     if (request.hasStorageListRequest()) {
       return [Main(storageListResponse: ListResponse())];
     }
     if (refuses != null) throw refuses!;
     return const [];
-  }
-
-  @override
-  Future<List<Main>> callRpcFrames(
-    Main request, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    void Function()? onSent,
-    bool retainFrames = true,
-    bool interleavable = false,
-    bool pipelined = true,
-  }) async {
-    final frames = _framesFor(request);
-    for (final frame in frames) {
-      onFrame?.call(frame);
-    }
-    return frames;
-  }
-
-  @override
-  Future<FlipperRpcBatch<T>> callRpc<T extends GeneratedMessage>(
-    Main request,
-    T? Function(Main frame) pick, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-  }) async {
-    final frames = _framesFor(request);
-    final items = <T>[];
-    for (final frame in frames) {
-      onFrame?.call(frame);
-      final picked = pick(frame);
-      if (picked != null) items.add(picked);
-    }
-    return FlipperRpcBatch<T>(
-      commandId: 0,
-      request: request,
-      frames: frames,
-      items: items,
-    );
   }
 
   @override

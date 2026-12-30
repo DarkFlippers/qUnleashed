@@ -1,10 +1,8 @@
 name: Set up Flutter
 description: >
-  Installs the pinned Flutter SDK, settles the Swift Package Manager setting and
-  fetches dependencies. Run it after actions/checkout: a local composite action
-  lives in the repository, so the repository has to be on disk before this can be
-  resolved. Note that the SPM setting is written to the runner's global Flutter
-  config and persists for the rest of the job.
+  Installs the pinned Flutter SDK and fetches dependencies. Run it after
+  actions/checkout: a local composite action lives in the repository, so the
+  repository has to be on disk before this can be resolved.
 
 inputs:
   flutter-version:
@@ -22,13 +20,6 @@ inputs:
       Set to "false" to install the SDK without fetching dependencies, and to
       skip the translation preflight with it. Only the Crowdin sync does, and
       crowdin-rx.yml says why where it does it.
-    required: false
-    default: "true"
-  swift-package-manager:
-    description: >
-      Set to "false" on any job that builds for macOS or iOS. pubspec.yaml now
-      carries the same setting for the project, so this is belt and braces at
-      the runner level until one macOS release confirms the project key holds.
     required: false
     default: "true"
 
@@ -94,23 +85,6 @@ runs:
           echo "$root/bin"
           echo "$root/bin/cache/dart-sdk/bin"
         } >>"$GITHUB_PATH"
-
-    # Always runs and always reports, so a mistyped input cannot leave a macOS
-    # build silently on SPM - the failure it would cause surfaces far from here,
-    # in a release pipeline whose publish path only runs on a tag.
-    - name: Configure Swift Package Manager
-      shell: bash
-      env:
-        SPM: ${{ inputs.swift-package-manager }}
-      run: |
-        case "$SPM" in
-          true)  flutter config --enable-swift-package-manager ;;
-          false) flutter config --no-enable-swift-package-manager ;;
-          *)
-            echo "::error::swift-package-manager must be 'true' or 'false', got '$SPM'."
-            exit 1
-            ;;
-        esac
 
     # --enforce-lockfile installs exactly the hosted versions pubspec.lock
     # records instead of re-resolving. Without it CI tested, and a release

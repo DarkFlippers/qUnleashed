@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:re_editor/re_editor.dart';
 
+import 'clipboard.dart';
+
 /// Owns the editor's selection menu for exactly as long as the editor itself.
 ///
 /// The menu is an entry in the *root* overlay, so it outlives the editor
@@ -80,21 +82,21 @@ class EditorSelectionToolbarController implements SelectionToolbarController {
             ContextMenuButtonItem(
               type: ContextMenuButtonType.cut,
               onPressed: () {
-                controller.cut();
+                editorCut(context, controller);
                 hide(context);
               },
             ),
             ContextMenuButtonItem(
               type: ContextMenuButtonType.copy,
               onPressed: () {
-                controller.copy();
+                editorCopy(context, controller);
                 hide(context);
               },
             ),
             ContextMenuButtonItem(
               type: ContextMenuButtonType.paste,
               onPressed: () {
-                controller.paste();
+                editorPaste(context, controller);
                 hide(context);
               },
             ),

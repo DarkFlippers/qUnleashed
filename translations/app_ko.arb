@@ -6975,10 +6975,6 @@
       }
     }
   },
-  "archiveSaveUnsupported": "이 플랫폼에서는 저장을 지원하지 않습니다",
-  "@archiveSaveUnsupported": {
-    "description": "Toast shown when the platform has no save dialog."
-  },
   "archiveWhereThisPhone": "이 휴대폰",
   "@archiveWhereThisPhone": {
     "description": "Where files are deleted from, used inside a sentence. In languages with cases, use the form that fits \"delete X from …\"."
@@ -7573,15 +7569,6 @@
   "seedRefreshed": "{count, plural, =0{기기에 캡처가 없습니다} other{기기에 캡처 {count}개가 있습니다}}",
   "@seedRefreshed": {
     "description": "Said after the capture list has been re-read, so the button has a visible result even when nothing changed.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "seedSkippedLines": "{count, plural, other{이 캡처에 대한 참고 사항 {count}개}}",
-  "@seedSkippedLines": {
-    "description": "How many remarks the parser made about the capture file - a line it could not read, a hop it dropped for repeating the one before it, or a count that disagrees with the file.",
     "placeholders": {
       "count": {
         "type": "int"

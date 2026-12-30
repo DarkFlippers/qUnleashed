@@ -106,16 +106,21 @@ function Get-GonePid {
 
 function Assert-Installed([string]$Step) {
     # The executable, the snapshot without which it exits with no window, the
-    # engine, the MSVC runtime, the marker that lets it update itself, and the
-    # uninstaller.
-    foreach ($file in @("qunleashed.exe", "data\app.so", "flutter_windows.dll", "vcruntime140.dll", ".qunleashed-installation", "unins000.exe")) {
+    # engine, the MSVC runtime, crash reporting, the marker that lets it update
+    # itself, and the uninstaller. sentry.dll is named because nothing else
+    # would miss it: the executable does not import it - the Dart side opens
+    # it at run time - so an install without it starts and reports no crash
+    # (#846).
+    foreach ($file in @("qunleashed.exe", "data\app.so", "flutter_windows.dll", "vcruntime140.dll", "sentry.dll", ".qunleashed-installation", "unins000.exe")) {
         if (-not (Test-Path (Join-Path $InstallDir $file))) {
             throw "${Step}: no $file in $InstallDir."
         }
     }
     # The setup is the download's, not the app's: installed, it would only be
-    # dead weight in every update.
-    foreach ($unwanted in @("setup.exe", "*.pdb")) {
+    # dead weight in every update. dartjni.dll is `jni`'s desktop library,
+    # which nothing in the app loads and which needs a Java install to load at
+    # all; windows/CMakeLists.txt keeps the build from making it (#847).
+    foreach ($unwanted in @("setup.exe", "*.pdb", "dartjni.dll")) {
         $extra = @(Get-ChildItem -Path $InstallDir -Filter $unwanted -Recurse -Force)
         if ($extra.Count -gt 0) {
             throw "${Step}: $($extra[0].FullName) was installed."

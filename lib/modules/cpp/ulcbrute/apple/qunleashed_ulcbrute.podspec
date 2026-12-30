@@ -40,7 +40,7 @@ generator (Proxmark3-derived, noproto & doegox). Bundles a trimmed DES.
   # would look for here.
   #
   # No -include and no symbol renaming, unlike the hardnested pod: nothing in
-  # this library shares a name with anything else in the app binary. Every
+  # this library shares a name with another library here. Every
   # external symbol it defines is prefixed `qunleashed_ulc_` or `ulc_des_`.
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',

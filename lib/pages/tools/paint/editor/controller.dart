@@ -63,7 +63,6 @@ class PaintController extends ChangeNotifier {
 
   bool get canUndo => _undoStack.isNotEmpty;
   bool get canRedo => _redoStack.isNotEmpty;
-  bool get isClosing => _closing;
 
   double effectivePixelSize(double containerWidth) {
     return ((containerWidth - kPassivePad * 2) / kCanvasWidth) *
@@ -113,6 +112,13 @@ class PaintController extends ChangeNotifier {
     currentFrame = currentFrame.clamp(0, frames.length - 1);
     pixelVersion++;
     schedulePush();
+    notifyListeners();
+  }
+
+  /// Makes the canvas as it is now the earliest state that [undo] goes back to.
+  void clearHistory() {
+    _undoStack.clear();
+    _redoStack.clear();
     notifyListeners();
   }
 

@@ -28,6 +28,66 @@ enum WidgetBorder { none, thin, accent }
 
 enum WidgetCaptionSize { small, normal, large }
 
+/// Everything the user can set about how the widgets look, as one value.
+///
+/// A record, so a setting added here does not compile until it is also in the
+/// defaults, the read, [_LookSettingsFields.copyWith] and
+/// [_LookSettingsFields.toMap]. `nothing stored pushes what the native store
+/// ships with` then fails until `WidgetSettings.kt` has the same name and
+/// default. The getter, the setter and what the widget does with it are not
+/// checked.
+///
+/// A record also compares by its fields. A class would need the list once more
+/// for `==`, and a field forgotten there would make its setter do nothing.
+typedef _LookSettings = ({
+  WidgetTheme theme,
+  WidgetIconStyle iconStyle,
+  WidgetBorder border,
+  bool captionShown,
+  WidgetCaptionSize captionSize,
+});
+
+extension _LookSettingsFields on _LookSettings {
+  _LookSettings copyWith({
+    WidgetTheme? theme,
+    WidgetIconStyle? iconStyle,
+    WidgetBorder? border,
+    bool? captionShown,
+    WidgetCaptionSize? captionSize,
+  }) => (
+    theme: theme ?? this.theme,
+    iconStyle: iconStyle ?? this.iconStyle,
+    border: border ?? this.border,
+    captionShown: captionShown ?? this.captionShown,
+    captionSize: captionSize ?? this.captionSize,
+  );
+
+  /// The look under the names `WidgetSettings.kt` reads. A name misspelled here
+  /// is read there as absent, so the launcher keeps the old value and nothing
+  /// says so. `a setter after a good read pushes the whole look` checks all
+  /// five.
+  ///
+  /// A new field does not compile until the pattern names it, and the analyzer
+  /// then warns until the map uses it. Hence the `switch`: in
+  /// `final (:theme, ...) = this` a name left unused is not reported.
+  Map<String, Object> toMap() => switch (this) {
+    (
+      :final theme,
+      :final iconStyle,
+      :final border,
+      :final captionShown,
+      :final captionSize,
+    ) =>
+      {
+        'theme': theme.name,
+        'iconStyle': iconStyle.name,
+        'border': border.name,
+        'captionShown': captionShown,
+        'captionSize': captionSize.name,
+      },
+  };
+}
+
 /// How the home-screen widgets look. Persisted here and mirrored to the
 /// native store on every change, which redraws every widget at once.
 class HomeWidgetSettings extends PrefsBackedSettings {
@@ -37,65 +97,38 @@ class HomeWidgetSettings extends PrefsBackedSettings {
 
   static const String _prefix = 'home_widget.';
 
-  /// Named so [reset] and the fallbacks in [_load] cannot drift from the
-  /// initialisers below. These are also what the native store ships with, so
-  /// a widget drawn from them looks like a fresh install rather than broken.
-  static const WidgetTheme _defaultTheme = WidgetTheme.categories;
-  static const WidgetIconStyle _defaultIconStyle = WidgetIconStyle.solid;
-  static const WidgetBorder _defaultBorder = WidgetBorder.none;
-  static const bool _defaultCaptionShown = true;
-  static const WidgetCaptionSize _defaultCaptionSize = WidgetCaptionSize.normal;
+  /// The same values as `WidgetSettings.DEFAULT` on the native side, so a
+  /// widget drawn from either looks like a fresh install. Change both together.
+  static const _LookSettings _defaults = (
+    theme: WidgetTheme.categories,
+    iconStyle: WidgetIconStyle.solid,
+    border: WidgetBorder.none,
+    captionShown: true,
+    captionSize: WidgetCaptionSize.normal,
+  );
 
-  WidgetTheme _theme = _defaultTheme;
-  WidgetIconStyle _iconStyle = _defaultIconStyle;
-  WidgetBorder _border = _defaultBorder;
-  bool _captionShown = _defaultCaptionShown;
-  WidgetCaptionSize _captionSize = _defaultCaptionSize;
+  /// What the user chose, and what the settings page shows. A refused write does
+  /// not take it back: the control stays where the user put it. #120.
+  _LookSettings _onScreen = _defaults;
 
-  /// What the next launch will read back, in the preference keys without
-  /// [_prefix] - which is why [_fieldFor] exists to translate them.
+  /// What the next launch will read back, and so what the launcher is told.
   ///
-  /// Not quite "what the store took": after a read it holds what [readFrom]
-  /// resolved, so a key that was absent or unreadable is in here as the
-  /// fallback. That is the same value the next launch resolves it to, which
-  /// is the property this is for.
+  /// The native store is a second durable copy, and every widget is drawn from
+  /// it while the app is not running. A refused value sent there would stay on
+  /// the home screen until [sync] took it away at the next launch. #120.
   ///
-  /// The launcher is drawn from this and not from the fields above. The
-  /// fields are what the user chose, and they keep that choice on screen even
-  /// when the write was refused - #120's rule, and the one the setters follow.
-  /// The native store is a second durable copy that every widget is drawn
-  /// from while the app is not running, so what belongs in it is what the
-  /// next launch will read back. Sending a refused value would put it on the
-  /// home screen for [sync] to take away hours later, which is the whole of
-  /// #120.
-  final Map<String, Object> _stored = {};
+  /// A key that was absent or unreadable is in here as its default, which is
+  /// what the next launch makes of it too.
+  ///
+  /// **Until a read lands these are only the defaults**, and must not be sent:
+  /// [sync] and [_set] both check [loaded] first.
+  _LookSettings _stored = _defaults;
 
-  /// Each setting's preference key, without [_prefix], against the key
-  /// [toMap] sends it under.
-  ///
-  /// Written down once because the two spellings are not derivable from each
-  /// other: `caption` is `captionShown`. The other four are snake to camel
-  /// and would survive a rule, which is exactly why one key that is not would
-  /// have been the bug.
-  ///
-  /// The native side reads these names and nothing else -
-  /// `WidgetSettings.kt` does `map["iconStyle"] as? String ?: base.iconStyle`
-  /// - so a misspelling here is read as absent, the launcher keeps the old
-  /// value, and nothing corrects it. `a setter after a good read pushes the
-  /// whole look` asserts all five.
-  static const Map<String, String> _fieldFor = {
-    'theme': 'theme',
-    'icon_style': 'iconStyle',
-    'border': 'border',
-    'caption': 'captionShown',
-    'caption_size': 'captionSize',
-  };
-
-  WidgetTheme get theme => _theme;
-  WidgetIconStyle get iconStyle => _iconStyle;
-  WidgetBorder get border => _border;
-  bool get captionShown => _captionShown;
-  WidgetCaptionSize get captionSize => _captionSize;
+  WidgetTheme get theme => _onScreen.theme;
+  WidgetIconStyle get iconStyle => _onScreen.iconStyle;
+  WidgetBorder get border => _onScreen.border;
+  bool get captionShown => _onScreen.captionShown;
+  WidgetCaptionSize get captionSize => _onScreen.captionSize;
 
   @override
   void readFrom(PrefsReader reader) {
@@ -107,43 +140,25 @@ class HomeWidgetSettings extends PrefsBackedSettings {
       return fallback;
     }
 
-    _theme = pick(WidgetTheme.values, 'theme', _defaultTheme);
-    _iconStyle = pick(WidgetIconStyle.values, 'icon_style', _defaultIconStyle);
-    _border = pick(WidgetBorder.values, 'border', _defaultBorder);
-    _captionShown = reader.or('${_prefix}caption', _defaultCaptionShown);
-    _captionSize = pick(
-      WidgetCaptionSize.values,
-      'caption_size',
-      _defaultCaptionSize,
+    _onScreen = _stored = (
+      theme: pick(WidgetTheme.values, 'theme', _defaults.theme),
+      iconStyle: pick(
+        WidgetIconStyle.values,
+        'icon_style',
+        _defaults.iconStyle,
+      ),
+      border: pick(WidgetBorder.values, 'border', _defaults.border),
+      captionShown: reader.or('${_prefix}caption', _defaults.captionShown),
+      captionSize: pick(
+        WidgetCaptionSize.values,
+        'caption_size',
+        _defaults.captionSize,
+      ),
     );
-
-    _rememberStored();
 
     reader.report('[HomeWidgetSettings]');
   }
 
-  /// Takes the shadow from the fields wholesale.
-  ///
-  /// For the two places the fields are set other than by a write. [readFrom]
-  /// is the one that matters and has tests; [resetFields] is belt and braces,
-  /// because `reset()` clears [loaded] in the same call and both readers of
-  /// the shadow gate on it - so no test can observe that call, and nothing is
-  /// missing one. Everywhere else exactly one setting changed and [_set]
-  /// updates that entry, after the store has taken it.
-  void _rememberStored() {
-    _stored
-      ..clear()
-      ..addAll({
-        'theme': _theme.name,
-        'icon_style': _iconStyle.name,
-        'border': _border.name,
-        'caption': _captionShown,
-        'caption_size': _captionSize.name,
-      });
-  }
-
-  /// [loaded] stays false, which is what [sync] and [_set] check before they
-  /// push: the initialisers must not reach the native store.
   @override
   void onLoadFailed(Object error, StackTrace stack) {
     LogService.warn(
@@ -153,12 +168,7 @@ class HomeWidgetSettings extends PrefsBackedSettings {
 
   @override
   void resetFields() {
-    _theme = _defaultTheme;
-    _iconStyle = _defaultIconStyle;
-    _border = _defaultBorder;
-    _captionShown = _defaultCaptionShown;
-    _captionSize = _defaultCaptionSize;
-    _rememberStored();
+    _onScreen = _stored = _defaults;
 
     push = HomeWidgetService.instance.pushSettings;
   }
@@ -174,26 +184,7 @@ class HomeWidgetSettings extends PrefsBackedSettings {
   Future<void> Function(Map<String, Object> settings) push =
       HomeWidgetService.instance.pushSettings;
 
-  /// What the launcher is told: the stored look, not the look on screen.
-  ///
-  /// **Empty before a read lands**, because [_stored] is. Both callers gate
-  /// on [loaded] first, which is set only after [readFrom] has filled it.
-  ///
-  /// `_fieldFor[key]!` holds because of the call sites rather than anything
-  /// here: [_rememberStored] writes exactly the five keys, and [_set] takes
-  /// its key from the five setters below. A sixth setting added without a
-  /// [_fieldFor] entry would throw from here, on the push, one step away from
-  /// the write that caused it. What checks the two lists against each other
-  /// is `a setter after a good read pushes the whole look`, which asserts the
-  /// pushed map entire - not `every setter writes its own key`, which reads
-  /// only the preference side and would fail on the null check rather than on
-  /// what it is named for.
-  Map<String, Object> toMap() => {
-    for (final MapEntry(:key, :value) in _stored.entries)
-      _fieldFor[key]!: value,
-  };
-
-  /// Sends the current look to the native store, e.g. at app start.
+  /// Sends the stored look to the native store, e.g. at app start.
   ///
   /// Skipped when the read did not land. The native store is a separate,
   /// durable copy that every widget is drawn from, so pushing the defaults
@@ -203,102 +194,67 @@ class HomeWidgetSettings extends PrefsBackedSettings {
   Future<void> sync() async {
     await load();
     if (!loaded) return;
-    await push(toMap());
+    await push(_stored.toMap());
   }
 
   Future<void> setTheme(WidgetTheme v) =>
-      _setEnum(v != _theme, () => _theme = v, 'theme', v);
+      _setEnum('theme', v, (look) => look.copyWith(theme: v));
   Future<void> setIconStyle(WidgetIconStyle v) =>
-      _setEnum(v != _iconStyle, () => _iconStyle = v, 'icon_style', v);
+      _setEnum('icon_style', v, (look) => look.copyWith(iconStyle: v));
   Future<void> setBorder(WidgetBorder v) =>
-      _setEnum(v != _border, () => _border = v, 'border', v);
+      _setEnum('border', v, (look) => look.copyWith(border: v));
   Future<void> setCaptionSize(WidgetCaptionSize v) =>
-      _setEnum(v != _captionSize, () => _captionSize = v, 'caption_size', v);
+      _setEnum('caption_size', v, (look) => look.copyWith(captionSize: v));
   Future<void> setCaptionShown(bool v) => _set(
-    v != _captionShown,
-    () => _captionShown = v,
     'caption',
-    v,
-    (prefs, at, value) => prefs.setBool(at, value),
+    (look) => look.copyWith(captionShown: v),
+    (prefs, at) => prefs.setBool(at, v),
   );
 
   /// Four of the five are an enum stored as its [Enum.name], which is how
-  /// [readFrom] reads them back. `Enum` rather than a type parameter because
-  /// nothing here needs the specific type, and `name` is a member of `Enum` -
-  /// so this still chooses the write at compile time, which is the whole
-  /// reason [_set] stopped taking an `Object`.
+  /// [readFrom] reads them back.
   Future<void> _setEnum(
-    bool changed,
-    void Function() apply,
     String key,
     Enum v,
-  ) => _set(
-    changed,
-    apply,
-    key,
-    v.name,
-    (prefs, at, value) => prefs.setString(at, value),
-  );
+    _LookSettings Function(_LookSettings look) apply,
+  ) => _set(key, apply, (prefs, at) => prefs.setString(at, v.name));
 
-  /// [write] is handed the prefixed key rather than composing it again, so
-  /// the one place that knows about [_prefix] is the one place that applies
-  /// it, and [stored] so the shadow can move forward without decoding it
-  /// back out.
+  /// [apply] makes the one change, to either look: [_onScreen] moves at once
+  /// and [_stored] only when the store has taken it.
   ///
-  /// A callback rather than the `Object` this took before. Five setters pass
-  /// four strings and a bool, and dispatching on the runtime type needed a
-  /// third branch for everything else - a programmer error that could only be
-  /// reported as a storage failure, in a `switch` arm nothing could reach and
-  /// no test could cover. The type parameter does not oblige [write] to store
-  /// [stored] - nothing here could - it just lets the serialized value be
-  /// spelled once per call site instead of twice, with the write still chosen
-  /// at compile time.
-  Future<void> _set<T extends Object>(
-    bool changed,
-    void Function() apply,
+  /// [write] is handed the key with [_prefix] already on it, so no setter has
+  /// to add it.
+  Future<void> _set(
     String key,
-    T stored,
-    Future<bool> Function(SharedPreferences prefs, String at, T value) write,
+    _LookSettings Function(_LookSettings look) apply,
+    Future<bool> Function(SharedPreferences prefs, String at) write,
   ) async {
-    // `changed` is measured against the field, which a refused write leaves
-    // holding the user's choice while the shadow keeps the stored one. Taken
-    // alone it would make re-picking the same value a no-op, so a setting
-    // refused once could not be retried for the rest of the session - the
-    // user's only route back would be picking another and picking this again.
-    //
-    // The shadow half only applies once loaded, because it is empty until
-    // then and every key would read as a mismatch - turning a tap before the
-    // read lands from a silent no-op into a line in the log.
-    if (!changed && (!loaded || _stored[key] == stored)) return;
+    // Measured against both looks, because a refused write leaves the user's
+    // choice on screen and the old one stored. Against the screen alone,
+    // re-picking the same value would be a no-op, so a setting refused once
+    // could not be retried for the rest of the session - the user's only route
+    // back would be picking another and picking this again.
+    final picked = apply(_onScreen);
+    if (picked == _onScreen && apply(_stored) == _stored) return;
     if (!loaded) {
-      // The same reason [sync] gates its push. The shadow is empty until a
-      // read lands, so honouring one tap here would send the native store a
-      // single setting in place of a look - and the four it left out are read
-      // there as absent, keeping whatever the launcher drew last. The tile
-      // does not move either, because the page reads its state from this
-      // store, so the control is inert and only the log says why: #124 is
-      // what makes this reachable, and it wants a surface before it is.
+      // The same reason [sync] gates its push: until a read lands the other
+      // four are the defaults, so honouring one tap here would replace the
+      // user's look with one they never chose. The page reads its state from
+      // this store, so the control does not move and only the log says why.
+      // Since #124 a store that will not open no longer stops the app from
+      // starting, so this can happen.
       LogService.warn('[HomeWidgetSettings] "$key" not applied: never read');
       return;
     }
-    apply();
+    _onScreen = picked;
     notifyListeners();
-    // Persisted first, and nothing below happens unless the store took it.
-    // The other order redrew the widget on the home screen immediately, and a
-    // Dart write that then failed left sync() pushing the old look back at
-    // the next launch - the change undoing itself hours later, with nothing
-    // to connect the two. #120. The ordering alone never prevented that, and
-    // said it did until #313: a refused write was logged and then pushed,
-    // because persistSetting had no way to report one.
-    //
-    // Gating this push is not enough on its own. apply() has already put the
-    // refused value in the field, deliberately, and before the shadow existed
-    // toMap() read the fields - so that value rode out on the next accepted
-    // setter's push. The shadow moves forward here instead, after the answer,
-    // and never for a write the store did not take.
+    // Persisted first, and nothing below happens unless the store took it:
+    // [_stored] says why the launcher is never sent a refused value. The change
+    // is made to [_stored] as it is now, not to a copy from before the wait,
+    // because another setting may have been stored meanwhile.
     final at = '$_prefix$key';
-    if (!await persistSetting(at, (prefs) => write(prefs, at, stored))) return;
-    _stored[key] = stored;
-    await push(toMap());
+    if (!await persistSetting(at, (prefs) => write(prefs, at))) return;
+    _stored = apply(_stored);
+    await push(_stored.toMap());
   }
 }

@@ -126,9 +126,10 @@ class Telemetry {
   /// What the running SDK was told about replay, which is not the same thing
   /// as what the switch says now.
   ///
-  /// The sample rates are read once, by `SentryFlutter.init`, and 9.30.1 has
-  /// no pause API - so a replay switch that moved while the SDK is up can only
-  /// be applied by taking it down and bringing it back. [_reconcile] compares
+  /// The sample rates are read once, by `SentryFlutter.init`, so a replay
+  /// switch that moved while the SDK is up is applied by taking it down and
+  /// bringing it back - `options.dart` has the note on
+  /// `SentryFlutter.replay`. [_reconcile] compares
   /// against this to know whether that is needed, exactly as it compares
   /// `shareLogs` against [_running].
   ///
@@ -152,8 +153,8 @@ class Telemetry {
   /// That is not a spin. Each cycle is synchronous work plus a microtask, so
   /// the event queue is never reached, no timer ever fires - a test's own
   /// `Timeout` cannot fire either - and the UI isolate is wedged for good. On
-  /// Windows and Linux every cycle also pays the synchronous
-  /// `sentry_close()` described on [_batchedSinceStart].
+  /// Windows and Linux every cycle also pays the native close described on
+  /// [_batchedSinceStart].
   ///
   /// So a restart is attempted once per value. The latch is dropped as soon as
   /// the switch and [_runningWithReplay] agree, which is both what a successful
@@ -240,8 +241,9 @@ class Telemetry {
   /// wrapper would also have switched on a second breadcrumb source §4 does
   /// not have, and a `ui.action.click` transaction per tap at
   /// `tracesSampleRate: 1.0`. The breadcrumb carries a ten-deep list of
-  /// ancestor labels, and `scrubEvent` rewrites top-level strings only, so
-  /// `/ext` paths and file names in a `ValueKey` would have left unscrubbed.
+  /// ancestor labels as a list of maps, one level deeper than `scrubEvent`
+  /// reaches, so `/ext` paths and file names in a `ValueKey` would have left
+  /// unscrubbed.
   /// `options.dart` pins both flags off so a later swap back to `SentryWidget`
   /// fails a diff rather than reopening that quietly.
   ///
@@ -334,8 +336,11 @@ class Telemetry {
           '${settings.loaded ? 'the store refused it' : 'the store would not open'}',
         );
       }
-      // After `_init`, because sentry-native's init is what writes the file
-      // the ID is read from, and the scope it goes on is the one `_init` made.
+      // After `tagScope`, which is the barrier: on Windows sentry_flutter 10
+      // runs sentry-native's init on a worker, every native scope call waits
+      // for it, and that init is what writes the file. Every shipped build
+      // has a tag to set - `version`, and `commit` from its defines - and a
+      // build with none reads without the wait. `install_id.dart`.
       if (installIdNeeded) {
         final id = await readNativeInstallId(plan.nativeDatabasePath);
         if (id != null) await nameInstall(id);
@@ -480,21 +485,22 @@ class Telemetry {
 
   /// Whether anything the SDK batches has been handed to it since it came up.
   ///
-  /// The gate on [closeForExit], and not a micro-optimisation: on Windows and
-  /// Linux `NativeSdkIntegration.close()` is a **synchronous** FFI call into
+  /// The gate on [closeForExit], and not a micro-optimisation: on Linux
+  /// `NativeSdkIntegration.close()` is a **synchronous** FFI call into
   /// `sentry_close()`, which flushes and joins sentry-native's transport
   /// worker under its own two-second shutdown timeout. A synchronous call
   /// cannot be interrupted by `Future.timeout` - the timer cannot even fire
-  /// while it runs - so the caller's budget does not bound it. Paying that on
-  /// every quit to drain a batcher that is provably empty is the wrong trade,
-  /// and skipping it leaves the exit exactly as it was before the flush
-  /// existed.
+  /// while it runs - so the caller's budget does not bound it. On Windows
+  /// sentry_flutter 10 runs it on a worker and waits up to five seconds,
+  /// which a budget does bound. Paying either on every quit to drain a batcher that is provably
+  /// empty is the wrong trade, and skipping it leaves the exit exactly as it
+  /// was before the flush existed.
   ///
   /// Kept lines and metrics are what can be waiting. Both go through the SDK's
   /// one `TelemetryProcessor` and then into a buffer each - `logBuffer` and
   /// `metricBuffer` are separate, with their own counters and their own
   /// timer - and each holds its items until 100 of them, a megabyte, or five
-  /// seconds (9.30.1, unchanged in 10.0.0-rc.1). `close()` flushes both, which
+  /// seconds (10.10.0, as in 9.30.1). `close()` flushes both, which
   /// is why one flag over the two is enough. Transactions are not batched
   /// (`traceLifecycle` is `static`, so `finish` sends), breadcrumbs ride on
   /// the next event, and an issue queues its own send.
@@ -518,20 +524,14 @@ class Telemetry {
   ///
   /// It is visible for what [_shutdown] throws, and a native close that fails
   /// is not among it: `NativeSdkIntegration` catches that one and tells only
-  /// the SDK's own logger (9.30.1).
+  /// the SDK's own logger (10.10.0).
   Future<void> _tearDown() async {
     try {
       await _shutdown();
-      // The recorder's hook does not come off with the SDK. `ReplayIntegration`
-      // registers an `onBuild` callback into a **static** list on
-      // `SentryScreenshotWidget` and never unregisters - it does not override
-      // `close()` - and while `SentryFlutter.init` clears that list (so the
-      // replay switch's restart does not accumulate hooks), `Sentry.close()`
-      // does not. Left alone, turning sharing off keeps the dead options graph
-      // alive for the process - the DSN, every masking rule, all three
-      // `beforeSend` closures - and fires `setReplayConfig` at a closed SDK
-      // once per rotation. Nothing leaves the device, but holding the DSN and
-      // the privacy rules after the user said no is the wrong thing to keep.
+      // A backstop. In 9 the recorder's `onBuild` hook stayed in this static
+      // list after `Sentry.close()`, holding the DSN and every masking rule
+      // after the user said no; 10's `close()` takes its own hook off. This
+      // also clears the widget's status.
       //
       // Only on the success path: a shutdown that failed may leave the native
       // recorder up, and taking its hook off would then be the lie this
@@ -570,8 +570,10 @@ class Telemetry {
   /// That is worse than untidy: sentry-native's init fails outright when it
   /// cannot create the folder, and native crash reporting is then off for the
   /// whole run - on Linux, with no offline cache, exactly the crash that
-  /// mattered. 0013's Consequences asked where this lived; here is the answer
-  /// and the fix.
+  /// mattered. 10 falls back to a folder of its own when the working directory
+  /// is not writable; a path of the app's choosing is still the one it can
+  /// name, which `readNativeInstallId` needs. 0013's Consequences asked where
+  /// this lived; here is the answer and the fix.
   ///
   /// Carries its own catch, because `_initCore` must never throw and
   /// `getApplicationSupportDirectory` crosses a platform channel - on a
@@ -614,22 +616,27 @@ class Telemetry {
   /// point it leaves the device.
   ///
   /// Nothing is awaited. `_emit` is synchronous and must stay that way - it is
-  /// called from inside error handlers - and the SDK batches its own sends;
-  /// `_guard` is what keeps a rejected send from reaching the zone as an
+  /// called from inside error handlers - and the logger hands the line on
+  /// without waiting, to a pipeline that catches its own failures; `_guard` is
+  /// what keeps a throw from the logger itself from reaching the zone as an
   /// unlabelled `[uncaught]`.
   void _reportKept(KeptLevel level, String body) {
     // One of the things that can leave something in the SDK's buffers, and so
-    // make the exit flush worth paying for. §2's two counters are the others.
-    // See [closeForExit].
+    // make the exit flush worth paying for. §2's two counters are the others;
+    // `telemetry.scrub_failed` is not, and is lost at a desktop quit when it
+    // is all there is. See [closeForExit].
     _batchedSinceStart = true;
     final text = Scrub.outbound(body);
     _guard('a kept log line was not sent', () async {
       final logger = Sentry.logger;
-      await switch (level) {
-        KeptLevel.error => logger.error(text),
-        KeptLevel.warning => logger.warn(text),
-        KeptLevel.caught => logger.info(text),
-      };
+      switch (level) {
+        case KeptLevel.error:
+          logger.error(text);
+        case KeptLevel.warning:
+          logger.warn(text);
+        case KeptLevel.caught:
+          logger.info(text);
+      }
     });
   }
 
@@ -771,18 +778,16 @@ class Telemetry {
   /// `captureException` to several hundred catch sites.
   ///
   /// **An event with a message, and deliberately not an exception event.**
-  /// `ReplayEventProcessor` keys on an event with a non-empty `exceptions`
-  /// list: it flushes the replay buffer and converts the session to a recorded
-  /// one, so the rest of the run keeps uploading, up to an hour of it. This
+  /// The SDK keys replay on an event with a non-empty `exceptions` list: it
+  /// flushes the replay buffer and converts the session to a recorded one, so
+  /// the rest of the run keeps uploading, up to an hour of it. This
   /// sink stands against every `guarded()` call site in the app - around a
   /// hundred and fifty of them - so as an exception event it made every
   /// handled, recoverable failure upload a replay, which §8 sets
   /// `sessionSampleRate: 0` precisely to prevent and which
   /// `diagnosticsReplaySubtitle` tells the user does not happen. #332 fixed
-  /// the loudest call site; this is the mechanism behind it, and a filter is
-  /// not available anywhere downstream - event processors run before
-  /// `beforeSend`, so a filter there uploads the replay and then drops the
-  /// event. #333.
+  /// the loudest call site; this is the mechanism behind it, and the lever is
+  /// the call rather than a filter - ADR 0013 §6 has why. #333.
   ///
   /// `captureMessage` is the obvious candidate and is the wrong one: it takes
   /// no stack trace. `captureEvent` with one keeps the frames - the SDK parses
@@ -1174,8 +1179,8 @@ class Telemetry {
     if (_closedForExit) return;
     if (settings.shareLogs == _running) {
       // The main switch agrees with reality. The replay one may not, and the
-      // rates are read once at `init` with no pause API in this major - so
-      // the only way to apply it is to bring the SDK down.
+      // rates are read once at `init` - so the way to apply it is to bring the
+      // SDK down. `options.dart` has the note on `SentryFlutter.replay`.
       //
       // `stop` and not a restart of its own: stopping leaves `_running` false
       // against a switch that still says on, which is the disagreement this
@@ -1186,12 +1191,12 @@ class Telemetry {
       // carrying the new rate rather than merely that it went down.
       //
       // Never where replay cannot run at all, because [shareReplay] is false
-      // there whatever is stored. `NativeSdkIntegration.close` is a synchronous
-      // FFI `sentry_close()` on the desktop targets, which `_batchedSinceStart`
-      // already documents as uninterruptible under its two-second timeout - so
-      // restarting for a rate no recorder will read would freeze the UI isolate
-      // with the crash handler down, in exchange for nothing. The Diagnostics
-      // row is hidden there for the same reason.
+      // there whatever is stored. `NativeSdkIntegration.close` is a native
+      // close on the desktop targets - synchronous on Linux, up to five seconds
+      // on a worker on Windows, as `_batchedSinceStart` documents - so
+      // restarting for a rate no recorder will read would freeze the UI or hold
+      // the crash handler down, in exchange for nothing. The Diagnostics row is
+      // hidden there for the same reason.
       //
       // And at most once per value, which [_replayRestartAimedAt] is the whole
       // explanation of: without it a shutdown that fails reconciles straight

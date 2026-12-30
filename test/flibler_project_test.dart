@@ -6,14 +6,20 @@ import 'package:dartufbt/dartufbt.dart';
 import 'package:flipperlib/flipperlib.dart'
     show FlipperClient, FlipperRequestPriority;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:qunleashed/pages/flibler/project/controller.dart';
 import 'package:qunleashed/pages/flibler/project/git_source.dart';
 import 'package:qunleashed/pages/flibler/project/page.dart';
 import 'package:qunleashed/services/flipper_activity.dart';
+import 'package:qunleashed/services/localization/l10n.dart';
 
+import 'archive_fakes.dart' show settle;
+import 'clipboard_fakes.dart';
 import 'firmware_fixture.dart';
+import 'kept_lines.dart';
+import 'unopenable_prefs.dart';
 import 'view_size.dart';
 
 /// A Flipper whose task queue holds every task until [release] completes.
@@ -125,6 +131,25 @@ void main() {
     await closeDevice(tester, device);
   });
 
+  testWidgets('says why when the clipboard cannot be read', (tester) async {
+    SharedPreferences.setMockInitialValues(const {});
+    mockClipboard(
+      tester,
+      refuse: PlatformException(code: 'error', message: 'busy'),
+    );
+    sizeView(tester, const Size(900, 1400));
+    final (device, _) = mountedDevice();
+    await tester.pumpWidget(wrapWithDevice(const FliblerProjectPage(), device));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Paste and load'));
+    await settle(tester);
+
+    expect(find.text(l10nGlobal.cliPasteFailed('busy')), findsOneWidget);
+    await drainToast(tester);
+    await closeDevice(tester, device);
+  });
+
   test('building waits for a loaded project', () {
     final controller = FliblerProjectController();
     expect(controller.targetPath, isEmpty);
@@ -174,6 +199,24 @@ void main() {
 
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getStringList('flibler_recent_sources'), hasLength(1));
+  });
+
+  // A settings file full of zeros, which a power cut leaves on Windows, was
+  // reported as a crash each time the page opened. #224
+  testWidgets('the project page opens when the settings cannot be read', (
+    tester,
+  ) async {
+    useUnopenablePrefs();
+    recordKeptLines();
+    sizeView(tester, const Size(900, 1400));
+    final (device, _) = mountedDevice();
+
+    await tester.pumpWidget(wrapWithDevice(const FliblerProjectPage(), device));
+    await tester.pumpAndSettle();
+
+    expect(find.text('BUILD'), findsOneWidget);
+    expect(keptAbout('recent projects unreadable'), hasLength(1));
+    await closeDevice(tester, device);
   });
 
   // Embedded plugins are built before the app that carries them, and were taken

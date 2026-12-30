@@ -16,14 +16,10 @@ import 'dart:convert';
 
 import 'package:flipperlib/flipperlib.dart' hide File;
 import 'package:flipperlib/flipperlib.dart' as fl show File;
-// Not exported by the package root, and storageWriteChunked reads it off the
-// client to size its frames - so a fake has to answer it by name.
-import 'package:flipperlib/src/transport/transport.dart';
-import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/pages/tools/ulc/ulc_files.dart';
 import 'package:qunleashed/pages/tools/ulc/ulc_recoverer.dart';
 
-import 'fake_device.dart';
+import 'archive_fakes.dart';
 
 /// The challenge file a real USCUID-UL produced, unedited.
 ///
@@ -73,7 +69,7 @@ String ulcPartialFile() => ulcFixtureFile
     .join('\n');
 
 /// A Flipper holding the two Ultralight-C folders and the key dictionaries.
-class UlcFakeClient implements FlipperClient {
+class UlcFakeClient with FlipperRpcFake, ArchiveRpcFake {
   /// What the device holds, by full path.
   final files = <String, String>{};
 
@@ -93,56 +89,8 @@ class UlcFakeClient implements FlipperClient {
   /// Raised instead of accepting a write to this path, when set.
   final writeThrows = <String, Object>{};
 
-  /// Runs as each write frame arrives, refused or not - from inside the
-  /// operation that sent it, for a test that reads what was in flight then.
-  void Function()? onWrite;
-
-  /// Broadcast, like the real one, and never closed: the controller subscribes
-  /// for the life of the page so that a binding going dead reaches the widget
-  /// tree.
-  final _link = StreamController<FlipperConnectionState>.broadcast();
-
-  @override
-  Stream<FlipperConnectionState> get connectionStream => _link.stream;
-
-  /// Pushes a connection event, as a reconnect or a drop would. Only the fact
-  /// of an event matters here - the controller re-reads `isAlive` rather than
-  /// trusting the payload.
-  void announceLink() => _link.add(
-    FlipperConnectionState(
-      mode: FlipperMode.rpc,
-      device: null,
-      connected: connected,
-    ),
-  );
-
-  void disposeLink() => _link.close();
-
   @override
   bool get isConnected => connected;
-
-  /// No transport, which is what picks the chunk size and the ping pace. The
-  /// write pump reads it before sending anything.
-  @override
-  Transport? get transport => null;
-
-  /// `storageWriteChunked` asks this inside its own catch, to decide between
-  /// rethrowing and restarting the upload. Without it a configured error is
-  /// replaced by a `NoSuchMethodError`, and a test naming the configured one
-  /// passes on a different mechanism.
-  @override
-  bool isLinkDropError(Object e) => false;
-
-  @override
-  FlipperSessionBinding bindCurrentSession() => connected
-      ? FlipperSessionBinding.to(_fakeDevice)
-      : const FlipperSessionBinding.unbound();
-
-  @override
-  Future<T> runTask<T>(
-    FlipperRequestPriority priority,
-    Future<T> Function() body,
-  ) => body();
 
   @override
   Future<List<Main>> callRpcFramesMulti(
@@ -154,6 +102,7 @@ class UlcFakeClient implements FlipperClient {
       if (!frame.hasStorageWriteRequest()) return;
       final request = frame.storageWriteRequest;
       calls.add('write(${request.path})');
+      // Each frame, refused or not, from inside the operation that sent it.
       onWrite?.call();
       final boom = writeThrows[request.path];
       if (boom != null) {
@@ -174,16 +123,7 @@ class UlcFakeClient implements FlipperClient {
   }
 
   @override
-  Future<List<Main>> callRpcFrames(
-    Main request, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    void Function()? onSent,
-    bool retainFrames = true,
-    bool interleavable = false,
-    bool pipelined = true,
-  }) async {
+  List<Main> framesFor(Main request) {
     if (request.hasStorageListRequest()) {
       final folder = request.storageListRequest.path;
       calls.add('list($folder)');
@@ -196,7 +136,7 @@ class UlcFakeClient implements FlipperClient {
           // answers for a folder.
           .where((name) => !name.contains('/'));
       if (names.isEmpty) throw FlipperRpcStorageNotExistException(Main());
-      return _one(
+      return [
         Main(
           storageListResponse: ListResponse(
             file: [
@@ -209,22 +149,14 @@ class UlcFakeClient implements FlipperClient {
             ],
           ),
         ),
-        onFrame,
-      );
+      ];
     }
     if (request.hasStorageReadRequest()) {
       final path = request.storageReadRequest.path;
       calls.add('read($path)');
       final body = files[path];
       if (body == null) throw FlipperRpcStorageNotExistException(Main());
-      return _one(
-        Main(
-          storageReadResponse: ReadResponse(
-            file: fl.File(data: utf8.encode(body)),
-          ),
-        ),
-        onFrame,
-      );
+      return [contentsOf(body)];
     }
     if (request.hasStorageDeleteRequest()) {
       final path = request.storageDeleteRequest.path;
@@ -240,48 +172,15 @@ class UlcFakeClient implements FlipperClient {
     if (request.hasSystemPingRequest()) {
       // storageWriteChunked paces a non-BLE transport with a ping every 16
       // frames.
-      return _one(Main(systemPingResponse: PingResponse()), onFrame);
+      return [Main(systemPingResponse: PingResponse())];
     }
     calls.add('unexpected ${request.whichContent()}');
     return const [];
   }
 
-  List<Main> _one(Main frame, void Function(Main frame)? onFrame) {
-    onFrame?.call(frame);
-    return [frame];
-  }
-
-  /// Forwarded to [callRpcFrames], keeping the shape of the real one.
-  @override
-  Future<FlipperRpcBatch<T>> callRpc<T extends GeneratedMessage>(
-    Main request,
-    T? Function(Main frame) pick, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-  }) async {
-    final frames = await callRpcFrames(
-      request,
-      timeout: timeout,
-      priority: priority,
-      onFrame: onFrame,
-    );
-    return FlipperRpcBatch<T>(
-      commandId: request.commandId,
-      request: request,
-      frames: frames,
-      items: [for (final frame in frames) ?pick(frame)],
-    );
-  }
-
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
-
-/// A device for the binding, so [FlipperSessionBinding.isAlive] can be true.
-/// From `fake_device.dart`, which exists so this is not written a third time
-/// against a submodule signature.
-final _fakeDevice = flipperDevice('fake', 'Flipper');
 
 /// An engine that answers [outcome], reporting segments on the way if it found
 /// one.

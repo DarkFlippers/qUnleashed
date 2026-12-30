@@ -96,6 +96,11 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GTK REQUIRED IMPORTED_TARGET gtk+-3.0)
 
+# The `lib/modules/cpp` libraries the app opens with dart:ffi. They are not
+# Flutter plugins: the loop over them beside the plugin install below makes
+# the app depend on them and puts them in the bundle (#342).
+add_subdirectory("../lib/modules/cpp" "${CMAKE_CURRENT_BINARY_DIR}/cpp")
+
 # Application build; see runner/CMakeLists.txt.
 add_subdirectory("runner")
 
@@ -111,6 +116,15 @@ set_target_properties(${BINARY_NAME}
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/intermediates_do_not_run"
 )
 
+
+# No JDK is looked for. `jni`, which sentry_flutter uses on Android alone,
+# builds a desktop library when CMake finds one, and nothing in the app loads
+# it. It could not load anyway on a computer without Java: it needs libjvm.so,
+# and it named the CI runner's JDK folder as its RUNPATH. Turned off here so
+# that whether the build machine has a JDK - the x64 Linux runner image does -
+# does not decide what ships. check_linux_abi.sh refuses a bundle that has it.
+# #847
+set(CMAKE_DISABLE_FIND_PACKAGE_JNI TRUE)
 
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
@@ -142,8 +156,9 @@ install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}
 install(FILES "${FLUTTER_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   COMPONENT Runtime)
 
-# PROGRAMS, not FILES: sentry_flutter puts its crashpad_handler in this list,
-# and install(FILES) writes 0644, so the app could not start it (#625). Every
+# PROGRAMS, not FILES: sentry_flutter 9 put its crashpad_handler in this list,
+# and install(FILES) writes 0644, so the app could not start it (#625). None
+# is a program since 10, and the next one gets its bit all the same. Every
 # entry is a path, not a target, so programs cannot be told from libraries
 # without parsing names; everything gets 0755 instead, which a library does
 # not need and is not hurt by. check_linux_abi.sh refuses a bundle whose
@@ -154,25 +169,25 @@ foreach(bundled_library ${PLUGIN_BUNDLED_LIBRARIES})
     COMPONENT Runtime)
 endforeach(bundled_library)
 
-# The `lib/modules/cpp` libraries. They are not Flutter plugins, and the note
-# beside `QUNLEASHED_FFI_LIBRARIES` in `runner/CMakeLists.txt` says why they
-# cannot go through the list above.
+# The `lib/modules/cpp` libraries, added above the runner. Not Flutter
+# plugins, so not in the list above. Named by target, which a generator
+# expression finds in any directory, rather than passed up in a variable, which
+# a generated file can clear: `generated_plugins.cmake` cleared
+# `PLUGIN_BUNDLED_LIBRARIES`, so no Linux release before 0.17.0 had them
+# (#338), and `QUNLEASHED_FFI_LIBRARIES` (#330) was the same hop under another
+# name (#342).
 #
-# Empty means `runner/CMakeLists.txt` stopped setting it, or something cleared
-# it the way `generated_plugins.cmake` clears the variable this replaced. A
-# `foreach` over nothing would configure, build and install silently, and
-# `test/ffi_export_test.dart` reads the `set`, not what reaches this scope.
-if(NOT QUNLEASHED_FFI_LIBRARIES)
-  message(FATAL_ERROR
-    "QUNLEASHED_FFI_LIBRARIES is empty, so the lib/modules/cpp libraries "
-    "would not be installed into the bundle and the app could not load them. "
-    "See runner/CMakeLists.txt. (#338)")
-endif()
-foreach(ffi_library ${QUNLEASHED_FFI_LIBRARIES})
-  install(FILES "${ffi_library}"
-    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
-    COMPONENT Runtime)
-endforeach(ffi_library)
+# FILES, not TARGETS: `install(TARGETS)` would rewrite their RPATH to
+# `CMAKE_INSTALL_RPATH`, which they do not need. FILES copies them as built.
+#
+# `windows/CMakeLists.txt` has the same loop. A new library goes in both, and
+# `test/ffi_export_test.dart` fails until it does.
+foreach(ffi_target qunleashed_mfkey32 qunleashed_hardnested
+    qunleashed_faaccrack qunleashed_ulcbrute)
+  add_dependencies(${BINARY_NAME} ${ffi_target})
+  install(FILES "$<TARGET_FILE:${ffi_target}>"
+    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
+endforeach()
 
 # Copy the native assets provided by the build.dart from all packages.
 set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/linux/")

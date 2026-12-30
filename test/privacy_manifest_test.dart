@@ -35,15 +35,19 @@ import 'source_files.dart';
 ///    that includes the executable or dynamic library needs to include a
 ///    privacy manifest file that reports the API". Both Podfiles say
 ///    `use_frameworks!`, so each pod is its own dynamic framework and answers
-///    for itself. Checked twice: over the Apple sources in this checkout, and
-///    over every iOS plugin Flutter resolved.
+///    for itself; a plugin with a Swift package is linked into the app's
+///    executable since #283, so the app's manifest answers for it. Checked
+///    twice: over the Apple sources in this checkout, and over every iOS
+///    plugin Flutter resolved. The plugin half reads plugin sources only,
+///    not the SDKs Swift Package Manager downloads, and still lets a
+///    plugin's own manifest clear a finding.
 ///
 /// The last of those is the half that moves. This repository's own Apple code
 /// uses exactly one such API and now ships a manifest beside it; the plugin set
 /// changes on every dependency bump, which is how the app came to need
 /// `CA92.1` at all. Pinning the plugin findings is therefore the part of this
-/// file with a future, and it is what justifies the app's conservative entries
-/// with something other than prose.
+/// file with a future, and it is what justifies the app's `CA92.1` entry with
+/// something other than prose.
 void main() {
   const appManifest = 'ios/Runner/PrivacyInfo.xcprivacy';
   const pbxproj = 'ios/Runner.xcodeproj/project.pbxproj';
@@ -185,8 +189,8 @@ void main() {
         // is what permits sending a duration off-device. The call this
         // repository owns is declared in hardnested's own manifest; this entry
         // is conservative cover for the engine, which declares 35F9.1 itself,
-        // and for Sentry's Cocoa SDK, which CocoaPods downloads and nothing
-        // here can read.
+        // and the formal answer for Sentry's Cocoa SDK, which Swift Package
+        // Manager links into the app's executable since #283.
         ...accessed('SystemBootTime', ['35F9.1']),
         // C617.1, metadata of files inside the app container. Conservative in
         // the same way: the first-party `File.stat()` reads call through
@@ -386,18 +390,22 @@ void main() {
 
     /// Which manifest answers for a source file.
     ///
-    /// Two outcomes, because two are all this can decide. The hardnested pod
-    /// is its own dynamic framework. Everything else git lists under `ios/`,
-    /// `macos/` or `lib/modules/cpp/` is the app's own binary - the mfkey32
-    /// and nested bridges are in the Runner target's `Sources` phase rather
-    /// than in any pod, so they genuinely are. A submodule hit is neither: it
-    /// belongs to a framework this repository does not build, so it has to be
-    /// pinned above with a reason or fail - which is also the only honest
-    /// remedy, a pull request there plus a submodule bump here. A third pod
-    /// under `lib/modules/cpp/` would need a branch here the day its podspec
-    /// lands.
-    String manifestFor(String path) =>
-        path.startsWith('$hardnestedDir/') ? hardnestedManifest : appManifest;
+    /// Every library under `lib/modules/cpp/` is a pod and so a dynamic
+    /// framework of its own, which its own manifest answers for: the one beside
+    /// its podspec. A library with no manifest has declared nothing, so a hit in
+    /// it fails. `nfc-tools` is compiled into the mfkey32 pod.
+    ///
+    /// Everything else is held to the app's own manifest. For `ios/` and
+    /// `macos/` that is the right one. Any other submodule belongs to a
+    /// framework this repository does not build, so a hit there that the app
+    /// does not declare has to be pinned above with a reason, or answered by a
+    /// pull request there plus a submodule bump here.
+    String manifestFor(String path) {
+      if (!path.startsWith('$cppDir/')) return appManifest;
+      final library = path.substring('$cppDir/'.length).split('/').first;
+      final pod = library == 'nfc-tools' ? 'mfkey32' : library;
+      return '$cppDir/$pod/apple/$podResource';
+    }
 
     test('are declared by the manifest of the binary they land in', () {
       // Two `git ls-files` calls rather than nine, and no walk of the
@@ -466,11 +474,10 @@ void main() {
     /// changes whenever a dependency does - `CA92.1` is in the app's manifest
     /// because of two entries here, and neither was anybody's decision.
     ///
-    /// Apple says a third-party SDK "can't rely on the privacy manifest files
-    /// for apps that link the third-party SDK", so strictly each of these is
-    /// its author's to fix. The app declares the category anyway where it
-    /// honestly can, because a rejection names our upload and not their
-    /// package.
+    /// Since #283 these plugins are linked into the app's executable, so the
+    /// app's manifest is the one that answers for them, and it declares a
+    /// category wherever that is honest. A rejection would name our upload,
+    /// not their package.
     const expectedFindings = {
       // Covered by the app's `CA92.1`.
       'flutter_foreground_task:UserDefaults',
@@ -479,7 +486,7 @@ void main() {
       // `NSFileSystemSize` unconditionally, and none of Apple's four
       // disk-space reasons describes fetching a number and discarding it,
       // which is what this app does with it. `docs/releasing.md` names the
-      // three ways out.
+      // two ways out.
       'device_info_plus:DiskSpace',
     };
 

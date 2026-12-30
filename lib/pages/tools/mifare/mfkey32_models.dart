@@ -1,3 +1,6 @@
+/// The reader log: the nonces the Flipper saw while it emulated a tag.
+const pathNonceLog = '/ext/nfc/.mfkey32.log';
+
 /// A reader (mfkey32) nonce pair parsed from `.mfkey32.log`.
 class MfKey32Nonce {
   const MfKey32Nonce({

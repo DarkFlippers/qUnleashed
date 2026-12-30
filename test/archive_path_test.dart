@@ -34,10 +34,10 @@ const Map<String, String?> hostileNames = {
   '': null,
   '/': null,
   './.': null,
-  // Not traversals: they stay inside the root as literal names.
+  // Not traversals: they stay inside the root, under a name it can hold.
   r'C:\Windows\evil': '/root/C_/Windows/evil',
   r'\\server\share\evil': '/root/server/share/evil',
-  '....//....//evil': '/root/..../..../evil',
+  '....//....//evil': '/root/..._/..._/evil',
   'a/...../../../evil': null,
 };
 

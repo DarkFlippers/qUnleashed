@@ -10,7 +10,6 @@ import 'dart:io' as io;
 
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/pages/archive/browser/controller.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 
@@ -112,20 +111,6 @@ class _Flipper extends CardFlipper {
   }
 
   @override
-  Future<FlipperRpcBatch<T>> callRpc<T extends GeneratedMessage>(
-    Main request,
-    T? Function(Main frame) pick, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-  }) async {
-    if (request.hasStorageListRequest()) {
-      await _meet('list ${request.storageListRequest.path}', () {});
-    }
-    return super.callRpc(request, pick, timeout: timeout, onFrame: onFrame);
-  }
-
-  @override
   Future<List<Main>> callRpcFrames(
     Main request, {
     Duration timeout = const Duration(seconds: 8),
@@ -136,7 +121,9 @@ class _Flipper extends CardFlipper {
     bool interleavable = false,
     bool pipelined = true,
   }) async {
-    if (request.hasStorageMkdirRequest()) {
+    if (request.hasStorageListRequest()) {
+      await _meet('list ${request.storageListRequest.path}', () {});
+    } else if (request.hasStorageMkdirRequest()) {
       expect(
         interleavable,
         isFalse,
@@ -157,11 +144,8 @@ class _Flipper extends CardFlipper {
   @override
   Future<List<Main>> callRpcFramesMulti(
     Future<void> Function(Future<void> Function(Main frame) sendFrame) send, {
-    Duration timeout = const Duration(seconds: 8),
+    Duration timeout = const Duration(seconds: 60),
     FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    bool retainFrames = true,
-    bool interleavable = false,
   }) => super.callRpcFramesMulti(
     (sendFrame) => send((frame) async {
       await _meet('write ${frame.storageWriteRequest.path}', () {});

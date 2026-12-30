@@ -237,7 +237,7 @@ class DeviceController extends ChangeNotifier {
         _knownDevices.updateName(connected, hardwareName);
       }
       _notify();
-    }, onError: (e) => LogService.info('[DeviceController] info stream: $e'));
+    });
 
     DeviceInfoWatchService.instance.start(_client);
   }

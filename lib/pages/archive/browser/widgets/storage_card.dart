@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 import '../../../../components/cardlist.dart';
 import '../../../../components/icon.dart';
 import '../../../../theme/theme.dart';
-import '../../../../services/logging.dart';
 
 /// Row of two storage entry cards (Internal `/int` + External `/ext`) shown on
 /// the archive screen. Subscribes to [FlipperClient.deviceInfoUpdates] — the
@@ -78,7 +77,7 @@ class _StorageUsageCardsState extends State<StorageUsageCards> {
     _sub = widget.client.deviceInfoUpdates.listen((data) {
       if (!mounted || data.isEmpty) return;
       setState(() => _info = {..._info, ...data});
-    }, onError: (e) => LogService.info('[StorageCards] watchStorage: $e'));
+    });
   }
 
   double? _percent(String prefix) {

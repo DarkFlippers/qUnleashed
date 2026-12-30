@@ -140,6 +140,11 @@ endfunction()
 set(FLUTTER_MANAGED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/flutter")
 add_subdirectory(${FLUTTER_MANAGED_DIR})
 
+# The `lib/modules/cpp` libraries the app opens with dart:ffi. They are not
+# Flutter plugins: the loop over them beside the plugin install below makes
+# the app depend on them and puts them in the bundle (#342).
+add_subdirectory("../lib/modules/cpp" "${CMAKE_CURRENT_BINARY_DIR}/cpp")
+
 # Application build; see runner/CMakeLists.txt.
 add_subdirectory("runner")
 
@@ -173,6 +178,14 @@ if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
 endif()
 
 
+# No JDK is looked for. `jni`, which sentry_flutter uses on Android alone,
+# builds a desktop library when CMake finds one, and nothing in the app loads
+# it. It could not load anyway on a computer without Java: it imports jvm.dll.
+# Turned off here so that whether the build machine has a JDK - the Windows
+# runner image does - does not decide what ships. windows_smoke_test.ps1
+# refuses an install that has it. #847
+set(CMAKE_DISABLE_FIND_PACKAGE_JNI TRUE)
+
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 include(flutter/generated_plugins.cmake)
@@ -196,6 +209,16 @@ if(PLUGIN_BUNDLED_LIBRARIES)
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
 endif()
+
+# The `lib/modules/cpp` libraries, beside the executable. The same loop as in
+# `linux/CMakeLists.txt`, which says why it names targets; a new library goes
+# in both. It replaces a POST_BUILD copy that `runner/` used to make (#342).
+foreach(ffi_target qunleashed_mfkey32 qunleashed_hardnested
+    qunleashed_faaccrack qunleashed_ulcbrute)
+  add_dependencies(${BINARY_NAME} ${ffi_target})
+  install(FILES "$<TARGET_FILE:${ffi_target}>"
+    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
+endforeach()
 
 # Copy the native assets provided by the build.dart from all packages.
 set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/windows/")
