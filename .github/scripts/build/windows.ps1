@@ -39,9 +39,10 @@ if (-not (Test-Path $FlutterBin)) {
 }
 
 # `windows_build_test.ps1` runs this script to the end on ci.yml's Windows
-# runner, with a stand-in Flutter and Inno Setup, and drives each guard below
-# but csc.exe being absent (#858). Of the two Flutter checks above,
-# `windows_version_test.ps1` stops at the second; the lookup on PATH has no test.
+# runner, with a stand-in Flutter and an Inno Setup the real ISCC checks,
+# and drives each guard below but csc.exe being absent (#858). Of the two
+# Flutter checks above, `windows_version_test.ps1` stops at the second; the
+# lookup on PATH has no test.
 
 # The libraries the build has to give, read off `native.dart` and counted
 # against the calls in it, for the reasons `check_linux_abi.sh` gives.

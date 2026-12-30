@@ -3,9 +3,9 @@
 # directory a case lays out, and a stand-in Inno Setup has the real one check
 # each call before it writes the setup, so the guards between the build and
 # the download run on every pull request and not first in the release that
-# publishes (#858). It needs Inno Setup 6.3 or later. The real csc.exe, which Windows
-# carries, compiles the launcher; this suite checks only that it leads the
-# download, and windows_launcher_test.ps1 runs it.
+# publishes (#858). It needs Inno Setup 6.3 or later. The real csc.exe, which
+# Windows carries, compiles the launcher; this suite checks only that it leads
+# the download, and windows_launcher_test.ps1 runs it.
 #
 # Each run is the copy in a runspace of its own, in this process: a refusal
 # arrives as the sentence it throws, and the script sees none of this suite's

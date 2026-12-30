@@ -406,9 +406,10 @@ beside the app, as `setup.exe`.
   (`windows_launcher_test.ps1`), and so does the release job before it builds
   the download: both ways of starting the app, and what is put back.
 - **Every pull request runs `windows.ps1` past its Flutter call**
-  (`windows_build_test.ps1`), with a stand-in Flutter and Inno Setup: its
-  refusals on the build - a missing library, runtime DLL or PDB, a build-only
-  file in the ZIP - are met there before a release meets them (#858).
+  (`windows_build_test.ps1`), with a stand-in Flutter and an Inno Setup the
+  real ISCC checks: its refusals on the build - a missing library, runtime DLL
+  or PDB, a build-only file in the ZIP - and `qunleashed.iss`'s own are met
+  there before a release meets them (#858).
 - **The release job smoke-tests the download** (`windows_smoke_test.ps1`) before anything
   is uploaded: install, reinstall with the update's `/CLOSEAPPLICATIONS` and
   `/WAITPID`, a silent uninstall that keeps the data, and the app's uninstall
