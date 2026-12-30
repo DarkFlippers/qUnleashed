@@ -28,12 +28,14 @@ enum WidgetBorder { none, thin, accent }
 
 enum WidgetCaptionSize { small, normal, large }
 
-/// Everything the user can set about the widgets, as one value.
+/// Everything the user can set about how the widgets look, as one value.
 ///
 /// A record, so a setting added here does not compile until it is also in the
-/// defaults, the read, [_LookSettingsFields.copyWith] and the pattern in
-/// [_LookSettingsFields.toMap]. Nothing checks the map under that pattern, the
-/// getter, the setter or `WidgetSettings.kt`.
+/// defaults, the read, [_LookSettingsFields.copyWith] and
+/// [_LookSettingsFields.toMap]. `nothing stored pushes what the native store
+/// ships with` then fails until `WidgetSettings.kt` has the same name and
+/// default. The getter, the setter and what the widget does with it are not
+/// checked.
 ///
 /// A record also compares by its fields. A class would need the list once more
 /// for `==`, and a field forgotten there would make its setter do nothing.
@@ -65,19 +67,25 @@ extension _LookSettingsFields on _LookSettings {
   /// says so. `a setter after a good read pushes the whole look` checks all
   /// five.
   ///
-  /// The pattern does not compile until it names a new field, which brings
-  /// whoever adds one here. Nothing checks that the field is then in the map:
-  /// the analyzer does not report an unused pattern variable.
-  Map<String, Object> toMap() {
-    final (:theme, :iconStyle, :border, :captionShown, :captionSize) = this;
-    return {
-      'theme': theme.name,
-      'iconStyle': iconStyle.name,
-      'border': border.name,
-      'captionShown': captionShown,
-      'captionSize': captionSize.name,
-    };
-  }
+  /// A new field does not compile until the pattern names it, and the analyzer
+  /// then warns until the map uses it. Hence the `switch`: in
+  /// `final (:theme, ...) = this` a name left unused is not reported.
+  Map<String, Object> toMap() => switch (this) {
+    (
+      :final theme,
+      :final iconStyle,
+      :final border,
+      :final captionShown,
+      :final captionSize,
+    ) =>
+      {
+        'theme': theme.name,
+        'iconStyle': iconStyle.name,
+        'border': border.name,
+        'captionShown': captionShown,
+        'captionSize': captionSize.name,
+      },
+  };
 }
 
 /// How the home-screen widgets look. Persisted here and mirrored to the
@@ -151,8 +159,6 @@ class HomeWidgetSettings extends PrefsBackedSettings {
     reader.report('[HomeWidgetSettings]');
   }
 
-  /// [loaded] stays false, which is what [sync] and [_set] check before they
-  /// push: the defaults must not reach the native store.
   @override
   void onLoadFailed(Object error, StackTrace stack) {
     LogService.warn(
@@ -235,7 +241,8 @@ class HomeWidgetSettings extends PrefsBackedSettings {
       // four are the defaults, so honouring one tap here would replace the
       // user's look with one they never chose. The page reads its state from
       // this store, so the control does not move and only the log says why.
-      // Since #124 the app starts without its preferences, so this can happen.
+      // Since #124 a store that will not open no longer stops the app from
+      // starting, so this can happen.
       LogService.warn('[HomeWidgetSettings] "$key" not applied: never read');
       return;
     }

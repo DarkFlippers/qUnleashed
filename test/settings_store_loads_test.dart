@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'kept_lines.dart';
 import 'refusing_prefs.dart';
+import 'source_code.dart';
 import 'unopenable_prefs.dart';
 
 /// What a settings store does with a read it cannot complete — #123.
@@ -467,15 +468,12 @@ void main() {
       expect(widgets.loaded, isFalse);
     });
 
-    // What each setter leaves in the store, which nothing asserted before:
-    // the push cases below read `pushed` and the look on screen, and neither
-    // says which key was written. Every arm could have written its neighbour's
-    // key and the suite stayed green. All five rather than one of each, because
-    // the five writes are five copies of one line whose only difference is the
-    // key, and a wrong key is the mistake that shape makes.
+    // What each setter leaves in the store. Most push cases below read only
+    // `pushed` and the look on screen, and neither says which key was written:
+    // a setter that wrote its neighbour's key would pass them. All five rather
+    // than one of each kind, because each setter spells its key by hand.
     //
-    // `setCaptionShown` is also the only `setBool` of the five, and `setBool`
-    // is where #313's refused write arrives from on Android.
+    // `setCaptionShown` is also the only `setBool` of the five.
     test('every setter writes its own key', () async {
       SharedPreferences.setMockInitialValues(stored);
       await widgets.load();
@@ -512,20 +510,32 @@ void main() {
         expect(pushed.single['theme'], 'material');
       });
 
-      // Spelled out rather than read back from the store under test: these
-      // are also `WidgetSettings.DEFAULT` on the native side. With a default
-      // changed on one side only, a widget placed before the app's first start
-      // changes its look at that start.
+      // With a default changed on one side only, a widget placed before the
+      // app's first start changes its look at that start. With a name on one
+      // side only, that setting never reaches the launcher: `save` keeps the
+      // old value for a name it is not sent, and drops one it does not know.
       test('nothing stored pushes what the native store ships with', () async {
+        final kotlin = SourceCode(
+          'android/app/src/main/kotlin/com/darkflippers/qunleashed/widget/'
+          'WidgetSettings.kt',
+        ).text;
+        final shipped = RegExp(
+          r'DEFAULT = WidgetSettings\((.*?)\)',
+          dotAll: true,
+        ).firstMatch(kotlin)![1]!;
+
         await widgets.sync();
 
         expect(pushed.single, {
-          'theme': 'categories',
-          'iconStyle': 'solid',
-          'border': 'none',
-          'captionShown': true,
-          'captionSize': 'normal',
+          for (final m in RegExp(
+            r'(\w+) = (?:"(\w+)"|(true|false))',
+          ).allMatches(shipped))
+            m[1]!: m[2] ?? (m[3] == 'true'),
         });
+        expect(
+          RegExp(r'map\["(\w+)"\]').allMatches(kotlin).map((m) => m[1]),
+          unorderedEquals(pushed.single.keys),
+        );
       });
 
       test('picking what is already set changes nothing', () async {
@@ -578,8 +588,8 @@ void main() {
         });
       });
 
-      // Each setting is stored after a wait, so the second one lands while the
-      // first is still being written. Neither may take the other back.
+      // Each setting is stored after a wait, so the second one is picked while
+      // the first is still being written. Neither may take the other back.
       test('two settings changed together both reach the launcher', () async {
         SharedPreferences.setMockInitialValues(stored);
         await widgets.load();
@@ -633,7 +643,30 @@ void main() {
         );
 
         await widgets.sync();
+        expect(pushed, hasLength(2));
         expect(pushed.last['captionShown'], isFalse, reason: 'nor here');
+      });
+
+      // Read from the stored look, a control would not move when tapped: the
+      // page is told before the write is answered, and never again after.
+      test('a refused write leaves every control where it was put', () async {
+        useRefusingPrefs(stored);
+        await widgets.load();
+
+        await widgets.setTheme(WidgetTheme.system);
+        await widgets.setIconStyle(WidgetIconStyle.plain);
+        await widgets.setBorder(WidgetBorder.thin);
+        await widgets.setCaptionShown(true);
+        await widgets.setCaptionSize(WidgetCaptionSize.small);
+
+        expect(snapshot(), {
+          'theme': WidgetTheme.system,
+          'iconStyle': WidgetIconStyle.plain,
+          'border': WidgetBorder.thin,
+          'captionShown': true,
+          'captionSize': WidgetCaptionSize.small,
+        });
+        expect(pushed, isEmpty);
       });
 
       // #120's claim, which the ordering alone never kept: a write the store
@@ -714,6 +747,7 @@ void main() {
         () async {
           useUnopenablePrefs();
           await widgets.load();
+          expect(widgets.loaded, isFalse);
           clearKeptLines();
 
           await widgets.setTheme(WidgetTheme.categories);
