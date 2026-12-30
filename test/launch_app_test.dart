@@ -10,6 +10,7 @@ import 'package:qunleashed/pages/apps/actions.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 
 import 'fake_app_client.dart';
+import 'open_above.dart';
 import 'pump_fresh.dart';
 
 /// What `launchApp` answers - the remote control, the busy dialog or why the
@@ -40,7 +41,8 @@ void main() {
     skipOffstage: false,
   );
 
-  Never busy() => throw rpcFailure(FlipperRpcAppSystemLockedException.new);
+  Object busyError() => rpcFailure(FlipperRpcAppSystemLockedException.new);
+  Never busy() => throw busyError();
 
   Widget runButton(String target, Future<void> Function() start) => Builder(
     builder: (context) => ElevatedButton(
@@ -49,15 +51,17 @@ void main() {
     ),
   );
 
-  /// A Run button whose element is replaced each time [card] changes, as a
-  /// reconnect reloading the catalog or the screen turning does to a card.
-  Future<void> pumpCard(
-    WidgetTester tester,
-    ValueNotifier<int> card, {
+  /// A Run button whose element is replaced each time the card it answers
+  /// changes, as a reconnect reloading the catalog or the screen turning does
+  /// to a card.
+  Future<ValueNotifier<int>> pumpCard(
+    WidgetTester tester, {
     required String target,
     required Future<void> Function() start,
-  }) {
-    return pumpFresh(
+  }) async {
+    final card = ValueNotifier<int>(0);
+    addTearDown(card.dispose);
+    await pumpFresh(
       tester,
       home: Scaffold(
         body: ValueListenableBuilder<int>(
@@ -69,11 +73,6 @@ void main() {
         ),
       ),
     );
-  }
-
-  ValueNotifier<int> newCard() {
-    final card = ValueNotifier<int>(0);
-    addTearDown(card.dispose);
     return card;
   }
 
@@ -92,8 +91,11 @@ void main() {
       required String target,
     }) async {
       final answer = Completer<void>();
-      final card = newCard();
-      await pumpCard(tester, card, target: target, start: () => answer.future);
+      final card = await pumpCard(
+        tester,
+        target: target,
+        start: () => answer.future,
+      );
       await tester.tap(find.text('run'));
       await tester.pump();
       card.value++;
@@ -115,7 +117,7 @@ void main() {
     testWidgets('shows the busy dialog', (tester) async {
       final answer = await runAndReplace(tester, target: 'subghz');
 
-      answer.completeError(rpcFailure(FlipperRpcAppSystemLockedException.new));
+      answer.completeError(busyError());
       await tester.pumpAndSettle();
 
       expect(busyDialog, findsOneWidget);
@@ -141,20 +143,13 @@ void main() {
     }) async {
       final answer = Completer<void>();
       await pumpFresh(tester, home: const Text('home'));
-      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
-      unawaited(
-        navigator.push(
-          MaterialPageRoute<void>(
-            builder: (_) =>
-                Scaffold(body: runButton(target, () => answer.future)),
-          ),
-        ),
+      await openAbove(
+        tester,
+        Scaffold(body: runButton(target, () => answer.future)),
       );
-      await tester.pumpAndSettle();
       await tester.tap(find.text('run'));
       await tester.pump();
-      navigator.pop();
-      await tester.pumpAndSettle();
+      await closeTop(tester);
       return answer;
     }
 
@@ -172,7 +167,7 @@ void main() {
     testWidgets('still shows the busy dialog', (tester) async {
       final answer = await runAndClose(tester, target: 'ibutton');
 
-      answer.completeError(rpcFailure(FlipperRpcAppSystemLockedException.new));
+      answer.completeError(busyError());
       await tester.pumpAndSettle();
 
       expect(busyDialog, findsOneWidget);
@@ -192,7 +187,7 @@ void main() {
     testWidgets('opens the remote control and closes the dialog', (
       tester,
     ) async {
-      await pumpCard(tester, newCard(), target: 'snake', start: busy);
+      await pumpCard(tester, target: 'snake', start: busy);
       await openBusyDialog(tester);
 
       await tester.tap(find.text(kFlipperBusyAction));
@@ -209,8 +204,7 @@ void main() {
     testWidgets('still opens it once the card that asked is gone', (
       tester,
     ) async {
-      final card = newCard();
-      await pumpCard(tester, card, target: 'tetris', start: busy);
+      final card = await pumpCard(tester, target: 'tetris', start: busy);
       await openBusyDialog(tester);
 
       card.value++;
@@ -234,7 +228,6 @@ void main() {
     var starts = 0;
     await pumpCard(
       tester,
-      newCard(),
       target: 'arkanoid',
       start: () async {
         starts++;
@@ -258,7 +251,6 @@ void main() {
     var starts = 0;
     await pumpCard(
       tester,
-      newCard(),
       target: 'clock',
       start: () async {
         starts++;

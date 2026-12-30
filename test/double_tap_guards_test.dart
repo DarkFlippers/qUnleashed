@@ -18,6 +18,7 @@ import 'package:qunleashed/services/archive/storage.dart';
 
 import 'archive_fakes.dart';
 import 'firmware_fixture.dart';
+import 'open_above.dart';
 import 'picker_fakes.dart';
 
 /// One gesture must not run an action twice. #244.
@@ -383,19 +384,12 @@ void main() {
       final answer = Completer<void>();
       var starts = 0;
       await tester.pumpWidget(const MaterialApp(home: Text('home')));
-      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
-      unawaited(
-        navigator.push(
-          MaterialPageRoute<void>(builder: (_) => const Text('page')),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await openAbove(tester, const Text('page'));
       final first = launchApp(tester.element(find.text('page')), () async {
         starts++;
         await answer.future;
       }, target: 'nfc');
-      navigator.pop();
-      await tester.pumpAndSettle();
+      await closeTop(tester);
       answer.complete();
       await first;
 

@@ -27,10 +27,9 @@ import 'data/models/category.dart';
 /// remote control - not a dead button. Unkeyed, as the first draft had it, Run
 /// was silently inert on three pages for up to fifteen seconds.
 ///
-/// A file-level variable rather than a field, because the five callers are on
-/// six different pages - the catalog and an app's own page, the app manager,
-/// its installer, the page an incoming file opens and the Flibler project - and
-/// the gesture is as wrong across two of them as it is twice on one. The engine
+/// A file-level variable rather than a field, because the callers are several
+/// different pages - every page that launches an app - and the gesture is as
+/// wrong across two of them as it is twice on one. The engine
 /// cannot hold it either: its per-alias `_actions` map serialises installs and
 /// deletes, but `launchPath` goes straight to the client without touching it.
 /// #244.
@@ -39,7 +38,8 @@ final Set<String> _handingOverScreen = {};
 /// Runs [start] and hands the screen over to the remote control, which is where
 /// a launched app shows up - unless the page that asked was closed meanwhile. A
 /// Flipper that is busy gets the dedicated dialog instead of a raw error, and
-/// that or a failure is said either way.
+/// that or a failure is said either way, being the only word that the app did
+/// not start.
 ///
 /// [target] is what is being launched - an alias or a path - and a second call
 /// naming the same one while the first is still out does nothing.
@@ -55,11 +55,14 @@ Future<void> launchApp(
   // lookup from it then throws, or `mounted` says no and the answer is
   // dropped. The navigator is the app's only one, the root, which is where
   // [context] would have found it; `Navigator.of` answers a navigator's own
-  // context with itself. Before the key, too, which nothing would release if
-  // a lookup threw. QUNLEASHED-2K, #866.
-  final page = ModalRoute.of(context);
+  // context with itself, and its overlay is the root one. Before the key, too,
+  // which nothing would release if a lookup threw. QUNLEASHED-2K, #866.
   final navigator = Navigator.of(context);
-  final overlay = Overlay.of(context, rootOverlay: true);
+  // The page that asked: a press reaches nothing under the page on top. Not
+  // `ModalRoute.of`, which would rebuild that whole page each time a route
+  // opened or closed above it, for the rest of its life. A press while another
+  // page slides in over it takes that one, which only matters if it is closed.
+  final page = topRoute(navigator);
   if (!_handingOverScreen.add(target)) {
     // Not silence: a tap that does nothing is otherwise impossible to tell
     // from a tap that was never delivered, in a bug report or in a log.
@@ -75,18 +78,16 @@ Future<void> launchApp(
     // replaced does not change. Closing it is going somewhere else, and the
     // remote control pushed over that is not what was asked for. For a page
     // inside a tab the route is the shell's, which never closes.
-    if (page?.isActive ?? true) {
+    if (page.isActive) {
       unawaited(openRoute(navigator.context, AppRoute.remoteControl));
     }
   } catch (e) {
     if (!navigator.mounted) return;
-    // Wherever the user is now, the page that asked closed or not: it is the
-    // only word that the app did not start.
     if (e is FlipperRpcAppSystemLockedException) {
       await showDialog<void>(
         context: navigator.context,
         barrierColor: navigator.context.appColors.dialogBarrier,
-        builder: (dialogContext) => FlipperActionDialog(
+        builder: (_) => FlipperActionDialog(
           imageAssetPath: kFlipperBusyAssetPath,
           title: kFlipperBusyTitle,
           text: kFlipperBusyMessage,
@@ -100,7 +101,7 @@ Future<void> launchApp(
       return;
     }
     QNotification.showOn(
-      overlay,
+      navigator.overlay!,
       message: l10n.appOpenFailed('$e'),
       type: QNotificationType.error,
     );
