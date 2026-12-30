@@ -863,10 +863,11 @@ void main() {
     late List<MethodCall> calls;
     late ConnectionNotificationService service;
 
-    /// The plugin method the system refuses from now on, if any.
+    /// The plugin method that fails, if any. A case sets it after [connected],
+    /// which clears it: bringing the link up there already calls `cancel`.
     String? refusing;
 
-    /// The labels of what `guarded` caught.
+    /// What `guarded` caught, by label. In the app, each is an issue.
     late List<String> failures;
 
     List<Object?> bodies() => [
@@ -876,6 +877,9 @@ void main() {
 
     /// In the background with [flipper] connected. Run on the fake clock of
     /// `testWidgets`: the notification waits two seconds of it.
+    ///
+    /// [permissions] defaults to one that knows nothing, which lets every post
+    /// through.
     Future<void> connected(
       WidgetTester tester, {
       bool isIOS = false,
@@ -887,9 +891,7 @@ void main() {
       refusing = null;
       messenger.setMockMethodCallHandler(channel, (call) async {
         calls.add(call);
-        if (call.method == refusing) {
-          throw PlatformException(code: 'UNErrorDomain');
-        }
+        if (call.method == refusing) throw PlatformException(code: 'failed');
         return call.method == 'initialize' ? true : null;
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -1087,7 +1089,8 @@ void main() {
       await end(tester);
     });
 
-    // Not posted and left to fail: for a user who said no, that was a crash
+    // Not posted at all, rather than posted and left to fail: iOS refused the
+    // post for a user who had said no, and before this check that was a crash
     // report per disconnect. #442.
     testWidgets('is not sent once the user has turned notifications off', (
       tester,
@@ -1102,20 +1105,43 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
 
       expect(bodies(), isEmpty);
+      expect(failures, isEmpty);
       await end(tester);
     });
 
-    // The answer is read at the post, not kept from `start`, or a user who
-    // turned notifications back on in the system settings would hear nothing.
+    // Putting the notice away leaves the setting off. `shouldNotice` would
+    // take a dismissed notice for a setting that is on.
+    testWidgets('is not sent after the notice about it was dismissed', (
+      tester,
+    ) async {
+      final permissions = PermissionCenter()
+        ..record(AppPermission.pushNotifications, PermissionOutcome.denied);
+      await permissions.dismiss(AppPermission.pushNotifications);
+      await connected(tester, permissions: permissions);
+
+      client.gone();
+      await tester.pump(const Duration(seconds: 3));
+
+      expect(bodies(), isEmpty);
+      await end(tester);
+    });
+
+    // The setting is read at each post and not kept, or a user who turned
+    // notifications back on in the system settings would be told nothing.
     testWidgets('is sent again once they are turned back on', (tester) async {
       final permissions = PermissionCenter()
         ..record(AppPermission.pushNotifications, PermissionOutcome.denied);
       await connected(tester, permissions: permissions);
+      client.gone();
+      await tester.pump(const Duration(seconds: 3));
+      expect(bodies(), isEmpty);
+
       permissions.record(
         AppPermission.pushNotifications,
         PermissionOutcome.granted,
       );
-
+      client.up(flipper);
+      await tester.pump(const Duration(seconds: 1));
       client.gone();
       await tester.pump(const Duration(seconds: 3));
 
@@ -1123,24 +1149,29 @@ void main() {
       await end(tester);
     });
 
-    // A refusal the permission check cannot see coming, such as notifications
-    // turned off after the app asked. The timer that posts is the last frame
-    // there is, so it would reach the zone as a fatal (QUNLEASHED-1Y), and the
-    // test binding fails a case on that too.
-    testWidgets('records a post the system refuses', (tester) async {
+    // A failure the permission check cannot rule out, such as a channel that
+    // broke. The timer that posts is the last frame there is, so without
+    // `guarded` it would reach the zone as a fatal, as QUNLEASHED-1Y's did.
+    // The binding fails the case on that, and the label on a catch that drops
+    // it without a record.
+    testWidgets('records a post that fails', (tester) async {
       await connected(tester);
       refusing = 'show';
 
       client.gone();
       await tester.pump(const Duration(seconds: 3));
 
+      // It was the post that failed, and not something before it.
+      expect(bodies(), ['Lost connection to b1']);
       expect(failures, [
         '[Notifications] show the connection-lost notification',
       ]);
       await end(tester);
     });
 
-    testWidgets('records a take-down the system refuses', (tester) async {
+    // The take-down is not behind the permission check, and runs from the
+    // stream's listener, where nothing waits for it either.
+    testWidgets('records a take-down that fails', (tester) async {
       await connected(tester);
       client.gone();
       await tester.pump(const Duration(seconds: 3));
