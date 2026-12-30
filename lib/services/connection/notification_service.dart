@@ -29,24 +29,22 @@ class ConnectionNotificationService
   ConnectionNotificationService._({
     bool? isDesktop,
     bool? isIOS,
-    bool? startsNotificationCenter,
+    bool? pushRuns,
   }) : _isDesktop =
            isDesktop ??
            (Platform.isMacOS || Platform.isWindows || Platform.isLinux),
        _isIOS = isIOS ?? Platform.isIOS,
-       _startsNotificationCenter =
-           startsNotificationCenter ?? !PushService.isSupported;
+       _startsNotificationCenter = !(pushRuns ?? PushService.isSupported);
 
-  /// A service of its own that takes this machine for a phone.
+  /// A service of its own that takes this machine for a phone, where push
+  /// runs and brings [NotificationCenter] up.
   @visibleForTesting
-  factory ConnectionNotificationService.forTest({
-    bool isIOS = false,
-    bool startsNotificationCenter = false,
-  }) => ConnectionNotificationService._(
-    isDesktop: false,
-    isIOS: isIOS,
-    startsNotificationCenter: startsNotificationCenter,
-  );
+  factory ConnectionNotificationService.forTest({bool isIOS = false}) =>
+      ConnectionNotificationService._(
+        isDesktop: false,
+        isIOS: isIOS,
+        pushRuns: true,
+      );
 
   static const int _notificationId = 2001;
   static const _channelId = 'connection_errors';
@@ -93,12 +91,14 @@ class ConnectionNotificationService
   final bool _isDesktop;
   final bool _isIOS;
 
-  /// Whether [start] brings [NotificationCenter] up, for want of anyone else.
+  /// Whether [start] brings [NotificationCenter] up itself.
   ///
-  /// Where push runs, `PushService.start` does, and it has to be the one: it
+  /// Where `PushService.start` runs, it does, and it has to be the one: it
   /// passes the tap handler, and the center keeps the settings of its first
-  /// caller only. Where push does not run, on Windows and Linux, nothing else
-  /// would, and every post stopped at `isReady` without a word. #865.
+  /// caller only. It gets there only once Firebase is up, so where Firebase
+  /// fails first, as on a checkout without secrets, nobody does. Where push
+  /// does not run, on Windows and Linux, nothing else does, and without this
+  /// every post stops at `isReady` without a word. #865.
   final bool _startsNotificationCenter;
 
   /// The notification permission, read at post time and not cached here.
@@ -137,8 +137,8 @@ class ConnectionNotificationService
     _device = client.connectedDevice;
     _sub = client.connectionStream.listen(_onState);
 
-    // Last, so that a failure here costs the notification and not the rest of
-    // [start].
+    // A throw here reaches bootstrap's `guarded`, and posts then stop at
+    // `isReady`.
     if (_startsNotificationCenter) {
       await NotificationCenter.instance.initialize();
     }

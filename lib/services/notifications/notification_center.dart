@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../localization/l10n.dart';
@@ -61,9 +62,15 @@ class NotificationCenter {
       },
     );
 
-    final launchDetails = await _plugin.getNotificationAppLaunchDetails();
-    if (launchDetails?.didNotificationLaunchApp ?? false) {
-      onNotificationTap?.call(launchDetails?.notificationResponse?.payload);
+    // Not asked on Linux, whose plugin has no launch details: the call falls
+    // through to the platform interface there, which throws
+    // `UnimplementedError`, and the center would never be ready. The plugin's
+    // own example skips it on Linux too. #865.
+    if (defaultTargetPlatform != TargetPlatform.linux) {
+      final launchDetails = await _plugin.getNotificationAppLaunchDetails();
+      if (launchDetails?.didNotificationLaunchApp ?? false) {
+        onNotificationTap?.call(launchDetails?.notificationResponse?.payload);
+      }
     }
 
     if (requestPermissions) {
