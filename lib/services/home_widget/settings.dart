@@ -31,9 +31,9 @@ enum WidgetCaptionSize { small, normal, large }
 /// Everything the user can set about the widgets, as one value.
 ///
 /// A record, so a setting added here does not compile until it is also in the
-/// defaults, the read, [_LookSettingsFields.copyWith] and
-/// [_LookSettingsFields.toMap]. Nothing checks its getter, its setter or
-/// `WidgetSettings.kt`.
+/// defaults, the read, [_LookSettingsFields.copyWith] and the pattern in
+/// [_LookSettingsFields.toMap]. Nothing checks the map under that pattern, the
+/// getter, the setter or `WidgetSettings.kt`.
 ///
 /// A record also compares by its fields. A class would need the list once more
 /// for `==`, and a field forgotten there would make its setter do nothing.
@@ -65,8 +65,9 @@ extension _LookSettingsFields on _LookSettings {
   /// says so. `a setter after a good read pushes the whole look` checks all
   /// five.
   ///
-  /// The pattern has to name every field, so a new one cannot be left out. A
-  /// map built from `this.theme` and the rest could miss one silently.
+  /// The pattern does not compile until it names a new field, which brings
+  /// whoever adds one here. Nothing checks that the field is then in the map:
+  /// the analyzer does not report an unused pattern variable.
   Map<String, Object> toMap() {
     final (:theme, :iconStyle, :border, :captionShown, :captionSize) = this;
     return {

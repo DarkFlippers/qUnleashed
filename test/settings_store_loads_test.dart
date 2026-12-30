@@ -513,9 +513,9 @@ void main() {
       });
 
       // Spelled out rather than read back from the store under test: these
-      // are also `WidgetSettings.DEFAULT` on the native side, so a default
-      // changed on one side only redraws every untouched widget at the next
-      // launch.
+      // are also `WidgetSettings.DEFAULT` on the native side. With a default
+      // changed on one side only, a widget placed before the app's first start
+      // changes its look at that start.
       test('nothing stored pushes what the native store ships with', () async {
         await widgets.sync();
 
