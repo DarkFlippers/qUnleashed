@@ -212,10 +212,14 @@ try {
     # exclusion of its own. Top-level entries are what the old `"*"` glob
     # passed too, and directories still go in whole.
     #
-    # `-Force` so a hidden or system file still goes in. Neither the old
-    # `"$BuildDir\*"` glob nor a bare `Get-ChildItem` sees one, and a file
-    # silently absent from the shipped ZIP is the same class of fault as a file
-    # silently present in it. Today's bundle has none either way.
+    # `-Force` so a hidden or system file is not passed over unsaid. Neither
+    # the old `"$BuildDir\*"` glob nor a bare `Get-ChildItem` sees one, and a
+    # file silently absent from the shipped ZIP is the same class of fault as
+    # a file silently present in it. Compress-Archive then reads each file
+    # with a `Get-Item` that has no `-Force`, so a hidden one at the top stops
+    # the build here; one inside a directory, which it lists the same way, is
+    # still left out. windows_build_test.ps1 has the first. Today's bundle has
+    # neither.
     $BuildOnly = @("*.pdb", "*.lib", "*.exp")
     $BundleEntries = @(Get-ChildItem -Path $BuildDir -Exclude $BuildOnly -Force | ForEach-Object { $_.FullName })
     Compress-Archive -Path ($BundleEntries + $SetupExe) -DestinationPath $PayloadZip -CompressionLevel Optimal -Force

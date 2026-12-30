@@ -405,6 +405,10 @@ beside the app, as `setup.exe`.
 - **Every pull request runs the launcher over a stand-in for the app**
   (`windows_launcher_test.ps1`), and so does the release job before it builds
   the download: both ways of starting the app, and what is put back.
+- **Every pull request runs `windows.ps1` past its Flutter call**
+  (`windows_build_test.ps1`), with a stand-in Flutter and Inno Setup: each of
+  its refusals - a missing library, runtime DLL or PDB, a build-only file in
+  the ZIP - is met there before a release meets it (#858).
 - **The release job smoke-tests the download** (`windows_smoke_test.ps1`) before anything
   is uploaded: install, reinstall with the update's `/CLOSEAPPLICATIONS` and
   `/WAITPID`, a silent uninstall that keeps the data, and the app's uninstall

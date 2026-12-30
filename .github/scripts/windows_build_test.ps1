@@ -185,8 +185,8 @@ exit 0
     Assert-That ($iscc[0] -match '/DAppVersion=0\.21\.0-dev\.110010 ' -and $iscc[0] -match '/DNumericVersion=0\.21\.0\.0 ') "the setup gets the asset version, and four numbers for its version resource"
 
     # A bare Get-ChildItem skips a hidden file without a word, which `-Force`
-    # stops. Windows PowerShell's Compress-Archive then refuses the file rather
-    # than pack it, so either answer holds; a file left out unsaid does not.
+    # stops. Compress-Archive's own Get-Item, with no `-Force`, then refuses
+    # the file, so either answer holds; a file left out unsaid does not.
     Reset-Case
     $hidden = Get-Item "$Fixture\msvcp140.dll"
     $hidden.Attributes = $hidden.Attributes -bor [System.IO.FileAttributes]::Hidden
