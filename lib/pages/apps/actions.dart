@@ -69,8 +69,13 @@ Future<void> launchApp(
           text: kFlipperBusyMessage,
           actionText: kFlipperBusyAction,
           onAction: () {
-            Navigator.of(dialogContext).pop();
-            openRoute(context, AppRoute.remoteControl);
+            // Through the dialog's navigator: the card that asked can be
+            // rebuilt away while the dialog is up - a reconnect refreshes the
+            // list under it - and its context then finds no navigator at all.
+            // The app has one navigator, so this is the same one.
+            // QUNLEASHED-2K.
+            final navigator = Navigator.of(dialogContext)..pop();
+            openRoute(navigator.context, AppRoute.remoteControl);
           },
         ),
       );
