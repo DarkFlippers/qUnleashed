@@ -1137,13 +1137,10 @@ else
   fail "--list-elf prints every ELF image and nothing else" \
     "expected:"$'\n'"$expected"$'\n'"got:"$'\n'"$listed"
 fi
-if out="$(env -i PATH="$PATH" bash "$SCRIPT" --list-elf "$STAGED/data" 2>&1)"; then
-  fail "--list-elf refuses a directory with no ELF image" "$out"
-elif says "$out" "Found no ELF images"; then
-  pass "--list-elf refuses a directory with no ELF image"
-else
-  fail "--list-elf refuses a directory with no ELF image" "$out"
-fi
+SUT_MODE=--list-elf
+SUT_BUNDLE="$STAGED/data"
+expect_red "--list-elf refuses a directory with no ELF image" \
+  "Found no ELF images" -- "" ""
 
 SUT_MODE=--check-stripped
 SUT_BUNDLE="$STAGED"

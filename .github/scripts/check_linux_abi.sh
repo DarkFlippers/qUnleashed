@@ -46,11 +46,9 @@
 # at a release (#340).
 #
 # `--check-debug-info` asserts the bundle has the app and every library
-# `lib/services/native.dart` opens, and that each carries DWARF. Missing and
-# undebuggable are reported apart, because they send the reader to different
-# places: the install loop in linux/CMakeLists.txt (#338) and its debug
-# information block (#310). `--list-elf` prints what the strip runs over, and
-# `--check-stripped` asserts what it left.
+# `lib/services/native.dart` opens, and that each carries DWARF (#310, #338).
+# `--list-elf` prints what the strip runs over, and `--check-stripped` asserts
+# what it left.
 #
 # Every refusal here fails the build. The modes that run in auto-release.yml
 # never run on a pull request, so a `::warning::` would be an annotation on an
@@ -188,6 +186,14 @@ die() {
 fault() {
   printf '::error::%s\n' "$@" >&2
   failures=$((failures + 1))
+}
+# One fault listing an array's entries, if it has any: fault_list NAME message...
+fault_list() {
+  local -n entries="$1"
+  shift
+  ((${#entries[@]})) || return 0
+  fault "$@"
+  printf '  %s\n' "${entries[@]}" >&2
 }
 
 is_version() { [[ "$1" =~ ^[0-9]+(\.[0-9]+)*$ ]]; }
@@ -664,25 +670,19 @@ check_debug_info() {
       undebuggable+=("$image")
     fi
   done
-  if ((${#absent[@]})); then
-    fault "These are missing from $bundle, so the app cannot load them and" \
-      "Sentry has nothing to symbolicate. Check the loop over the" \
-      "lib/modules/cpp targets in linux/CMakeLists.txt. (#338)"
-    printf '  %s\n' "${absent[@]}" >&2
-  fi
-  if ((${#malformed[@]})); then
-    fault "These are in $bundle but are not ELF images: truncated, or" \
-      "something other than a shared object was installed over them. Neither" \
-      "-g nor the install loop is the cause; look at what wrote them."
-    printf '  %s\n' "${malformed[@]}" >&2
-  fi
-  if ((${#undebuggable[@]})); then
-    fault "No .debug_info in the following, so Sentry cannot symbolicate a" \
-      "Linux crash in them. Release must compile with -g: see the debug" \
-      "information block in linux/CMakeLists.txt. (#310)"
-    printf '  %s\n' "${undebuggable[@]}" >&2
-  fi
-  ((failures > 0)) || echo "${#required[@]} image(s) carry DWARF: ${required[*]}."
+  fault_list absent \
+    "These are missing from $bundle, so the app cannot load them and" \
+    "Sentry has nothing to symbolicate. Check the loop over the" \
+    "lib/modules/cpp targets in linux/CMakeLists.txt. (#338)"
+  fault_list malformed \
+    "These are in $bundle but are not ELF images: truncated, or" \
+    "something other than a shared object was installed over them. Neither" \
+    "-g nor the install loop is the cause; look at what wrote them."
+  fault_list undebuggable \
+    "No .debug_info in the following, so Sentry cannot symbolicate a" \
+    "Linux crash in them. Release must compile with -g: see the debug" \
+    "information block in linux/CMakeLists.txt. (#310)"
+  holds="${#required[@]} image(s) carry DWARF: ${required[*]}."
 }
 
 # --- the stripped copy ------------------------------------------------------
@@ -714,30 +714,42 @@ check_stripped() {
       unloadable+=("${image#"$dir"/}")
     fi
   done
-  if ((${#leaked[@]})); then
-    fault "Debug information survived the strip and would ship to users:"
-    printf '  %s\n' "${leaked[@]}" >&2
-  fi
-  if ((${#unloadable[@]})); then
-    fault "The strip removed the dynamic symbol table from the following, so" \
-      "they would not resolve at load:"
-    printf '  %s\n' "${unloadable[@]}" >&2
-  fi
-  ((failures > 0)) || echo "${#ELF_IMAGES[@]} ELF image(s) stripped of DWARF, each with its dynamic symbols."
+  fault_list leaked \
+    "Debug information survived the strip and would ship to users:"
+  fault_list unloadable \
+    "The strip removed the dynamic symbol table from the following, so" \
+    "they would not resolve at load:"
+  holds="${#ELF_IMAGES[@]} ELF image(s) stripped of DWARF, each with its dynamic symbols."
 }
 
 # --- modes ------------------------------------------------------------------
 
-# Sets `bundle` to the one the build left, or to the one given, resolved.
+# Sets `bundle` to the directory given, by its physical path, because every
+# path this script prints or compares is built as "$bundle/...": a trailing
+# slash from tab completion, or two, would break the comparison with what
+# find prints, and find lists a bundle given as a link as the link itself, not
+# what is in it.
+resolve_dir() {
+  [[ -n "$1" ]] || {
+    usage
+    exit 1
+  }
+  [[ -d "$1" ]] || die "Bundle directory not found: $1"
+  bundle="$(cd -P -- "$1" && pwd -P)" ||
+    die "Could not resolve the bundle directory."
+}
+
+# Sets `bundle` to the one given, or to the one the build left, and makes sure
+# the app is in it.
 resolve_bundle() {
-  # Resolved rather than taken as `build/linux/x64/...`: the architecture is
-  # in that path, and build/linux.sh derives it from `uname -m`. Zero matches
-  # and two matches are both errors - "the bundle" has to mean one thing.
+  # Found rather than taken as `build/linux/x64/...`: the architecture is in
+  # that path, and build/linux.sh derives it from `uname -m`. Zero matches and
+  # two matches are both errors - "the bundle" has to mean one thing.
   # build/linux.sh names the bundle for --check-debug-info, and
   # build/linux_package.sh each packaged one; auto-release.yml's floor check,
   # which runs after both, names none.
-  bundle="$1"
-  if [[ -z "$bundle" ]]; then
+  local given="$1"
+  if [[ -z "$given" ]]; then
     local -a candidates=()
     local candidate
     for candidate in "$ROOT_DIR"/build/linux/*/release/bundle; do
@@ -748,29 +760,13 @@ resolve_bundle() {
       usage
       exit 1
     fi
-    bundle="${candidates[0]}"
+    given="${candidates[0]}"
   fi
-  [[ -d "$bundle" ]] || die "Bundle directory not found: $bundle"
-  # Its physical path, because every path this script prints or compares is
-  # built as "$bundle/...": a trailing slash from tab completion, or two,
-  # would break the comparison with what find prints, and find lists a
-  # bundle given as a link as the link itself, not what is in it.
-  bundle="$(cd -P -- "$bundle" && pwd -P)" ||
-    die "Could not resolve the bundle directory."
+  resolve_dir "$given"
   [[ -f "$bundle/$APP_NAME" ]] || die "App binary not found: $bundle/$APP_NAME"
 }
 
-# Sets `dir` to the directory given, resolved for the reason resolve_bundle
-# gives.
-resolve_dir() {
-  [[ -n "$1" ]] || {
-    usage
-    exit 1
-  }
-  [[ -d "$1" ]] || die "Directory not found: $1"
-  dir="$(cd -P -- "$1" && pwd -P)" || die "Could not resolve $1."
-}
-
+# What a green run says last. The modes that count set their own.
 holds="Linux ABI floor holds."
 
 case "${1:-}" in
@@ -796,23 +792,21 @@ case "${1:-}" in
   --check-debug-info)
     resolve_bundle "${2:-}"
     check_debug_info "$bundle"
-    holds="Debug information for Sentry holds."
     ;;
   --list-elf)
     # Paths only on stdout, for build/linux.sh to strip. None at all means
     # the layout changed, and a strip over nothing would pass every check.
     resolve_dir "${2:-}"
     require_tools cmp
-    collect_elf_images "$dir"
-    ((${#ELF_IMAGES[@]} > 0)) || die "Found no ELF images under $dir." \
+    collect_elf_images "$bundle"
+    ((${#ELF_IMAGES[@]} > 0)) || die "Found no ELF images under $bundle." \
       "The layout changed; there is nothing here to strip."
     printf '%s\n' "${ELF_IMAGES[@]}"
     exit 0
     ;;
   --check-stripped)
     resolve_dir "${2:-}"
-    check_stripped "$dir"
-    holds="The stripped copy holds."
+    check_stripped "$bundle"
     ;;
   -*)
     usage
