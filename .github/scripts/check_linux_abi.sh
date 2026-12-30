@@ -51,8 +51,8 @@
 # what it left.
 #
 # Every refusal here fails the build. The modes that run in auto-release.yml
-# never run on a pull request, so a `::warning::` would be an annotation on an
-# otherwise green run that is about to publish - the shell version of
+# meet a real build nowhere else, so a `::warning::` would be an annotation on
+# an otherwise green run that is about to publish - the shell version of
 # CLAUDE.md's `LogService.info` as the last word on a failure.
 #
 # ## Raising the floor

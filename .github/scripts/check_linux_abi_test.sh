@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Covers check_linux_abi.sh. All its modes but --check-runner and
-# --print-floor run only in auto-release.yml's Linux job, which only ever
-# builds on a push or a dispatch - so their logic would otherwise be first
-# exercised on the run that matters.
+# --print-floor meet a real build only in auto-release.yml's Linux job, which
+# only ever builds on a push or a dispatch - so their logic would otherwise be
+# first exercised on the run that matters.
 #
 # The failure worth pinning is the quiet one. #280 shipped because nothing was
 # looking; a guard that looks and always says yes leaves the project exactly
