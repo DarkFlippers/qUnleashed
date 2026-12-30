@@ -24,9 +24,11 @@ BUILD_DIR="$ROOT_DIR/build/linux/$TARGET_ARCH/release/bundle"
 FLUTTER_BIN="$(flutter_bin)"
 
 # The checks on the ELF images are check_linux_abi.sh's, where its suite
-# drives each one: this script runs only at a release, so a guard written here
-# would first run on the build that publishes (#340). That script needs
-# objdump and this one strip, both checked before a half-hour build.
+# drives each one. This script gets past its Flutter build only at a release -
+# build_common_test.sh starts it on every pull request and stops it there - so
+# a guard written after the build would first run on the build that publishes
+# (#340). That script needs objdump and this one strip, both checked before a
+# half-hour build.
 ABI_CHECK="$ROOT_DIR/.github/scripts/check_linux_abi.sh"
 for tool in strip "${OBJDUMP:-objdump}"; do
   if ! command -v "$tool" >/dev/null 2>&1; then
@@ -61,9 +63,9 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 #
 # The positive check comes first and is the important one. #310 was not a
 # bundle that shipped too much; it was a toolchain that produced nothing and a
-# pipeline that reported success anyway. The strip below, and the check after
-# it, are both no-ops in that state - `strip` removes nothing, the leak scan
-# finds nothing, and a green build means only that nothing was there.
+# pipeline that reported success anyway. The strip below, and the leak check
+# after it, are both no-ops in that state - `strip` removes nothing, the leak
+# scan finds nothing, and a green build means only that nothing was there.
 "$ABI_CHECK" --check-debug-info "$BUILD_DIR"
 
 STAGE_DIR="$TMP_DIR/bundle"

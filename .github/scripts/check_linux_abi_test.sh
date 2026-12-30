@@ -1061,6 +1061,11 @@ expect_red "with DWARF in the app alone, each library is named, and -g" \
   "!  qunleashed" "!missing from" \
   -- "" "" "STUB_SECTIONS_DEFAULT=$NO_DWARF" "STUB_SECTIONS_qunleashed=$DWARF"
 
+# The app is read like the libraries, not taken as given.
+expect_red "the app without DWARF is named, not only the libraries" \
+  "No .debug_info" "  qunleashed" "!  lib/libalpha.so" \
+  -- "" "" "STUB_SECTIONS_qunleashed=$NO_DWARF"
+
 # #338: the libraries never reached the bundle. Not "no .debug_info", which
 # is what the first version of this guard said, sending its reader to look for
 # a strip.
@@ -1108,7 +1113,7 @@ expect_red "a repository with no native.dart is refused" \
 
 ffi_bundle "$FFI_ROOT/build/linux/x64/release/bundle"
 SUT_BUNDLE=""
-expect_green "the bundle is found from the repository root" \
+expect_green "--check-debug-info finds the bundle from the repository root" \
   "4 image(s) carry DWARF" -- "" ""
 
 # --- --list-elf and --check-stripped: the strip -----------------------------
@@ -1119,10 +1124,14 @@ STAGED="$TMP/staged"
 make_bundle "$STAGED"
 mkdir -p "$STAGED/data"
 printf 'icu data' >"$STAGED/data/icudtl.dat"
-listed="$(env -i PATH="$PATH" bash "$SCRIPT" --list-elf "$STAGED" 2>&1)" || true
+# Stdout alone, and its status: build/linux.sh strips what it reads from there,
+# under `set -e`.
 expected="$(printf '%s\n' "$STAGED/lib/libflutter_linux_gtk.so" \
   "$STAGED/lib/libjni.so" "$STAGED/lib/libsentry.so" "$STAGED/qunleashed")"
-if [[ "$listed" == "$expected" ]]; then
+if ! listed="$(env -i PATH="$PATH" bash "$SCRIPT" --list-elf "$STAGED" 2>"$TMP/list-elf.err")"; then
+  fail "--list-elf prints every ELF image and nothing else" \
+    "exited non-zero:"$'\n'"$(cat "$TMP/list-elf.err")"
+elif [[ "$listed" == "$expected" ]]; then
   pass "--list-elf prints every ELF image and nothing else"
 else
   fail "--list-elf prints every ELF image and nothing else" \
@@ -1144,6 +1153,10 @@ expect_green "a stripped copy is accepted" "4 ELF image(s) stripped" -- "" ""
 expect_red "debug information left by the strip is refused, and named" \
   "survived the strip" "  lib/libjni.so" "!  lib/libsentry.so" \
   -- "" "" "STUB_SECTIONS_libjni_so=$DWARF"
+
+expect_red "debug information left in the app is refused, and named" \
+  "survived the strip" "  qunleashed" "!  lib/libjni.so" \
+  -- "" "" "STUB_SECTIONS_qunleashed=$DWARF"
 
 expect_red "an image the strip took .dynsym from is refused" \
   "dynamic symbol table" "  lib/libsentry.so" "!  lib/libjni.so" \
@@ -1184,15 +1197,20 @@ SUT_ENV=()
 
 # --- build/linux.sh hands its checks here -----------------------------------
 
-# Every case above is worth nothing once build/linux.sh stops calling the mode,
-# and that script runs only at a release. Its code, not its comments, and in
-# order: the bundle before the strip, which is the check that fails first,
-# and again after it, which is the one a strip in place would fail.
-linux_sh="$(grep -v '^[[:space:]]*#' "$REPO_ROOT/.github/scripts/build/linux.sh")"
-calls="$(grep -oE '"\$ABI_CHECK" --[a-z-]+ "\$[A-Z_]+"' <<<"$linux_sh" || true)"
+# The cases in the two sections above are worth nothing once build/linux.sh
+# stops calling these modes, or stops stopping when one refuses, and that
+# script gets past its build only at a release. Its code, not its comments,
+# with continued lines joined.
+linux_sh="$(grep -v '^[[:space:]]*#' "$REPO_ROOT/.github/scripts/build/linux.sh" |
+  awk 'sub(/\\$/, "") { line = line $0; next } { print line $0; line = "" }')"
+
+# Whole lines, so that `|| true` after one cannot pass, and in order: the
+# bundle before the strip, which is the check that fails first, and again
+# after it, which is the one a strip in place would fail.
+calls="$(grep -F '"$ABI_CHECK" --' <<<"$linux_sh" | sed 's/^[[:space:]]*//' || true)"
 # shellcheck disable=SC2016 # the script's own text, not this one's variables
 expected='"$ABI_CHECK" --check-debug-info "$BUILD_DIR"
-"$ABI_CHECK" --list-elf "$STAGE_DIR"
+listed="$("$ABI_CHECK" --list-elf "$STAGE_DIR")"
 "$ABI_CHECK" --check-stripped "$STAGE_DIR"
 "$ABI_CHECK" --check-debug-info "$BUILD_DIR"'
 if [[ "$calls" == "$expected" ]]; then
@@ -1200,6 +1218,22 @@ if [[ "$calls" == "$expected" ]]; then
 else
   fail "build/linux.sh checks the bundle, strips a copy, checks both" \
     "expected:"$'\n'"$expected"$'\n'"got:"$'\n'"$calls"
+fi
+
+# Each call above stops the build only under `set -e`.
+if grep -qE '^set -[A-Za-z]*e' <<<"$linux_sh"; then
+  pass "build/linux.sh stops when a check refuses"
+else
+  fail "build/linux.sh stops when a check refuses" "no 'set -e' in it"
+fi
+
+# --check-stripped vouches for the copy, so the copy is what gets packaged.
+# shellcheck disable=SC2016 # the script's own text, not this one's variables
+if grep -F 'build/linux_package.sh"' <<<"$linux_sh" | grep -qF '"$STAGE_DIR" "$VERSION_NAME"'; then
+  pass "build/linux.sh packages the copy it checked"
+else
+  fail "build/linux.sh packages the copy it checked" \
+    "$(grep -F 'build/linux_package.sh"' <<<"$linux_sh" || echo "no call to linux_package.sh")"
 fi
 
 # --- --print-floor, and the README that quotes it ---------------------------

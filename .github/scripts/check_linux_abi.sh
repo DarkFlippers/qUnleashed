@@ -39,10 +39,11 @@
 #
 # ## Three more, for what Sentry gets
 #
-# build/linux.sh compiles with `-g`, packages a stripped copy, and leaves the
-# bundle the Sentry upload reads as the build left it. Its checks on both are
-# here, where this file's suite drives them, and not in that script, which
-# only a release runs (#340).
+# The release build compiles with `-g` (linux/CMakeLists.txt). build/linux.sh
+# packages a stripped copy and leaves the bundle the Sentry upload reads as
+# the build left it. Its checks on both are here, where this file's suite
+# drives them, and not in that script, which gets past its Flutter build only
+# at a release (#340).
 #
 # `--check-debug-info` asserts the bundle has the app and every library
 # `lib/services/native.dart` opens, and that each carries DWARF. Missing and
@@ -256,8 +257,9 @@ is_elf() {
 # Matched in the name column, because the first line of `objdump -h` is the
 # file's own path: a bundle path holding `.debug_info` would read as a leak,
 # and one holding `.dynsym` would satisfy that check by itself. A renamed or
-# compressed section (`.zdebug_info`) is absent, which fails loudly in
-# --check-debug-info and is the safe direction in --check-stripped.
+# compressed section (`.zdebug_info`) is absent. In --check-debug-info that
+# fails loudly; in --check-stripped it would read as clean, and does not get
+# the chance only because build/linux.sh runs --check-debug-info first.
 has_section() {
   local sections
   sections="$("$OBJDUMP" -h "$1" 2>&1)" || die \
@@ -686,10 +688,10 @@ check_debug_info() {
 # --- the stripped copy ------------------------------------------------------
 
 # What build/linux.sh packages: a copy of the bundle, with `strip
-# --strip-debug` run over what --list-elf printed. The first assertion keeps
-# the download small. The second keeps it working, since `--strip-debug`
-# damaging a shared object is the #280 shape: green build, uploaded asset,
-# dies at launch.
+# --strip-debug` run over what --list-elf printed. The .debug_info check
+# keeps the download small. The .dynsym check keeps it working, since
+# `--strip-debug` damaging a shared object is the #280 shape: green build,
+# uploaded asset, dies at launch.
 check_stripped() {
   local dir="$1"
   require_tools "$OBJDUMP" cmp
@@ -731,8 +733,9 @@ resolve_bundle() {
   # Resolved rather than taken as `build/linux/x64/...`: the architecture is
   # in that path, and build/linux.sh derives it from `uname -m`. Zero matches
   # and two matches are both errors - "the bundle" has to mean one thing.
-  # auto-release.yml calls this with no argument on the build;
-  # build/linux_package.sh then names each packaged bundle.
+  # build/linux.sh names the bundle for --check-debug-info, and
+  # build/linux_package.sh each packaged one; auto-release.yml's floor check,
+  # which runs after both, names none.
   bundle="$1"
   if [[ -z "$bundle" ]]; then
     local -a candidates=()

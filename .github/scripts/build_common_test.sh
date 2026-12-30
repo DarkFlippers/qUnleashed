@@ -19,10 +19,9 @@ pass() { printf '  ok    %s\n' "$1"; }
 fail() { printf '  FAIL  %s\n' "$1"; failures=$((failures + 1)); }
 
 ROOT="$TMP/root"
-mkdir -p "$ROOT/.github" "$ROOT/lib/services" "$ROOT/assets/img" "$TMP/empty"
+mkdir -p "$ROOT/.github" "$ROOT/assets/img" "$TMP/empty"
 cp -R "$HERE" "$ROOT/.github/scripts"
-# What linux.sh and macos.sh want to see before they build.
-cp "$REPO/lib/services/native.dart" "$ROOT/lib/services/native.dart"
+# What macos.sh wants to see before it builds.
 : >"$ROOT/assets/img/bg.jpg"
 
 pubspec_says() { printf 'name: qunleashed\nversion: %s\n' "$1" >"$ROOT/pubspec.yaml"; }
