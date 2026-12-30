@@ -19,9 +19,11 @@ import 'package:qunleashed/services/connection/foreground_service.dart';
 import 'package:qunleashed/services/connection/known_devices.dart';
 import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:qunleashed/services/connection/notification_service.dart';
+import 'package:qunleashed/services/guarded.dart';
 import 'package:qunleashed/services/home_widget/cold_link.dart';
 import 'package:qunleashed/services/notifications/notification_center.dart';
 import 'package:qunleashed/services/permissions/center.dart';
+import 'package:qunleashed/services/permissions/permission.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'link_autoconnect_test.dart' show FakeDialClient;
@@ -123,7 +125,7 @@ class FakeForegroundTask extends FlutterForegroundTaskPlatform {
 
 /// The states of one link, in the pairs flipperlib sends them in: the list of
 /// sessions and the state of the one in front.
-extension on FakeDialClient {
+extension LinkStates on FakeDialClient {
   void up(FlipperDevice device) => _report(device, connected: true);
 
   /// The link dropped and flipperlib is trying to get it back.
@@ -858,8 +860,16 @@ void main() {
 
   group('the "Connection Lost" notification', () {
     const channel = MethodChannel('dexterous.com/flutter/local_notifications');
+    const window = MethodChannel('window_manager');
     late List<MethodCall> calls;
     late ConnectionNotificationService service;
+
+    /// The plugin method that fails, if any. A case sets it after [connected],
+    /// which clears it: bringing the link up there already calls `cancel`.
+    String? failing;
+
+    /// What reached `guardedFailureSink`, by label.
+    late List<String> failures;
 
     List<Object?> bodies() => [
       for (final call in calls)
@@ -868,27 +878,49 @@ void main() {
 
     /// In the background with [flipper] connected. Run on the fake clock of
     /// `testWidgets`: the notification waits two seconds of it.
+    ///
+    /// [permissions] defaults to one that knows nothing, which lets every post
+    /// through. [windowFocused], when given, makes it a computer, whose window
+    /// has the focus or not.
     Future<void> connected(
       WidgetTester tester, {
       bool isIOS = false,
+      bool? windowFocused,
       AppLifecycleState app = AppLifecycleState.paused,
       bool before = false,
+      PermissionCenter? permissions,
     }) async {
       calls = [];
+      failing = null;
       messenger.setMockMethodCallHandler(channel, (call) async {
         calls.add(call);
+        if (call.method == failing) throw PlatformException(code: 'failed');
         return call.method == 'initialize' ? true : null;
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      failures = [];
+      guardedFailureSink = (what, verb, error, stack) => failures.add(what);
+      addTearDown(() => guardedFailureSink = null);
       AndroidFlutterLocalNotificationsPlugin.registerWith();
       await NotificationCenter.instance.initialize(requestPermissions: false);
 
+      if (windowFocused != null) {
+        messenger.setMockMethodCallHandler(
+          window,
+          (call) async => call.method == 'isFocused' ? windowFocused : null,
+        );
+        addTearDown(() => messenger.setMockMethodCallHandler(window, null));
+      }
+
       links = LinkService.forTest(client);
       if (before) client.sessions = [held(flipper)];
-      service = ConnectionNotificationService.forTest(isIOS: isIOS);
+      service = ConnectionNotificationService.forTest(
+        isIOS: isIOS,
+        isDesktop: windowFocused != null,
+      );
       await service.start(
         client,
-        permissions: PermissionCenter(),
+        permissions: permissions ?? PermissionCenter(),
         links: links,
       );
       service.didChangeAppLifecycleState(app);
@@ -897,11 +929,13 @@ void main() {
     }
 
     /// Lets everything run out, so that no timer is left for the test binding
-    /// to complain about.
+    /// to complain about. Unless a case made the plugin fail, nothing may have
+    /// been recorded.
     Future<void> end(WidgetTester tester) async {
       service.stop();
       links.dispose();
       await tester.pump(const Duration(seconds: 1));
+      if (failing == null) expect(failures, isEmpty);
     }
 
     testWidgets('is not sent while the app is getting the link back', (
@@ -1054,6 +1088,41 @@ void main() {
       await end(tester);
     });
 
+    // On a computer the app stays open, and what the user looks at is the
+    // window that has the focus. Windows and Linux post only since #865.
+    testWidgets('is not sent on a computer while its window has the focus', (
+      tester,
+    ) async {
+      await connected(
+        tester,
+        windowFocused: true,
+        app: AppLifecycleState.resumed,
+      );
+
+      client.gone();
+      await tester.pump(const Duration(seconds: 3));
+
+      expect(bodies(), isEmpty);
+      await end(tester);
+    });
+
+    testWidgets('is sent on a computer once another window has the focus', (
+      tester,
+    ) async {
+      await connected(
+        tester,
+        windowFocused: true,
+        app: AppLifecycleState.resumed,
+      );
+      service.onWindowBlur();
+
+      client.gone();
+      await tester.pump(const Duration(seconds: 3));
+
+      expect(bodies(), ['Lost connection to b1']);
+      await end(tester);
+    });
+
     // iOS suspends the app seconds after the drop, so what is not said then is
     // not said.
     testWidgets('does not wait for the attempt on iOS', (tester) async {
@@ -1068,6 +1137,112 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
 
       expect(bodies(), hasLength(1));
+      await end(tester);
+    });
+
+    // The permission check decides, before the plugin is asked; it is not left
+    // to the plugin. #442.
+    testWidgets('is not sent once the user has turned notifications off', (
+      tester,
+    ) async {
+      await connected(
+        tester,
+        permissions: PermissionCenter()
+          ..record(AppPermission.pushNotifications, PermissionOutcome.denied),
+      );
+
+      client.gone();
+      await tester.pump(const Duration(seconds: 3));
+
+      expect(bodies(), isEmpty);
+      expect(failures, isEmpty);
+      await end(tester);
+    });
+
+    // Putting the notice away leaves the setting off. `shouldNotice` would
+    // take a dismissed notice for a setting that is on.
+    testWidgets(
+      'is not sent while notifications are off and their notice was dismissed',
+      (tester) async {
+        final permissions = PermissionCenter()
+          ..record(AppPermission.pushNotifications, PermissionOutcome.denied);
+        await permissions.dismiss(AppPermission.pushNotifications);
+        // If the dismissal had not taken, the case would be the one above and
+        // no longer tell `isDenied` from `shouldNotice`.
+        expect(
+          permissions.shouldNotice(AppPermission.pushNotifications),
+          isFalse,
+        );
+        await connected(tester, permissions: permissions);
+
+        client.gone();
+        await tester.pump(const Duration(seconds: 3));
+
+        expect(bodies(), isEmpty);
+        await end(tester);
+      },
+    );
+
+    // The setting is read again for each loss and not kept, or a user who
+    // turned notifications back on in the system settings would be told
+    // nothing.
+    testWidgets('is sent once notifications are turned back on', (
+      tester,
+    ) async {
+      final permissions = PermissionCenter()
+        ..record(AppPermission.pushNotifications, PermissionOutcome.denied);
+      await connected(tester, permissions: permissions);
+      client.gone();
+      await tester.pump(const Duration(seconds: 3));
+      expect(bodies(), isEmpty);
+
+      permissions.record(
+        AppPermission.pushNotifications,
+        PermissionOutcome.granted,
+      );
+      client.up(flipper);
+      await tester.pump(const Duration(seconds: 1));
+      client.gone();
+      await tester.pump(const Duration(seconds: 3));
+
+      expect(bodies(), ['Lost connection to b1']);
+      await end(tester);
+    });
+
+    // A failure the permission check cannot rule out, such as a channel that
+    // broke. Unguarded, it reaches the zone and the binding fails the case;
+    // caught any way but by `guarded`, it never reaches the sink and the label
+    // check fails.
+    testWidgets('records a post that fails', (tester) async {
+      await connected(tester);
+      failing = 'show';
+
+      client.gone();
+      await tester.pump(const Duration(seconds: 3));
+
+      // It was the post that failed, and not something before it.
+      expect(bodies(), ['Lost connection to b1']);
+      expect(failures, [
+        '[Notifications] show the connection-lost notification',
+      ]);
+      await end(tester);
+    });
+
+    // The take-down runs from the stream's listener, where nothing waits for
+    // it either.
+    testWidgets('records a take-down that fails', (tester) async {
+      await connected(tester);
+      client.gone();
+      await tester.pump(const Duration(seconds: 3));
+      failing = 'cancel';
+
+      client.up(flipper);
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(calls.last.method, 'cancel');
+      expect(failures, [
+        '[Notifications] cancel the connection-lost notification',
+      ]);
       await end(tester);
     });
   });
