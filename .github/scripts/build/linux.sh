@@ -201,9 +201,8 @@ for image in "${required_images[@]}"; do
 done
 if (( ${#absent[@]} )); then
   echo "::error::These are missing from the bundle entirely, so the app cannot" >&2
-  echo "::error::load them and Sentry has nothing to symbolicate. Check that the" >&2
-  echo "::error::install step still covers QUNLEASHED_FFI_LIBRARIES - see the" >&2
-  echo "::error::note in linux/runner/CMakeLists.txt." >&2
+  echo "::error::load them and Sentry has nothing to symbolicate. Check the" >&2
+  echo "::error::loop over the lib/modules/cpp targets in linux/CMakeLists.txt." >&2
   printf '  %s\n' "${absent[@]}" >&2
   exit 1
 fi

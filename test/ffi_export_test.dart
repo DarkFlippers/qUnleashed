@@ -183,19 +183,32 @@ void main() {
       });
     }
 
-    for (final (platform, bundled) in [
-      ('linux', r'^set\(QUNLEASHED_FFI_LIBRARIES[^)]*\)'),
-      ('windows', r'-E copy_if_different[^)]*\)'),
-    ]) {
+    for (final platform in ['linux', 'windows']) {
+      final project = '$platform/CMakeLists.txt';
       final runner = '$platform/runner/CMakeLists.txt';
       test('are all built before the $platform app, and bundled with it', () {
+        // One loop names them all...
+        const loop = r'^foreach\(ffi_target [^)]*\)[\s\S]*?^endforeach\(\)';
         expect(
-          named(runner, r'^add_dependencies\(.*\)$', r' (qunleashed_\w+)\)'),
+          named(project, loop, r'(qunleashed_\w+)'),
           unorderedEquals(opened),
         );
+        // ...and does both jobs for each name.
+        const each = [
+          r'add_dependencies(${BINARY_NAME} ${ffi_target})',
+          r'install(FILES "$<TARGET_FILE:${ffi_target}>"',
+        ];
         expect(
-          named(runner, bundled, r'\$<TARGET_FILE:(\w+)>'),
-          unorderedEquals(opened),
+          named(project, loop, '(${each.map(RegExp.escape).join('|')})'),
+          unorderedEquals(each),
+        );
+        expect(
+          named(runner, r'[\s\S]+', r'(qunleashed_\w+)'),
+          isEmpty,
+          reason:
+              '$runner defines these libraries and must not name them. A '
+              'second list there is how they used to reach the install step, '
+              'through a variable a generated file cleared (#338, #342).',
         );
       });
     }

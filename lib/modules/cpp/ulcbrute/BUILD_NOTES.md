@@ -128,10 +128,10 @@ same five. `test/ffi_export_test.dart` fails if one of these files and
 - `lib/modules/cpp/CMakeLists.txt` — `add_subdirectory`. Android needs nothing
   else: its Gradle build points at that file and packages every shared library
   it produces.
-- `windows/runner/CMakeLists.txt` — `add_dependencies` **and** the `POST_BUILD`
-  copy, which is the only route into the Windows bundle.
-- `linux/runner/CMakeLists.txt` — `add_dependencies` **and**
-  `QUNLEASHED_FFI_LIBRARIES`, which is the only route into the Linux bundle.
+- `windows/CMakeLists.txt` and `linux/CMakeLists.txt` — the target name in the
+  `foreach(ffi_target ...)` loop beside the plugin install, which makes the app
+  depend on the library and is the only route into the desktop bundle. Not the
+  `runner/` files: nothing about these libraries is passed back from there.
 - `ios/Podfile` and `macos/Podfile` — a development pod pointing at `apple/`.
 - `lib/services/native.dart` — one opener, beside the per-platform rules rather
   than next to the feature, so there is one copy of those rules.

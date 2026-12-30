@@ -205,6 +205,18 @@ if(PLUGIN_BUNDLED_LIBRARIES)
     COMPONENT Runtime)
 endif()
 
+# The `lib/modules/cpp` libraries, beside the executable. The same loop as in
+# `linux/CMakeLists.txt`, which says why it names targets; a new library goes
+# in both. They used to be copied here by a POST_BUILD command in
+# `runner/CMakeLists.txt`, which reached this folder only because the runner's
+# output folder is also the install prefix on Windows (#342).
+foreach(ffi_target qunleashed_mfkey32 qunleashed_hardnested
+    qunleashed_faaccrack qunleashed_ulcbrute)
+  add_dependencies(${BINARY_NAME} ${ffi_target})
+  install(FILES "$<TARGET_FILE:${ffi_target}>"
+    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
+endforeach()
+
 # Copy the native assets provided by the build.dart from all packages.
 set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/windows/")
 install(DIRECTORY "${NATIVE_ASSETS_DIR}"
