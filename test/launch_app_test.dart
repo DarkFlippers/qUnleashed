@@ -19,9 +19,9 @@ import 'pump_fresh.dart';
 /// the Flipper answers, and what the busy dialog's button does.
 ///
 /// Each test launches its own target: the launch guard holds one until its
-/// answer is done, the busy dialog closed included, so a test that failed with
-/// the dialog up would otherwise fail the next one at its first tap instead of
-/// at its own check.
+/// answer is done, the busy dialog closed included, so a test that ends with
+/// the dialog up - two do, and any that fails there - would otherwise fail the
+/// next one at its first tap instead of at its own check.
 void main() {
   setUp(() {
     registerRoute(
@@ -45,14 +45,14 @@ void main() {
   Object busyError() => rpcFailure(FlipperRpcAppSystemLockedException.new);
   Never busy() => throw busyError();
 
-  Widget runButton(String target, Future<void> Function() start) => Builder(
+  Widget openButton(String target, Future<void> Function() start) => Builder(
     builder: (context) => ElevatedButton(
       onPressed: () => launchApp(context, start, target: target),
-      child: const Text('run'),
+      child: const Text('open'),
     ),
   );
 
-  /// A Run button whose element is replaced each time the card it answers
+  /// An Open button whose element is replaced each time the card it answers
   /// changes, as a reconnect reloading the catalog or the screen turning does
   /// to a card.
   Future<ValueNotifier<int>> pumpCard(
@@ -69,7 +69,7 @@ void main() {
           valueListenable: card,
           builder: (_, generation, _) => KeyedSubtree(
             key: ValueKey(generation),
-            child: runButton(target, start),
+            child: openButton(target, start),
           ),
         ),
       ),
@@ -78,7 +78,7 @@ void main() {
   }
 
   Future<void> openBusyDialog(WidgetTester tester) async {
-    await tester.tap(find.text('run'));
+    await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     expect(busyDialog, findsOneWidget);
   }
@@ -97,7 +97,7 @@ void main() {
         target: target,
         start: () => answer.future,
       );
-      await tester.tap(find.text('run'));
+      await tester.tap(find.text('open'));
       await tester.pump();
       card.value++;
       await tester.pump();
@@ -147,9 +147,9 @@ void main() {
       await pumpFresh(tester, home: const Text('home'));
       await openAbove(
         tester,
-        Scaffold(body: runButton(target, () => answer.future)),
+        Scaffold(body: openButton(target, () => answer.future)),
       );
-      await tester.tap(find.text('run'));
+      await tester.tap(find.text('open'));
       await tester.pump();
       await closeTop(tester);
       return answer;
@@ -269,9 +269,9 @@ void main() {
   });
 
   // The launch guard holds the app until the busy dialog has closed. Held past
-  // that, Run would be inert for this app until the app is restarted, logging
+  // that, Open would be inert for this app until the app is restarted, logging
   // only that a launch was "already in flight". #868.
-  testWidgets('lets Run start the app again once the busy dialog closes', (
+  testWidgets('lets Open start the app again once the busy dialog closes', (
     tester,
   ) async {
     var starts = 0;
@@ -285,7 +285,7 @@ void main() {
     );
     await openBusyDialog(tester);
 
-    // The barrier, which closes the dialog without opening anything over Run.
+    // The barrier, which closes the dialog without opening anything over Open.
     await tester.tapAt(const Offset(4, 4));
     await tester.pumpAndSettle();
     expect(busyDialog, findsNothing);
@@ -296,7 +296,7 @@ void main() {
 
   // The same, after a failure toast: where appStart's fifteen seconds running
   // out lands.
-  testWidgets('lets Run start the app again once it failed', (tester) async {
+  testWidgets('lets Open start the app again once it failed', (tester) async {
     var starts = 0;
     await pumpCard(
       tester,
@@ -307,10 +307,10 @@ void main() {
       },
     );
 
-    await tester.tap(find.text('run'));
+    await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     expect(failure, findsOneWidget);
-    await tester.tap(find.text('run'));
+    await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
     expect(starts, 2);

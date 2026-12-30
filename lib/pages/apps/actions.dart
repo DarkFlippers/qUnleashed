@@ -28,11 +28,10 @@ import 'data/models/category.dart';
 /// was silently inert on three pages for up to fifteen seconds.
 ///
 /// A file-level variable rather than a field, because the callers are several
-/// different pages - every page that launches an app - and the gesture is as
-/// wrong across two of them as it is twice on one. The engine
-/// cannot hold it either: its per-alias `_actions` map serialises installs and
-/// deletes, but `launchPath` goes straight to the client without touching it.
-/// #244.
+/// pages - the apps pages and Flibler's project - and the gesture is as wrong
+/// across two of them as it is twice on one. The engine cannot hold it either:
+/// its per-alias `_actions` map serialises installs and deletes, but
+/// `launchPath` goes straight to the client without touching it. #244.
 final Set<String> _handingOverScreen = {};
 
 /// Runs [start] and hands the screen over to the remote control, which is where
@@ -58,10 +57,14 @@ Future<void> launchApp(
   // context with itself, and its overlay is the root one. Before the key, too,
   // which nothing would release if a lookup threw. QUNLEASHED-2K, #866.
   final navigator = Navigator.of(context);
-  // The page that asked: a press reaches nothing under the page on top. Not
-  // `ModalRoute.of`, which would rebuild that whole page each time a route
-  // opened or closed above it, for the rest of its life. A press while another
-  // page slides in over it takes that one, which only matters if it is closed.
+  // The page that asked: a press reaches nothing under the page on top, and
+  // the app manager's and installer's Open buttons are in a dialog that closes
+  // itself first. Not `ModalRoute.of`, which would rebuild whatever [context]
+  // belongs to - for most callers their whole page - each time it stopped or
+  // started being the route on top, for the rest of its life. A press while
+  // another page slides in over it takes that one instead, which only matters
+  // if that one is closed before the Flipper answers: then no remote control
+  // opens.
   final page = topRoute(navigator);
   if (!_handingOverScreen.add(target)) {
     // Not silence: a tap that does nothing is otherwise impossible to tell
@@ -109,7 +112,8 @@ Future<void> launchApp(
     // Cleared even when the page has gone, so a launch started from a page the
     // user left cannot wedge the next one. Where the remote control is pushed,
     // the push is deliberately not awaited, so by here it is on its way over
-    // the page that asked. On the busy path, only once the dialog has closed.
+    // the page that asked. On the busy path the key is held until the dialog
+    // closes.
     _handingOverScreen.remove(target);
   }
 }
