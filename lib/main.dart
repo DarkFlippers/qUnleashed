@@ -321,15 +321,10 @@ Future<void> widgetMain() async {
 Future<AppCore> _initCore() async {
   WidgetsFlutterBinding.ensureInitialized();
   registerAppRoutes();
-  // Here rather than in `_runApp`, because `widgetMain()` never reaches it
-  // and the headless isolate fetches too: a router wired in only one entry
-  // point would leave the other routing blind. Never throws - the settings
-  // load keeps their defaults when the store will not open, and constructing
-  // the router touches nothing but memory.
+  await LogService.initialize();
   final servers = ServerSettings();
   await servers.load();
   AppHttp.serverRouter = ServerRouter(settings: servers);
-  await LogService.initialize();
   await QAppThemeController.instance.loadThemeMode();
   await QLocaleController.instance.loadLocale();
   await AssemblerController.instance.loadSettings();

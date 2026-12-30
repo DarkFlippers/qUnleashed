@@ -155,8 +155,8 @@ class SettingsPage extends StatelessWidget {
                 page: (_) => const LanguageSettingsPage(),
               ),
               _Category(
-                title: context.l10n.settingsConnectionTitle,
-                subtitle: context.l10n.settingsConnectionSubtitle,
+                title: context.l10n.settingsProxyTitle,
+                subtitle: context.l10n.settingsProxySubtitle,
                 asset: 'assets/ic/appcat/subghz.svg',
                 color: Colors.white,
                 page: (_) => const ConnectionSettingsPage(),

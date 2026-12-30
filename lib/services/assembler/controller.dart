@@ -129,26 +129,8 @@ class AssemblerController extends ChangeNotifier {
   UfbtInstaller get installer => _installer ??= UfbtInstaller(
     logger: _logger,
     paths: UfbtPaths.resolve(),
-    fetcher: UfbtFileFetcher(logger: _logger, url: routedUpdateServerUrl),
+    fetcher: UfbtFileFetcher(logger: _logger, get: AppHttp.get),
   );
-
-  /// The root the ufbt fetcher sends its requests to, per the installed
-  /// ServerRouter.
-  ///
-  /// dartufbt talks through its own `HttpClient`, so `AppHttp`'s routing
-  /// never sees it: the host this session has already heard from is passed
-  /// in instead. A service with no winner yet goes to its original - the
-  /// firmware page fetches the same directory through `AppHttp`, and that
-  /// first request is what the race runs on. Empty reads as the fetcher's
-  /// own default, which is also what an uninstalled router gets.
-  @visibleForTesting
-  String get routedUpdateServerUrl {
-    final router = AppHttp.serverRouter;
-    if (router == null) return '';
-    final host = Uri.parse(kOfficialIndexUrl).host;
-    final winner = router.candidatesFor(host).first;
-    return winner == host ? '' : 'https://$winner';
-  }
 
   /// Where [refreshStatus] reads the deployed state from.
   ///

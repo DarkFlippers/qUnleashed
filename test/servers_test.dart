@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qunleashed/services/assembler/controller.dart';
 import 'package:qunleashed/services/http/app_http.dart';
 import 'package:qunleashed/services/servers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,20 +10,29 @@ import 'package:shared_preferences/shared_preferences.dart';
 ///
 /// Two of them share a port the way two addresses do - `127.0.0.1` and `::1`
 /// are both loopback, and `uri.replace(host:)` keeps the port, so the two
-/// candidates of a service are two *addresses* on one port. Each counts the
+/// hosts of a service are two *addresses* on one port. Each counts the
 /// requests it was asked, which is what the ordering assertions below read: a
 /// host that was never asked has a count of zero.
 class _Host {
   _Host(this.host, HttpServer server) : _server = server {
     _server.listen((req) async {
       requests += 1;
-      if (stall) return; // Takes the connection and says nothing.
+      if (stall) return;
       if (delay != Duration.zero) await Future<void>.delayed(delay);
-      req.response
-        ..headers.contentType = ContentType.json
-        ..statusCode = status
-        ..write('{"from":"$host"}');
-      await req.response.close();
+      if (drop) {
+        final socket = await req.response.detachSocket(writeHeaders: false);
+        socket.destroy();
+        return;
+      }
+      try {
+        req.response
+          ..headers.contentType = ContentType.json
+          ..statusCode = status
+          ..write('{"from":"$host"}');
+        await req.response.close();
+      } on IOException {
+        // The client gave up while this response was on its way.
+      }
     });
   }
 
@@ -37,6 +45,7 @@ class _Host {
   int requests = 0;
   Duration delay = Duration.zero;
   bool stall = false;
+  bool drop = false;
   int status = 200;
 
   int get port => _server.port;
@@ -50,13 +59,12 @@ class _Host {
   }
 }
 
-/// The registry's own shape, checked without a server: the ordering rules
-/// are what [ServerRouter] decides, and [AppHttp] only obeys them.
-///
-/// Settings over a chosen mode, with no preferences backend - the mode is
-/// what the router reads per request, and a test wants the mode it says.
-ServerSettings _settings(ServerMode mode) =>
-    ServerSettings()..debugSetMode(mode);
+ServerSettings _settings({bool useMirrors = true}) =>
+    ServerSettings()..debugSetUseMirrors(useMirrors);
+
+List<ServerEntry> get _testEntries => <ServerEntry>[
+  ServerEntry('test', <String>['127.0.0.1', '::1']),
+];
 
 void main() {
   group('the registry', () {
@@ -79,93 +87,48 @@ void main() {
   });
 
   group('ServerRouter', () {
-    test('an unlisted host is its own only candidate', () {
-      final router = ServerRouter(settings: _settings(ServerMode.auto));
+    test('an unlisted host has no mirror', () {
+      final router = ServerRouter(settings: _settings());
 
-      expect(router.candidatesFor('github.com'), <String>['github.com']);
-      expect(router.hasWinner('github.com'), isFalse);
+      expect(router.mirrorFor('github.com'), isNull);
+      expect(router.prefersMirror('github.com'), isFalse);
     });
 
-    test('auto offers the original first, then its mirrors', () {
-      final router = ServerRouter(settings: _settings(ServerMode.auto));
+    test('a listed host offers its mirror', () {
+      final router = ServerRouter(settings: _settings());
 
-      expect(router.candidatesFor('catalog.flipperzero.one'), <String>[
-        'catalog.flipperzero.one',
-        'catalog.flipperzero.aperturefox.ru',
-      ]);
-      expect(router.hasWinner('catalog.flipperzero.one'), isFalse);
-    });
-
-    test('origin offers the original only', () {
-      final router = ServerRouter(settings: _settings(ServerMode.origin));
-
-      expect(router.candidatesFor('catalog.flipperzero.one'), <String>[
-        'catalog.flipperzero.one',
-      ]);
-    });
-
-    test('aperturefox offers the mirror only', () {
-      final router = ServerRouter(settings: _settings(ServerMode.aperturefox));
-
-      expect(router.candidatesFor('catalog.flipperzero.one'), <String>[
-        'catalog.flipperzero.aperturefox.ru',
-      ]);
-    });
-
-    test('custom offers what was typed, and the registry when nothing was', () {
-      final typed = _settings(ServerMode.custom)
-        ..debugSetCustomHosts({
-          'catalog': <String>['typed.example'],
-        });
-      final router = ServerRouter(settings: typed);
-
-      expect(router.candidatesFor('catalog.flipperzero.one'), <String>[
-        'typed.example',
-      ]);
-      // A service with nothing typed falls back to the registry's hosts.
-      expect(router.candidatesFor('update.flipperzero.one'), <String>[
-        'update.flipperzero.one',
-        'update.flipperzero.aperturefox.ru',
-      ]);
-    });
-
-    test('a remembered winner is offered first and not re-litigated', () {
-      final router = ServerRouter(settings: _settings(ServerMode.auto));
-      router.remember(
-        'catalog.flipperzero.one',
+      expect(
+        router.mirrorFor('catalog.flipperzero.one'),
         'catalog.flipperzero.aperturefox.ru',
       );
+    });
 
-      expect(router.hasWinner('catalog.flipperzero.one'), isTrue);
-      expect(router.candidatesFor('catalog.flipperzero.one'), <String>[
-        'catalog.flipperzero.aperturefox.ru',
-        'catalog.flipperzero.one',
-      ]);
+    test('turning mirrors off leaves every host without one', () {
+      final router = ServerRouter(settings: _settings(useMirrors: false));
+
+      expect(router.mirrorFor('catalog.flipperzero.one'), isNull);
+      expect(router.prefersMirror('catalog.flipperzero.one'), isFalse);
+    });
+
+    test('a remembered mirror is preferred for ten minutes', () {
+      var now = DateTime(2026);
+      final router = ServerRouter(settings: _settings(), now: () => now);
+      const host = 'catalog.flipperzero.one';
+
+      expect(router.prefersMirror(host), isFalse);
+      router.rememberMirror(host);
+      expect(router.prefersMirror(host), isTrue);
+
+      now = now.add(const Duration(minutes: 10));
+      expect(router.prefersMirror(host), isFalse);
     });
 
     test('remembering an unlisted host is ignored', () {
-      final router = ServerRouter(settings: _settings(ServerMode.auto));
-      router.remember('github.com', 'github.com');
+      final router = ServerRouter(settings: _settings());
 
-      expect(router.hasWinner('github.com'), isFalse);
-      expect(router.candidatesFor('github.com'), <String>['github.com']);
-    });
+      router.rememberMirror('github.com');
 
-    test('only auto races, and only until a winner exists', () {
-      final host = 'catalog.flipperzero.one';
-      final racing = ServerRouter(settings: _settings(ServerMode.auto));
-      expect(racing.races(host), isTrue);
-      racing.remember(host, 'catalog.flipperzero.aperturefox.ru');
-      expect(racing.races(host), isFalse);
-
-      for (final mode in [
-        ServerMode.origin,
-        ServerMode.aperturefox,
-        ServerMode.custom,
-      ]) {
-        final router = ServerRouter(settings: _settings(mode));
-        expect(router.races(host), isFalse, reason: mode.name);
-      }
+      expect(router.prefersMirror('github.com'), isFalse);
     });
   });
 
@@ -175,19 +138,26 @@ void main() {
     late ServerRouter router;
     late int port;
 
+    ServerRouter testRouter({
+      bool useMirrors = true,
+      DateTime Function()? now,
+    }) => ServerRouter(
+      settings: _settings(useMirrors: useMirrors),
+      entries: _testEntries,
+      now: now,
+    );
+
     setUp(() async {
       original = await _Host.start('127.0.0.1', 0);
-      // The mirror is a second address on the same port: `uri.replace(host:)`
-      // keeps the port, so a service's candidates are addresses, not ports.
       mirror = await _Host.start('::1', original.port);
-      // Held here, because two tests stop the original mid-test and a closed
-      // server's `port` is no longer readable.
       port = original.port;
-      AppHttp.headersDeadline = const Duration(milliseconds: 400);
-      AppHttp.idleDeadline = const Duration(milliseconds: 400);
+      AppHttp.headersDeadline = const Duration(milliseconds: 500);
+      AppHttp.failoverDeadline = const Duration(milliseconds: 150);
+      AppHttp.idleDeadline = const Duration(milliseconds: 500);
       addTearDown(() async {
         AppHttp.debugResetDeadlines();
         AppHttp.serverRouter = null;
+        AppHttp.exchangeSink = null;
         await original.stop();
         await mirror.stop();
       });
@@ -195,150 +165,170 @@ void main() {
 
     Uri uriFor(String host) => Uri.parse('http://$host:$port/thing');
 
-    test('a host that does not answer gives way to its mirror', () async {
-      // Custom mode with nothing typed: the registry's hosts, in order, and
-      // no race - the failover path, which is what this tests.
-      router = ServerRouter(
-        settings: _settings(ServerMode.custom),
-        entries: <ServerEntry>[
-          ServerEntry('test', <String>['127.0.0.1', '::1']),
-        ],
-      );
+    test('the original answers, and the mirror is never asked', () async {
+      router = testRouter();
       AppHttp.serverRouter = router;
-      await original.stop(); // Refused, not answered.
 
       final json = await AppHttp.getJson(uriFor('127.0.0.1'));
 
-      expect(json, <String, String>{'from': '::1'});
-      expect(mirror.requests, 1);
-      expect(router.hasWinner('127.0.0.1'), isTrue);
+      expect(json, <String, String>{'from': '127.0.0.1'});
+      expect(original.requests, 1);
+      expect(mirror.requests, 0);
+      expect(router.prefersMirror('127.0.0.1'), isFalse);
     });
 
-    test('a status is the server talking, not a reason to switch', () async {
-      router = ServerRouter(
-        settings: _settings(ServerMode.custom),
-        entries: <ServerEntry>[
-          ServerEntry('test', <String>['127.0.0.1', '::1']),
-        ],
-      );
-      AppHttp.serverRouter = router;
-      original.status = 500;
+    test('403, 451 and 5xx ask the mirror', () async {
+      for (final status in <int>[403, 451, 500, 502, 503]) {
+        original.requests = 0;
+        mirror.requests = 0;
+        original.status = status;
+        router = testRouter();
+        AppHttp.serverRouter = router;
 
-      // A 500 is an answer: it is accepted as-is and remembered, and the
-      // mirror is never asked - the servers are the same content by a
-      // different path, so a status says nothing about which is nearer.
+        final json = await AppHttp.getJson(uriFor('127.0.0.1'));
+
+        expect(json, <String, String>{'from': '::1'}, reason: '$status');
+        expect(original.requests, 1, reason: '$status');
+        expect(mirror.requests, 1, reason: '$status');
+        expect(router.prefersMirror('127.0.0.1'), isTrue, reason: '$status');
+      }
+    });
+
+    test('404 is an answer, not a reason to switch', () async {
+      router = testRouter();
+      AppHttp.serverRouter = router;
+      original.status = 404;
+
       await expectLater(
         AppHttp.getJson(uriFor('127.0.0.1')),
         throwsA(
-          isA<AppHttpException>().having((e) => e.statusCode, 'status', 500),
+          isA<AppHttpException>()
+              .having((e) => e.statusCode, 'status', 404)
+              .having((e) => e.url, 'url', contains('127.0.0.1')),
         ),
       );
       expect(mirror.requests, 0);
-      expect(router.hasWinner('127.0.0.1'), isTrue);
-      expect(router.candidatesFor('127.0.0.1').first, '127.0.0.1');
+      expect(router.prefersMirror('127.0.0.1'), isFalse);
     });
 
-    test('a timeout is a failure, so the mirror is tried', () async {
-      router = ServerRouter(
-        settings: _settings(ServerMode.custom),
-        entries: <ServerEntry>[
-          ServerEntry('test', <String>['127.0.0.1', '::1']),
-        ],
-      );
+    test('the original dropping the connection asks the mirror', () async {
+      router = testRouter();
       AppHttp.serverRouter = router;
-      original.stall = true;
+      original.drop = true;
 
       final json = await AppHttp.getJson(uriFor('127.0.0.1'));
 
       expect(json, <String, String>{'from': '::1'});
       expect(original.requests, 1);
       expect(mirror.requests, 1);
+      expect(router.prefersMirror('127.0.0.1'), isTrue);
     });
 
-    test('auto races, and the faster host wins', () async {
-      router = ServerRouter(
-        settings: _settings(ServerMode.auto),
-        entries: <ServerEntry>[
-          ServerEntry('test', <String>['127.0.0.1', '::1']),
-        ],
-      );
+    test(
+      'a stalled original gets the short deadline before the mirror',
+      () async {
+        router = testRouter();
+        AppHttp.serverRouter = router;
+        AppHttp.headersDeadline = const Duration(seconds: 5);
+        original.stall = true;
+        final watch = Stopwatch()..start();
+
+        final json = await AppHttp.getJson(uriFor('127.0.0.1'));
+
+        expect(json, <String, String>{'from': '::1'});
+        expect(watch.elapsed, lessThan(const Duration(seconds: 1)));
+      },
+    );
+
+    test('a remembered mirror is asked first for ten minutes', () async {
+      var now = DateTime(2026);
+      router = testRouter(now: () => now);
       AppHttp.serverRouter = router;
-      original.delay = const Duration(milliseconds: 200); // The mirror is home.
-
-      final json = await AppHttp.getJson(uriFor('127.0.0.1'));
-
-      expect(json, <String, String>{'from': '::1'});
-      // The loser was opened and then aborted; whether its handler had run
-      // by the time the abort landed is a timing game, so it is bounded,
-      // not counted.
-      expect(original.requests, lessThanOrEqualTo(1));
-      expect(mirror.requests, 1);
-      expect(router.hasWinner('127.0.0.1'), isTrue);
-      expect(router.candidatesFor('127.0.0.1').first, '::1');
-    });
-
-    test('the race is the first request only', () async {
-      router = ServerRouter(
-        settings: _settings(ServerMode.auto),
-        entries: <ServerEntry>[
-          ServerEntry('test', <String>['127.0.0.1', '::1']),
-        ],
-      );
-      AppHttp.serverRouter = router;
-      original.delay = const Duration(milliseconds: 200); // The mirror is home.
-
-      await AppHttp.getJson(uriFor('127.0.0.1')); // Races; the mirror wins.
-      await AppHttp.getJson(uriFor('127.0.0.1'));
-      await AppHttp.getJson(uriFor('127.0.0.1'));
-
-      // The winner took all three. The loser was raced once and never asked
-      // again - a re-race would have asked it two more times.
-      expect(mirror.requests, 3);
-      expect(original.requests, lessThanOrEqualTo(1));
-    });
-
-    test('origin mode asks the original only', () async {
-      router = ServerRouter(
-        settings: _settings(ServerMode.origin),
-        entries: <ServerEntry>[
-          ServerEntry('test', <String>['127.0.0.1', '::1']),
-        ],
-      );
-      AppHttp.serverRouter = router;
+      original.status = 503;
 
       await AppHttp.getJson(uriFor('127.0.0.1'));
+      expect(router.prefersMirror('127.0.0.1'), isTrue);
 
-      expect(mirror.requests, 0);
-      expect(original.requests, 1);
-    });
-
-    test('custom mode asks the typed host, not the registry\'s', () async {
-      router = ServerRouter(
-        settings: _settings(ServerMode.custom)
-          ..debugSetCustomHosts({
-            'test': <String>['::1'],
-          }),
-        entries: <ServerEntry>[
-          ServerEntry('test', <String>['127.0.0.1', '::1']),
-        ],
-      );
-      AppHttp.serverRouter = router;
-
-      final json = await AppHttp.getJson(uriFor('127.0.0.1'));
-
-      expect(json, <String, String>{'from': '::1'});
+      original.status = 200;
+      original.requests = 0;
+      mirror.requests = 0;
+      await AppHttp.getJson(uriFor('127.0.0.1'));
       expect(original.requests, 0);
       expect(mirror.requests, 1);
+
+      now = now.add(const Duration(minutes: 10));
+      original.requests = 0;
+      mirror.requests = 0;
+      final json = await AppHttp.getJson(uriFor('127.0.0.1'));
+      expect(json, <String, String>{'from': '127.0.0.1'});
+      expect(original.requests, 1);
+      expect(mirror.requests, 0);
     });
 
-    test('two servers that both hang still error', () async {
-      router = ServerRouter(
-        settings: _settings(ServerMode.auto),
-        entries: <ServerEntry>[
-          ServerEntry('test', <String>['127.0.0.1', '::1']),
-        ],
-      );
+    test(
+      'a remembered mirror that slows down still answers within the full deadline',
+      () async {
+        router = testRouter();
+        AppHttp.serverRouter = router;
+        original.status = 503;
+        await AppHttp.getJson(uriFor('127.0.0.1'));
+        expect(router.prefersMirror('127.0.0.1'), isTrue);
+
+        original.status = 200;
+        mirror.delay = const Duration(milliseconds: 300);
+        original.requests = 0;
+        mirror.requests = 0;
+        final json = await AppHttp.getJson(uriFor('127.0.0.1'));
+
+        expect(json, <String, String>{'from': '::1'});
+        expect(original.requests, 0);
+        expect(mirror.requests, 1);
+        expect(router.prefersMirror('127.0.0.1'), isTrue);
+      },
+    );
+
+    test(
+      'a remembered mirror that fails is forgotten and the original is asked',
+      () async {
+        router = testRouter();
+        AppHttp.serverRouter = router;
+        original.status = 503;
+        await AppHttp.getJson(uriFor('127.0.0.1'));
+        expect(router.prefersMirror('127.0.0.1'), isTrue);
+
+        mirror.status = 503;
+        original.status = 200;
+        original.requests = 0;
+        mirror.requests = 0;
+        final json = await AppHttp.getJson(uriFor('127.0.0.1'));
+
+        expect(json, <String, String>{'from': '127.0.0.1'});
+        expect(original.requests, 1);
+        expect(mirror.requests, 1);
+        expect(router.prefersMirror('127.0.0.1'), isFalse);
+      },
+    );
+
+    test('the mirror gets the full deadline, and there is no third try', () async {
+      router = testRouter();
       AppHttp.serverRouter = router;
+      AppHttp.failoverDeadline = const Duration(milliseconds: 100);
+      original.delay = const Duration(milliseconds: 250);
+      mirror.delay = const Duration(milliseconds: 250);
+
+      final json = await AppHttp.getJson(uriFor('127.0.0.1'));
+
+      expect(json, <String, String>{'from': '::1'});
+      expect(original.requests, 1);
+      expect(mirror.requests, 1);
+      expect(router.prefersMirror('127.0.0.1'), isTrue);
+    });
+
+    test('two stalled servers fail after the two deadlines, not three', () async {
+      router = testRouter();
+      AppHttp.serverRouter = router;
+      AppHttp.failoverDeadline = const Duration(milliseconds: 100);
+      AppHttp.headersDeadline = const Duration(milliseconds: 300);
       original.stall = true;
       mirror.stall = true;
 
@@ -346,28 +336,77 @@ void main() {
         AppHttp.getJson(uriFor('127.0.0.1')),
         throwsA(isA<TimeoutException>()),
       );
+      expect(original.requests, 1);
+      expect(mirror.requests, 1);
     });
 
-    test('a POST fails over like a GET does', () async {
-      router = ServerRouter(
-        settings: _settings(ServerMode.custom),
-        entries: <ServerEntry>[
-          ServerEntry('test', <String>['127.0.0.1', '::1']),
-        ],
-      );
+    test('when both fail the error is the first attempt\'s', () async {
+      router = testRouter();
       AppHttp.serverRouter = router;
-      await original.stop();
+      original.status = 503;
+      mirror.status = 502;
+
+      await expectLater(
+        AppHttp.getJson(uriFor('127.0.0.1')),
+        throwsA(
+          isA<AppHttpException>()
+              .having((e) => e.statusCode, 'status', 503)
+              .having((e) => e.url, 'url', contains('127.0.0.1')),
+        ),
+      );
+      expect(original.requests, 1);
+      expect(mirror.requests, 1);
+    });
+
+    test('the answer\'s error and span carry the host that answered', () async {
+      final seen = <HttpExchange>[];
+      AppHttp.exchangeSink = seen.add;
+      router = testRouter();
+      AppHttp.serverRouter = router;
+      original.status = 503;
+      mirror.status = 404;
+
+      await expectLater(
+        AppHttp.getJson(uriFor('127.0.0.1')),
+        throwsA(
+          isA<AppHttpException>()
+              .having((e) => e.statusCode, 'status', 404)
+              .having((e) => e.url, 'url', contains('::1')),
+        ),
+      );
+      expect(seen.single.uri.host, '::1');
+    });
+
+    test('mirrors off never asks the mirror', () async {
+      router = testRouter(useMirrors: false);
+      AppHttp.serverRouter = router;
+      original.status = 503;
+
+      await expectLater(
+        AppHttp.getJson(uriFor('127.0.0.1')),
+        throwsA(isA<AppHttpException>()),
+      );
+      expect(original.requests, 1);
+      expect(mirror.requests, 0);
+    });
+
+    test('a POST asks the mirror when the original fails', () async {
+      router = testRouter();
+      AppHttp.serverRouter = router;
+      original.drop = true;
 
       final json = await AppHttp.postJson(uriFor('127.0.0.1'), <String, int>{
         'a': 1,
       });
 
       expect(json, <String, String>{'from': '::1'});
+      expect(original.requests, 1);
+      expect(mirror.requests, 1);
     });
 
-    test('an unlisted host passes through even when racing is on', () async {
+    test('an unlisted host passes through', () async {
       router = ServerRouter(
-        settings: _settings(ServerMode.auto),
+        settings: _settings(),
         entries: <ServerEntry>[
           ServerEntry('elsewhere', <String>['other.host', 'mirror.other.host']),
         ],
@@ -383,8 +422,6 @@ void main() {
     test(
       'with no router installed every request goes where it points',
       () async {
-        // The default: nothing installed, so this is what every existing test
-        // exercises.
         await AppHttp.getJson(uriFor('127.0.0.1'));
 
         expect(original.requests, 1);
@@ -393,113 +430,77 @@ void main() {
     );
   });
 
-  /// The assembler's downloads run through dartufbt's own `HttpClient`, so
-  /// `AppHttp`'s routing never sees them: [AssemblerController] passes the
-  /// router's answer to the fetcher's `url` argument instead. These pin that
-  /// answer - the host this session has already heard from, the original
-  /// until something has, and the fetcher's own default when nothing is
-  /// installed at all.
-  group('the assembler\'s ufbt fetcher', () {
-    tearDown(() => AppHttp.serverRouter = null);
-
-    test('with no router installed it reads as the fetcher\'s default', () {
-      AppHttp.serverRouter = null;
-
-      expect(AssemblerController.instance.routedUpdateServerUrl, '');
-    });
-
-    test('a service with no winner yet goes to its original', () {
-      AppHttp.serverRouter = ServerRouter(settings: _settings(ServerMode.auto));
-
-      expect(AssemblerController.instance.routedUpdateServerUrl, '');
-    });
-
-    test('it goes to the host the router already heard from', () {
-      final router = ServerRouter(settings: _settings(ServerMode.auto));
-      router.remember(
-        'update.flipperzero.one',
-        'update.flipperzero.aperturefox.ru',
-      );
-      AppHttp.serverRouter = router;
-
-      expect(
-        AssemblerController.instance.routedUpdateServerUrl,
-        'https://update.flipperzero.aperturefox.ru',
-      );
-    });
-  });
-
   group('ServerSettings store', () {
     setUp(() => SharedPreferences.setMockInitialValues(const {}));
 
-    test('defaults to auto with no stored answer', () async {
+    test('defaults to mirrors on with no stored answer', () async {
       final settings = ServerSettings();
       await settings.load();
 
-      expect(settings.mode, ServerMode.auto);
-      expect(settings.customHostsFor('catalog'), isNull);
+      expect(settings.useMirrors, isTrue);
     });
 
-    test('reads the stored mode back', () async {
-      SharedPreferences.setMockInitialValues(const {
-        'servers.mode': 'aperturefox',
-      });
+    test('reads the stored answer back', () async {
+      SharedPreferences.setMockInitialValues(const {'servers.mirrors': false});
       final settings = ServerSettings();
       await settings.load();
 
-      expect(settings.mode, ServerMode.aperturefox);
-    });
-
-    test('an unknown stored mode falls back to auto', () async {
-      SharedPreferences.setMockInitialValues(const {
-        'servers.mode': 'carrier-pigeon',
-      });
-      final settings = ServerSettings();
-      await settings.load();
-
-      expect(settings.mode, ServerMode.auto);
-    });
-
-    test('a stored custom host map is decoded tolerantly', () async {
-      // ADR 0005: one bad service is skipped, not the whole setting lost.
-      SharedPreferences.setMockInitialValues(const {
-        'servers.custom':
-            '{"catalog": ["a.example", "", 42], "ofw": "not a list"}',
-      });
-      final settings = ServerSettings();
-      await settings.load();
-
-      expect(settings.customHostsFor('catalog'), <String>['a.example']);
-      expect(settings.customHostsFor('ofw'), isNull);
+      expect(settings.useMirrors, isFalse);
     });
 
     test('an answer that beat the read keeps', () async {
-      // The screen can be reached before the read lands: `markChosen` is
-      // what a setter calls first, and the read that arrives afterwards
-      // must not overwrite it.
-      SharedPreferences.setMockInitialValues(const {'servers.mode': 'origin'});
+      SharedPreferences.setMockInitialValues(const {'servers.mirrors': false});
       final settings = ServerSettings();
       settings.debugMarkChosen();
       await settings.load();
 
-      expect(settings.mode, ServerMode.auto);
+      expect(settings.useMirrors, isTrue);
     });
 
-    test('setMode and setCustomHosts persist what they move', () async {
+    test('setUseMirrors persists and notifies', () async {
       final settings = ServerSettings();
       await settings.load();
+      var notified = 0;
+      settings.addListener(() => notified++);
 
-      await settings.setMode(ServerMode.aperturefox);
-      await settings.setCustomHosts('catalog', <String>['typed.example']);
+      await settings.setUseMirrors(false);
 
+      expect(notified, 1);
       final stored = await SharedPreferences.getInstance();
-      expect(stored.getString('servers.mode'), 'aperturefox');
-      expect(stored.getString('servers.custom'), contains('typed.example'));
-      // And a fresh read of the same store agrees with the screen.
       final reread = ServerSettings();
       await reread.load();
-      expect(reread.mode, ServerMode.aperturefox);
-      expect(reread.customHostsFor('catalog'), <String>['typed.example']);
+      expect(reread.useMirrors, isFalse);
+      expect(stored.getBool('servers.mirrors'), isFalse);
     });
   });
+
+  test(
+    '_initCore sets up the router after logging, before either entry point',
+    () {
+      final whole = File('lib/main.dart').readAsStringSync();
+      final start = whole.indexOf('Future<AppCore> _initCore()');
+      final end = whole.indexOf('Future<void> _runApp(', start);
+      expect(start, isNonNegative, reason: '_initCore has moved');
+      expect(end, greaterThan(start));
+      final source = whole.substring(start, end);
+
+      final log = source.indexOf('await LogService.initialize()');
+      final load = source.indexOf('await servers.load()');
+      final install = source.indexOf(
+        'AppHttp.serverRouter = ServerRouter(settings: servers)',
+      );
+
+      expect(log, isNonNegative, reason: 'logging is not initialized first');
+      expect(
+        load,
+        greaterThan(log),
+        reason: 'the setting is read after logging',
+      );
+      expect(
+        install,
+        greaterThan(log),
+        reason: 'the router is not installed in _initCore',
+      );
+    },
+  );
 }

@@ -261,81 +261,30 @@
     "description": "Subtitle under the Diagnostics tile on the Settings screen. The screen holds the sharing switch and, on Android and iOS, the recording one."
   },
 
-  "settingsConnectionTitle": "Connection",
-  "@settingsConnectionTitle": {
-    "description": "Title of the Connection screen, and of its tile on the Settings screen. Which set of servers the app downloads from."
+  "settingsProxyTitle": "Connections",
+  "@settingsProxyTitle": {
+    "description": "Title of the proxy settings screen, and of its tile on the Settings screen."
   },
 
-  "settingsConnectionSubtitle": "Where the app downloads from",
-  "@settingsConnectionSubtitle": {
-    "description": "Subtitle under the Connection tile on the Settings screen."
+  "settingsProxySubtitle": "Mirrors, routing, and traffic",
+  "@settingsProxySubtitle": {
+    "description": "Subtitle under the proxy tile on the Settings screen."
   },
 
-  "serverModeAutoTitle": "Auto",
-  "@serverModeAutoTitle": {
-    "description": "Title of the first server-mode option on the Connection screen: every host of a service is asked at once on its first request, and the first to answer is kept for the session."
+  "proxySwitchTitle": "Allow proxies",
+  "@proxySwitchTitle": {
+    "description": "Label of the switch that enables the built-in proxy servers."
   },
 
-  "serverModeAutoSubtitle": "Try every server at once, keep the first to answer",
-  "@serverModeAutoSubtitle": {
-    "description": "Subtitle under the Auto option on the Connection screen."
+  "proxySwitchSubtitle": "Use mirror servers when the original does not answer",
+  "@proxySwitchSubtitle": {
+    "description": "Subtitle under the proxy switch, explaining when the app uses a proxy server."
   },
 
-  "serverModeOriginTitle": "Original",
-  "@serverModeOriginTitle": {
-    "description": "Title of the second server-mode option on the Connection screen: the servers the content comes from, mirrors never reached for."
+  "builtInProxiesTitle": "Built-in proxies",
+  "@builtInProxiesTitle": {
+    "description": "Heading over the graphic that shows the proxy servers hardcoded into the app."
   },
-
-  "serverModeOriginSubtitle": "The servers the content comes from, no mirrors",
-  "@serverModeOriginSubtitle": {
-    "description": "Subtitle under the Original option on the Connection screen."
-  },
-
-  "serverModeApertureTitle": "ApertureFox",
-  "@serverModeApertureTitle": {
-    "description": "Title of the third server-mode option on the Connection screen: the mirror servers only, the originals never reached for."
-  },
-
-  "serverModeApertureSubtitle": "The mirror servers only, originals never reached for",
-  "@serverModeApertureSubtitle": {
-    "description": "Subtitle under the ApertureFox option on the Connection screen."
-  },
-
-  "serverModeCustomTitle": "Custom",
-  "@serverModeCustomTitle": {
-    "description": "Title of the fourth server-mode option on the Connection screen: host sets the user typed per service on the same screen."
-  },
-
-  "serverModeCustomSubtitle": "Type your own servers, per service",
-  "@serverModeCustomSubtitle": {
-    "description": "Subtitle under the Custom option on the Connection screen."
-  },
-
-  "serverServiceCatalog": "App catalog",
-  "@serverServiceCatalog": {
-    "description": "Name of the app-catalog service on the Connection screen's custom host list."
-  },
-
-  "serverServiceOfw": "Firmware updates",
-  "@serverServiceOfw": {
-    "description": "Name of the firmware-update service on the Connection screen's custom host list."
-  },
-
-  "serverServiceUnleashedIndex": "Unleashed apps index",
-  "@serverServiceUnleashedIndex": {
-    "description": "Name of the Unleashed apps index service on the Connection screen's custom host list."
-  },
-
-  "serverServiceUnleashedFiles": "Unleashed app files",
-  "@serverServiceUnleashedFiles": {
-    "description": "Name of the Unleashed app files service on the Connection screen's custom host list."
-  },
-
-  "connectionHostsHint": "host, host, host",
-  "@connectionHostsHint": {
-    "description": "Hint inside the field that edits one service's custom host list on the Connection screen. Hosts are typed comma-separated; the first is the one tried first."
-  },
-
 
   "diagnosticsShareTitle": "Share logs with developers",
   "@diagnosticsShareTitle": {

@@ -108,9 +108,9 @@ class QUnleashedApp extends StatefulWidget {
   /// [AppShell]. Null everywhere but on Android.
   final IncomingFiles? incomingFiles;
 
-  /// The server choice `_initCore` built, on its way to the Connection
-  /// screen through [ServerScope]. The installed `ServerRouter` reads the
-  /// same object per request; this is the half that draws it.
+  /// The mirror-servers switch `_initCore` built, on its way to the Mirror
+  /// servers screen through [ServerScope]. The installed `ServerRouter` reads
+  /// the same object per request; this is the half that draws it.
   final ServerSettings servers;
 
   @override
