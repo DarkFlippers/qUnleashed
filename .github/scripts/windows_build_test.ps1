@@ -287,4 +287,7 @@ finally {
 }
 
 if ($script:Failed) { throw "$($script:Failed) check(s) failed." }
+# The stand-ins' last `exit`, which a CI step that ends in `exit $LASTEXITCODE`
+# would otherwise report.
+$global:LASTEXITCODE = 0
 Write-Host "All windows.ps1 build checks passed."
