@@ -42,3 +42,4 @@
 - Tools: **MIFARE key recovery no longer loses the real key when nested samples fit several** (by @mishamyte | PR #833 | Closes #832, #272)
 - Tools: **Seed recovery says what is wrong with a capture file, in the app's language** (by @mishamyte | PR #842 | Closes #293)
 - Files: **An upload on Android names the chosen files it could not read** (by @mishamyte | PR #860 | Closes #354)
+- Fixed: **On Windows and Linux, the app says "Connection Lost" when the Flipper is lost in the background** (by @mishamyte | PR #862 | Closes #447, #865)
