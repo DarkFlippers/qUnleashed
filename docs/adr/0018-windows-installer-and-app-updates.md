@@ -43,7 +43,8 @@ job, ships beside the existing EXE and ZIP as
 `qunleashed_<version>_windows_x64_setup.exe`.
 
 **Amended 2026-12-06 (#538): the setup is no longer an asset of its own.** It
-ships inside the one Windows download as `setup.exe`, and the download hands it
+ships inside the one Windows download as `qunleashed_setup.exe`, and the
+download hands it
 the arguments it is started with when any of them starts with `/` (§9).
 Everything below about the setup holds for the download.
 
@@ -289,7 +290,9 @@ someone wants it.
 A release carries one Windows file, `qunleashed_<version>_windows_x64.exe`.
 It is the self-extracting launcher the portable EXE always was
 (`windows/packaging/launcher.cs`), and the ZIP it carries now holds the setup
-beside the app, as `setup.exe`.
+beside the app, as `qunleashed_setup.exe`: not `setup.exe`, which Windows'
+application compatibility shims to load DLLs such as `version.dll` unsafely,
+as Inno Setup warns (#863).
 
 - **Started with a switch** - any argument that begins with `/` - it
   unpacks only the setup, runs it with the same arguments, waits, and exits
@@ -312,8 +315,9 @@ beside the app, as `setup.exe`.
   checks that every file it unpacked is still there at its size, and puts
   back those that an antivirus or a cleaner took. One that cannot be put back
   does not stop the start: when the app then fails, a box names it, and
-  without `setup.exe` it opens with no window to choose in. The app finds
-  `setup.exe` beside itself - nothing else puts one there - and, between
+  without `qunleashed_setup.exe` it opens with no window to choose in. The
+  app finds `qunleashed_setup.exe` beside itself - nothing else puts one
+  there - and, between
   `_initCore` and `_runApp`, opens a small fixed window in place of itself
   (`lib/pages/windows_setup/setup_window.dart`), in the app's theme and
   language under the About screen's header:
@@ -327,7 +331,8 @@ beside the app, as `setup.exe`.
     or Windows refuses it - the window says why and offers **Reinstall**,
     Just run, Cancel.
 
-  An installed copy never asks: it has no `setup.exe` beside it, and its §1
+  An installed copy never asks: it has no `qunleashed_setup.exe` beside it,
+  and its §1
   marker rules it out even if one appeared there.
 
   Install runs the setup silently with `/CLOSEAPPLICATIONS` and waits, then

@@ -41,7 +41,7 @@ $Healthy = @(
 # And what of it the download's ZIP carries, with the setup beside the app.
 $Shipped = @(
     "alpha.dll", "beta.dll", "data/app.so", "data/flutter_assets/AssetManifest.bin", "data/icudtl.dat",
-    "flutter_windows.dll", "msvcp140.dll", "qunleashed.exe", "setup.exe",
+    "flutter_windows.dll", "msvcp140.dll", "qunleashed.exe", "qunleashed_setup.exe",
     "vcruntime140.dll", "vcruntime140_1.dll")
 
 # The real Inno Setup, found where windows.ps1 looks, before ISCC_PATH points
@@ -99,8 +99,7 @@ function Reset-Case([string[]]$Omit = @(), [string[]]$Add = @()) {
 }
 
 # Runs the copy with $ErrorActionPreference at Stop in its global scope, as
-# GitHub's pwsh shell sets it: windows.ps1's own setting does not reach
-# Compress-Archive, a module's function. Answers "built", "refused: " and what
+# GitHub's pwsh shell sets it. Answers "built", "refused: " and what
 # windows.ps1 threw, or "failed: " and any other error, with the file and line
 # it came from. What the script printed, csc's and Inno Setup's output among
 # it, goes into $script:Said in order.
@@ -237,14 +236,14 @@ exit 0
     $isccCalls = @(Get-Calls iscc)
     Assert-That ($result -eq "built" -and $isccCalls.Count -eq 1 -and $isccCalls[0].Contains("/DSourceDir=$Root\build\windows\runner\Release ")) "a build where Flutter put it before the x64 folder is found"
 
-    # Packed or refused both hold; left out unsaid does not (see `-Force` in
-    # windows.ps1).
+    # Compress-Archive stopped on the first and left out the second (#864).
     Reset-Case
     (Get-Item "$Fixture\flutter_windows.dll").Attributes = "Hidden"
-    $result = Invoke-Build
-    $packed = $result -eq "built" -and (Read-Payload) -contains "flutter_windows.dll"
-    $refused = $result -like "failed: Could not find item $Release\flutter_windows.dll. (Microsoft.PowerShell.Archive.psm1:*"
-    Assert-That ($packed -or $refused) "a hidden file in the bundle is packed or refused, not left out"
+    (Get-Item "$Fixture\data\flutter_assets\AssetManifest.bin").Attributes = "Hidden"
+    $built = (Invoke-Build) -eq "built"
+    $packed = if ($built) { Read-Payload }
+    Assert-That ($built -and $packed -contains "flutter_windows.dll") "a hidden file at the top of the bundle is packed"
+    Assert-That ($built -and $packed -contains "data/flutter_assets/AssetManifest.bin") "a hidden file inside a folder of the bundle is packed"
 
     # === What Sentry gets (#310) ===
 
@@ -293,7 +292,7 @@ exit 0
 
     Reset-Case
     $env:STUB_ISCC_DOES = "nothing"
-    Assert-That ((Invoke-Build) -like "refused: Inno Setup reported success but wrote no *\setup.exe.") "Inno Setup writing no setup stops the build"
+    Assert-That ((Invoke-Build) -like "refused: Inno Setup reported success but wrote no *\qunleashed_setup.exe.") "Inno Setup writing no setup stops the build"
 
     Reset-Case
     [System.IO.File]::WriteAllText("$Root\windows\packaging\launcher.cs", "class Broken {")

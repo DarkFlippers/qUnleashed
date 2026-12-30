@@ -120,7 +120,7 @@ function Assert-Installed([string]$Step) {
     # dead weight in every update. dartjni.dll is `jni`'s desktop library,
     # which nothing in the app loads and which needs a Java install to load at
     # all; windows/CMakeLists.txt keeps the build from making it (#847).
-    foreach ($unwanted in @("setup.exe", "*.pdb", "dartjni.dll")) {
+    foreach ($unwanted in @("*setup.exe", "*.pdb", "dartjni.dll")) {
         $extra = @(Get-ChildItem -Path $InstallDir -Filter $unwanted -Recurse -Force)
         if ($extra.Count -gt 0) {
             throw "${Step}: $($extra[0].FullName) was installed."

@@ -1,12 +1,12 @@
 // qUnleashed's one Windows download, `qunleashed_<version>_windows_x64.exe`:
 // this launcher, then Marker, then a ZIP of the app's bundle with the Inno
-// setup beside it as setup.exe. Built by .github/scripts/build/windows.ps1;
+// setup beside it as SetupExe. Built by .github/scripts/build/windows.ps1;
 // docs/adr/0018-windows-installer-and-app-updates.md has the decisions.
 //
 // Three ways in, told apart by the arguments alone:
 //
 // - With the setup's switches - any argument that starts with `/`, such as
-//   /VERYSILENT - it runs setup.exe with the same arguments and exits with its
+//   /VERYSILENT - it runs the setup with the same arguments and exits with its
 //   exit code, showing nothing of its own. That is how winget installs it,
 //   and how 0.19.0 dev builds from before the update window update
 //   themselves. The app takes no argument of that shape.
@@ -14,7 +14,7 @@
 //   (lib/services/app_update/windows_installer.dart), it unpacks the app into
 //   a folder of its own and runs it, with the same arguments and %TEMP% as
 //   its working folder: the app opens its window at "Updating qUnleashed..."
-//   and runs setup.exe from beside itself. The folder is removed once the app
+//   and runs the setup from beside itself. The folder is removed once the app
 //   has exited.
 // - With anything else, it unpacks the app into %TEMP% once per download and
 //   runs it there. Later starts put back what went missing from that copy.
@@ -38,7 +38,10 @@ using System.Threading;
 internal static class Launcher
 {
     private const string AppExe = "qunleashed.exe";
-    private const string SetupExe = "setup.exe";
+    // Not setup.exe: Windows' application compatibility shims every program of
+    // that name to load DLLs such as version.dll unsafely, as Inno Setup warns
+    // (#863).
+    private const string SetupExe = "qunleashed_setup.exe";
 
     // Written once the app is unpacked, with the files that make it up: the
     // size and the name of each on a line of its own, and how many they are on
@@ -143,7 +146,7 @@ internal static class Launcher
         }
     }
 
-    // Unpacks setup.exe alone into a folder of its own, runs it with [args],
+    // Unpacks the setup alone into a folder of its own, runs it with [args],
     // waits, and removes the folder. The setup runs from there because it
     // cannot run from inside this file.
     private static int RunSetup(string selfPath, string[] args)
@@ -519,7 +522,7 @@ internal static class Launcher
         return files;
     }
 
-    // Half of setup.exe would be offered as an install, and the install would
+    // Half a setup would be offered as an install, and the install would
     // then fail.
     private static void DeletePartial(string path)
     {

@@ -139,12 +139,15 @@ Write-Host "Debug files for Sentry: $PdbCount PDB(s) in the bundle."
 Write-Host "Native libraries in the bundle, each with its PDB: $($FfiLibraries -join ', ')."
 
 # From here on, the one download: `windows/packaging/launcher.cs`, then a
-# marker, then a ZIP of the bundle with the Inno setup beside it as setup.exe.
+# marker, then a ZIP of the bundle with the Inno setup beside it.
 # Started with the setup's switches it runs that setup, and otherwise the app -
 # see the launcher's header and ADR 0018. The setup goes in first because the
 # ZIP carries it.
 $TempDir = Join-Path ([System.IO.Path]::GetTempPath()) "$AppName-build-$PID"
-$SetupName = "setup"
+# Not "setup": Windows' application compatibility shims every setup.exe to
+# load DLLs such as version.dll unsafely, as Inno Setup warns (#863).
+# launcher.cs and the app's WindowsSetupController use the same name.
+$SetupName = "qunleashed_setup"
 $SetupExe = Join-Path $TempDir "$SetupName.exe"
 $PayloadZip = Join-Path $TempDir "payload.zip"
 $VersionSource = Join-Path $TempDir "version.cs"
@@ -209,23 +212,39 @@ try {
     # files are for the linker, and nothing loads them. qunleashed.iss
     # excludes the same three.
     #
-    # `-Exclude` has to go on `Get-ChildItem`: `Compress-Archive` has no
-    # exclusion of its own. Top-level entries are what the old `"*"` glob
-    # passed too, and directories still go in whole.
+    # Only top-level files are left out; directories go in whole, and the
+    # check below refuses a build-only file inside one. Entries are named with
+    # `/` and folders have none of their own, as PowerShell 7's Compress-Archive
+    # wrote them.
     #
-    # `-Force` so a hidden or system file is not passed over unsaid. Neither
-    # the old `"$BuildDir\*"` glob nor a bare `Get-ChildItem` sees one, and a
-    # file silently absent from the shipped ZIP is the same class of fault as
-    # a file silently present in it. Compress-Archive, in Archive 1.0.1 (5.1)
-    # and 1.2.7 (7), then undoes part of that: it reads each path it is given
-    # with a `Get-Item` that has no `-Force`, so a hidden file at the top stops
-    # the build here ("Could not find item"), and it lists a directory with a
-    # `Get-ChildItem -Recurse` that has no `-Force` either, so a hidden file
-    # inside one is left out without a word. windows_build_test.ps1 holds the
-    # first; nothing catches the second. Today's bundle has neither.
+    # Every listing has `-Force`, so a hidden or system file goes in like any
+    # other: one silently absent from the shipped ZIP is the same class of
+    # fault as one silently present in it. That is why the ZIP is written here
+    # and not by Compress-Archive, which lists and reads without `-Force`: it
+    # left a hidden file inside a folder out without a word, and stopped the
+    # build on one at the top (#864).
     $BuildOnly = @("*.pdb", "*.lib", "*.exp")
-    $BundleEntries = @(Get-ChildItem -Path $BuildDir -Exclude $BuildOnly -Force | ForEach-Object { $_.FullName })
-    Compress-Archive -Path ($BundleEntries + $SetupExe) -DestinationPath $PayloadZip -CompressionLevel Optimal -Force
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    function Add-ToPayload($Zip, $Item, [string]$Name) {
+        if ($Item.PSIsContainer) {
+            foreach ($child in Get-ChildItem -LiteralPath $Item.FullName -Force) {
+                Add-ToPayload $Zip $child "$Name/$($child.Name)"
+            }
+        }
+        else {
+            $null = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                $Zip, $Item.FullName, $Name, [System.IO.Compression.CompressionLevel]::Optimal)
+        }
+    }
+    $payload = [System.IO.Compression.ZipFile]::Open($PayloadZip, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($item in @(Get-ChildItem -Path $BuildDir -Exclude $BuildOnly -Force) + @(Get-Item -LiteralPath $SetupExe)) {
+            Add-ToPayload $payload $item $item.Name
+        }
+    }
+    finally {
+        $payload.Dispose()
+    }
 
     # The exclusion above is the only thing standing between a debug file and
     # a user, so it is asserted rather than trusted: a PDB nested inside a
@@ -233,7 +252,6 @@ try {
     # And the app, its libraries and the setup have to be at the top: the
     # launcher looks for the app and the setup there, and the app opens its
     # libraries from beside itself.
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [System.IO.Compression.ZipFile]::OpenRead($PayloadZip)
     try {
         # `@(...)` because member enumeration over a one-entry collection

@@ -1,10 +1,11 @@
 ; qUnleashed for Windows, installed for the current user.
 ;
 ; Built by .github/scripts/build/windows.ps1, which passes every define below
-; and ships the result inside the one Windows download as setup.exe. Started
-; with any argument that begins with `/`, that download runs this setup with
-; the same arguments and returns its exit code - windows/packaging/launcher.cs
-; - so everything below about switches holds for the download too.
+; and ships the result inside the one Windows download as qunleashed_setup.exe.
+; Started with any argument that begins with `/`, that download runs this
+; setup with the same arguments and returns its exit code -
+; windows/packaging/launcher.cs - so everything below about switches holds for
+; the download too.
 ; docs/adr/0018-windows-installer-and-app-updates.md has the decisions; the
 ; short version of the ones a later edit could break:
 ;
