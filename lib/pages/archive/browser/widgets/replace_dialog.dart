@@ -121,23 +121,14 @@ class _ReplaceFilesDialogState extends State<ReplaceFilesDialog> {
     return false;
   }
 
-  String _suggest() {
-    final name = basename(_conflict.name);
-    final dot = name.lastIndexOf('.');
-    // Leading dots dropped, because the field refuses a name that starts with
-    // one and a dialog that prefills what it then refuses reads as broken.
-    // `.gitkeep` is the reachable case: it collides, it is suggested, and
-    // `.gitkeep (2)` is `dotEdge`.
-    final stem = (dot > 0 ? name.substring(0, dot) : name).replaceFirst(
-      RegExp(r'^\.+'),
-      '',
-    );
-    final ext = dot > 0 ? name.substring(dot) : '';
-    for (var n = 2; ; n++) {
-      final candidate = '$stem ($n)$ext';
-      if (!_isTaken(candidate)) return candidate;
-    }
-  }
+  // Leading dots dropped, because the field refuses a name that starts with one
+  // and a dialog that prefills what it then refuses reads as broken. `.gitkeep`
+  // is the reachable case: it collides, it is suggested, and `.gitkeep (2)` is
+  // `dotEdge`.
+  String _suggest() => numberedName(
+    basename(_conflict.name).replaceFirst(RegExp(r'^\.+'), ''),
+    _isTaken,
+  );
 
   void _startRename() {
     final suggested = _suggest();

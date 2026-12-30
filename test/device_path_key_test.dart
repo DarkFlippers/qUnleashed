@@ -27,4 +27,16 @@ void main() {
       expect(devicePathKey(a), isNot(devicePathKey(b)));
     });
   }
+
+  for (final (name, kept) in [
+    ('gate.sub.', 'gate.sub'),
+    ('gate.sub ', 'gate.sub'),
+    ('gate. . ', 'gate'),
+    ('.a b.sub', '.a b.sub'),
+    ('...', '...'),
+  ]) {
+    test('"$name" is "$kept" on the card', () {
+      expect(nameOnCard(name), kept);
+    });
+  }
 }

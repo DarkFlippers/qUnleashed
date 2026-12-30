@@ -192,6 +192,28 @@ String dirname(String path) {
   return slash < 0 ? '' : path.substring(0, slash);
 }
 
+/// [name] as the card keeps it, without the dots and spaces at its end: to the
+/// card, `gate.sub.` is `gate.sub` (`create_name` in the firmware's
+/// `lib/fatfs/ff.c`).
+///
+/// A name with nothing else in it is left as it is, for the Flipper to refuse.
+String nameOnCard(String name) {
+  final kept = name.replaceFirst(RegExp(r'[. ]+$'), '');
+  return kept.isEmpty ? name : kept;
+}
+
+/// [name] with the lowest number, from 2 up, that makes it free:
+/// `gate (2).sub`.
+String numberedName(String name, bool Function(String name) isTaken) {
+  final dot = name.lastIndexOf('.');
+  final stem = dot > 0 ? name.substring(0, dot) : name;
+  final ext = dot > 0 ? name.substring(dot) : '';
+  for (var n = 2; ; n++) {
+    final candidate = '$stem ($n)$ext';
+    if (!isTaken(candidate)) return candidate;
+  }
+}
+
 /// [path] on the Flipper, spelled one way for every name the card has for it.
 ///
 /// Two paths with the same answer are one file there: the card is blind to

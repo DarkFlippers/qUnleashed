@@ -11,7 +11,8 @@ import 'archive_fakes.dart';
 /// it rather than what was sent.
 ///
 /// It keeps the firmware's rules that lose files: a name is the same file in
-/// upper and lower case, `/any` is `/ext`, `/int` is its folder `.int`, a write
+/// upper and lower case, and with dots or spaces after it (`create_name` in
+/// `ff.c`), `/any` is `/ext`, `/int` is its folder `.int`, a write
 /// empties the file that is there, and a rename deletes it first
 /// (`storage_common_rename`). A name that is not ASCII is not listed, and a
 /// folder that holds something is deleted only when told to with all in it.
@@ -40,7 +41,11 @@ class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
   /// How often a file was written.
   int writes = 0;
 
-  String _onCard(String path) {
+  String _onCard(String asked) {
+    final path = [
+      for (final name in asked.split('/'))
+        name.replaceFirst(RegExp(r'[. ]+$'), ''),
+    ].join('/');
     for (final (alias, folder) in [('/any', '/ext'), ('/int', '/ext/.int')]) {
       if (path == alias || path.startsWith('$alias/')) {
         return '$folder${path.substring(alias.length)}';
