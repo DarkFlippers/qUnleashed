@@ -19,9 +19,11 @@ import 'package:qunleashed/services/connection/foreground_service.dart';
 import 'package:qunleashed/services/connection/known_devices.dart';
 import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:qunleashed/services/connection/notification_service.dart';
+import 'package:qunleashed/services/guarded.dart';
 import 'package:qunleashed/services/home_widget/cold_link.dart';
 import 'package:qunleashed/services/notifications/notification_center.dart';
 import 'package:qunleashed/services/permissions/center.dart';
+import 'package:qunleashed/services/permissions/permission.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'link_autoconnect_test.dart' show FakeDialClient;
@@ -861,6 +863,12 @@ void main() {
     late List<MethodCall> calls;
     late ConnectionNotificationService service;
 
+    /// The plugin method the system refuses from now on, if any.
+    String? refusing;
+
+    /// The labels of what `guarded` caught.
+    late List<String> failures;
+
     List<Object?> bodies() => [
       for (final call in calls)
         if (call.method == 'show') (call.arguments as Map)['body'],
@@ -873,13 +881,21 @@ void main() {
       bool isIOS = false,
       AppLifecycleState app = AppLifecycleState.paused,
       bool before = false,
+      PermissionCenter? permissions,
     }) async {
       calls = [];
+      refusing = null;
       messenger.setMockMethodCallHandler(channel, (call) async {
         calls.add(call);
+        if (call.method == refusing) {
+          throw PlatformException(code: 'UNErrorDomain');
+        }
         return call.method == 'initialize' ? true : null;
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      failures = [];
+      guardedFailureSink = (what, verb, error, stack) => failures.add(what);
+      addTearDown(() => guardedFailureSink = null);
       AndroidFlutterLocalNotificationsPlugin.registerWith();
       await NotificationCenter.instance.initialize(requestPermissions: false);
 
@@ -888,7 +904,7 @@ void main() {
       service = ConnectionNotificationService.forTest(isIOS: isIOS);
       await service.start(
         client,
-        permissions: PermissionCenter(),
+        permissions: permissions ?? PermissionCenter(),
         links: links,
       );
       service.didChangeAppLifecycleState(app);
@@ -1068,6 +1084,74 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
 
       expect(bodies(), hasLength(1));
+      await end(tester);
+    });
+
+    // Not posted and left to fail: for a user who said no, that was a crash
+    // report per disconnect. #442.
+    testWidgets('is not sent once the user has turned notifications off', (
+      tester,
+    ) async {
+      await connected(
+        tester,
+        permissions: PermissionCenter()
+          ..record(AppPermission.pushNotifications, PermissionOutcome.denied),
+      );
+
+      client.gone();
+      await tester.pump(const Duration(seconds: 3));
+
+      expect(bodies(), isEmpty);
+      await end(tester);
+    });
+
+    // The answer is read at the post, not kept from `start`, or a user who
+    // turned notifications back on in the system settings would hear nothing.
+    testWidgets('is sent again once they are turned back on', (tester) async {
+      final permissions = PermissionCenter()
+        ..record(AppPermission.pushNotifications, PermissionOutcome.denied);
+      await connected(tester, permissions: permissions);
+      permissions.record(
+        AppPermission.pushNotifications,
+        PermissionOutcome.granted,
+      );
+
+      client.gone();
+      await tester.pump(const Duration(seconds: 3));
+
+      expect(bodies(), ['Lost connection to b1']);
+      await end(tester);
+    });
+
+    // A refusal the permission check cannot see coming, such as notifications
+    // turned off after the app asked. The timer that posts is the last frame
+    // there is, so it would reach the zone as a fatal (QUNLEASHED-1Y), and the
+    // test binding fails a case on that too.
+    testWidgets('records a post the system refuses', (tester) async {
+      await connected(tester);
+      refusing = 'show';
+
+      client.gone();
+      await tester.pump(const Duration(seconds: 3));
+
+      expect(failures, [
+        '[Notifications] show the connection-lost notification',
+      ]);
+      await end(tester);
+    });
+
+    testWidgets('records a take-down the system refuses', (tester) async {
+      await connected(tester);
+      client.gone();
+      await tester.pump(const Duration(seconds: 3));
+      refusing = 'cancel';
+
+      client.up(flipper);
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(failures, [
+        '[Notifications] cancel the connection-lost notification',
+      ]);
       await end(tester);
     });
   });
