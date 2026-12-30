@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Covers check_linux_abi.sh. Two of its three modes run only in
-# auto-release.yml's Linux job, which only ever builds on a push or a dispatch -
-# so their logic would otherwise be first exercised on the run that matters.
+# Covers check_linux_abi.sh. All its modes but --check-runner and
+# --print-floor meet a real build only in auto-release.yml's Linux job, which
+# only ever builds on a push or a dispatch - so their logic would otherwise be
+# first exercised on the run that matters.
 #
 # The failure worth pinning is the quiet one. #280 shipped because nothing was
 # looking; a guard that looks and always says yes leaves the project exactly
@@ -72,15 +73,20 @@ printf '%s\n' "$STUB_GLIB"
 EOF
 
 # Keyed on the image, so a guard that reads only one file is caught.
-# STUB_SYMBOLS_<sanitised basename> wins over STUB_SYMBOLS_DEFAULT, and
-# STUB_FAIL_<sanitised basename> makes objdump fail for that one file.
+# STUB_SYMBOLS_<sanitised basename> wins over STUB_SYMBOLS_DEFAULT for -T, and
+# STUB_SECTIONS_<sanitised basename> over STUB_SECTIONS_DEFAULT for -h - a
+# list of section names. STUB_FAIL_<sanitised basename> makes objdump fail for
+# that one file.
 #
-# The argument check holds the guard to `objdump -T <image>`: without it
-# nothing says the guard passes -T, or passes a file at all.
+# The argument check holds the guard to `objdump -T <image>` and
+# `objdump -h <image>`: without it nothing says which table the guard asks
+# for, or that it passes a file at all. -h prints the file's path first, as
+# the real one does, which is what a guard matching anywhere in the output
+# would trip on.
 cat >"$STUBS/objdump" <<'EOF'
 #!/usr/bin/env bash
-if [[ "$1" != "-T" || $# -ne 2 ]]; then
-  echo "objdump stub: expected -T <image>, got: $*" >&2
+if [[ "$1" != -[Th] || $# -ne 2 ]]; then
+  echo "objdump stub: expected -T or -h and an image, got: $*" >&2
   exit 2
 fi
 name="${2##*/}"
@@ -89,6 +95,18 @@ fail="STUB_FAIL_$key"
 if [[ -n "${!fail-}" ]]; then
   echo "objdump: $2: file format not recognized" >&2
   exit 1
+fi
+if [[ "$1" == -h ]]; then
+  sections="STUB_SECTIONS_$key"
+  printf '\n%s:     file format elf64-x86-64\n\nSections:\n' "$2"
+  echo 'Idx Name          Size      VMA               LMA               File off  Algn'
+  i=0
+  for section in ${!sections-${STUB_SECTIONS_DEFAULT-}}; do
+    printf '%3d %-13s 00000010  0000000000001000  0000000000001000  00001000  2**4\n' "$i" "$section"
+    echo '                  CONTENTS, ALLOC, LOAD, READONLY, CODE'
+    i=$((i + 1))
+  done
+  exit 0
 fi
 symbols="STUB_SYMBOLS_$key"
 if [[ -n "${!symbols-}" ]]; then
@@ -140,10 +158,13 @@ ON_FLOOR="$(
 )"
 
 # What varies between invocations, as section-scoped defaults rather than four
-# runner functions: the script to run, and the bundle argument ("" means pass
-# none, which is the release path).
+# runner functions: the script to run, the mode ("" for none), the bundle
+# argument ("" means pass none, which is the release path), and variables for
+# every case of a section, which a case's own come after.
 SUT="$SCRIPT"
+SUT_MODE=""
 SUT_BUNDLE="$BUNDLE"
+SUT_ENV=()
 
 # run <glib> <symbols> [VAR=VALUE ...] - trailing assignments reach the stub,
 # and `env` applies them in order so one can override a default above.
@@ -152,11 +173,23 @@ run() {
   shift 2
   env -i PATH="$PATH" QU_REPO_ROOT="$REPO_ROOT" \
     OBJDUMP="$STUBS/objdump" PKG_CONFIG="$STUBS/pkg-config" \
-    STUB_GLIB="$glib" STUB_SYMBOLS_DEFAULT="$symbols" "$@" \
-    bash "$SUT" ${SUT_BUNDLE:+"$SUT_BUNDLE"} 2>&1
+    STUB_GLIB="$glib" STUB_SYMBOLS_DEFAULT="$symbols" \
+    "${SUT_ENV[@]+"${SUT_ENV[@]}"}" "$@" \
+    bash "$SUT" ${SUT_MODE:+"$SUT_MODE"} ${SUT_BUNDLE:+"$SUT_BUNDLE"} 2>&1
+}
+
+# says <out> <needle> - whether the output says it, or for a needle that
+# starts with `!`, whether it does not.
+says() {
+  if [[ "$2" == '!'* ]]; then
+    ! grep -qF -- "${2#!}" <<<"$1"
+  else
+    grep -qF -- "$2" <<<"$1"
+  fi
 }
 
 # expect_green <name> [needle...] -- <glib> <symbols> [VAR=VALUE ...]
+# A needle that starts with `!` must not be said, in this and in expect_red.
 expect_green() {
   local name="$1" needles=()
   shift
@@ -171,8 +204,8 @@ expect_green() {
     return
   fi
   for needle in "${needles[@]+"${needles[@]}"}"; do
-    if ! grep -qF "$needle" <<<"$out"; then
-      fail "$name" "passed, but did not say '$needle':"$'\n'"$out"
+    if ! says "$out" "$needle"; then
+      fail "$name" "passed, but the output fails '$needle':"$'\n'"$out"
       return
     fi
   done
@@ -194,8 +227,8 @@ expect_red() {
     return
   fi
   for needle in "${needles[@]+"${needles[@]}"}"; do
-    if ! grep -qF "$needle" <<<"$out"; then
-      fail "$name" "refused, but not for '$needle':"$'\n'"$out"
+    if ! says "$out" "$needle"; then
+      fail "$name" "refused, but the output fails '$needle':"$'\n'"$out"
       return
     fi
   done
@@ -967,6 +1000,197 @@ if out="$(env -i PATH="$PATH" QU_REPO_ROOT="$REPO_ROOT" \
 else
   fail "this repository's Linux job is pinned" "$out"
 fi
+
+# --- --check-debug-info: what Sentry gets ----------------------------------
+
+# build/linux.sh's checks on the bundle the Sentry step reads, moved here so
+# that something runs them before a release does (#340).
+#
+# A repository whose native.dart opens three libraries, so the names in each
+# refusal are this suite's own rather than a copy of the real list.
+FFI_ROOT="$TMP/ffi-root"
+mkdir -p "$FFI_ROOT/lib/services"
+cat >"$FFI_ROOT/lib/services/native.dart" <<'EOF'
+DynamicLibrary openNativeLibrary(String base) => DynamicLibrary.open(base);
+
+final alpha = openNativeLibrary('alpha');
+final beta = openNativeLibrary('beta');
+final gamma = openNativeLibrary('gamma');
+EOF
+
+# The sections of an image built with -g, and of one built without.
+DWARF=".text .dynsym .debug_info"
+NO_DWARF=".text .dynsym"
+
+# A bundle with the three libraries beside libapp.so, which carries no DWARF
+# in a real one and is not asked to.
+ffi_bundle() {
+  make_bundle "$1"
+  elf "$1/lib/libapp.so" 644
+  local name
+  for name in alpha beta gamma; do
+    elf "$1/lib/lib$name.so" 644
+  done
+}
+
+FFI_BUNDLE="$TMP/ffi-bundle"
+ffi_bundle "$FFI_BUNDLE"
+SUT_MODE=--check-debug-info
+SUT_BUNDLE="$FFI_BUNDLE"
+SUT_ENV=("QU_REPO_ROOT=$FFI_ROOT" "STUB_SECTIONS_DEFAULT=$DWARF")
+
+# Four images, the app and the three libraries, and not the two that are not
+# built here.
+expect_green "the app and every library native.dart opens carry DWARF" \
+  "4 image(s) carry DWARF" "lib/libgamma.so" "!libapp.so" \
+  -- "" "" "STUB_SECTIONS_libapp_so=$NO_DWARF" \
+  "STUB_SECTIONS_libflutter_linux_gtk_so=$NO_DWARF"
+
+# objdump failing is not an answer. Read as "no section" it is a wrong
+# message here, and in --check-stripped below a clean bill for a file nobody
+# read.
+expect_red "objdump failing is refused, not read as no DWARF" \
+  "could not read $FFI_BUNDLE/lib/libbeta.so" "!No .debug_info" \
+  -- "" "" "STUB_FAIL_libbeta_so=1"
+
+# #310: a toolchain that wrote no DWARF, the app the only image to keep any.
+# Each library is named, and the reader is sent to -g, not to the install.
+expect_red "with DWARF in the app alone, each library is named, and -g" \
+  "No .debug_info" "information block in linux/CMakeLists.txt. (#310)" \
+  "  lib/libalpha.so" "  lib/libbeta.so" "  lib/libgamma.so" \
+  "!  qunleashed" "!missing from" \
+  -- "" "" "STUB_SECTIONS_DEFAULT=$NO_DWARF" "STUB_SECTIONS_qunleashed=$DWARF"
+
+# The app is read like the libraries, not taken as given.
+expect_red "the app without DWARF is named, not only the libraries" \
+  "No .debug_info" "  qunleashed" "!  lib/libalpha.so" \
+  -- "" "" "STUB_SECTIONS_qunleashed=$NO_DWARF"
+
+# #338: the libraries never reached the bundle. Not "no .debug_info", which
+# is what the first version of this guard said, sending its reader to look for
+# a strip.
+NO_FFI="$TMP/no-ffi-bundle"
+make_bundle "$NO_FFI"
+SUT_BUNDLE="$NO_FFI"
+expect_red "libraries missing from the bundle are named, and the install loop" \
+  "missing from $NO_FFI" \
+  "loop over the" "lib/modules/cpp targets in linux/CMakeLists.txt" \
+  "  lib/libalpha.so" "  lib/libbeta.so" "  lib/libgamma.so" "!No .debug_info" \
+  -- "" ""
+
+# The real native.dart, so that a call there this guard cannot read fails on
+# its pull request: refused for the libraries this bundle lacks, not for that.
+expect_red "the real native.dart is read" \
+  "missing from" "!Does openNativeLibrary still read" \
+  -- "" "" "QU_REPO_ROOT=$REPO_ROOT"
+
+MIXED="$TMP/mixed-bundle"
+ffi_bundle "$MIXED"
+printf 'not a library' >"$MIXED/lib/libbeta.so"
+SUT_BUNDLE="$MIXED"
+expect_red "a library that is not an ELF image is told apart" \
+  "not ELF images" "  lib/libbeta.so" "!missing from" "!No .debug_info" \
+  -- "" ""
+rm "$MIXED/lib/libalpha.so"
+# All three in one run, since each sends its reader somewhere else.
+expect_red "each kind of fault is reported in one run" \
+  "missing from" "not ELF images" "No .debug_info" "  lib/libgamma.so" \
+  -- "" "" "STUB_SECTIONS_libgamma_so=$NO_DWARF"
+
+SUT_BUNDLE="$FFI_BUNDLE"
+ODD_ROOT="$TMP/odd-root"
+mkdir -p "$ODD_ROOT/lib/services"
+cat >"$ODD_ROOT/lib/services/native.dart" <<'EOF'
+DynamicLibrary openNativeLibrary(String base) => DynamicLibrary.open(base);
+
+final alpha = openNativeLibrary('alpha');
+final beta = openNativeLibrary(betaName);
+EOF
+expect_red "a call the pattern cannot read is refused, not skipped" \
+  "Found 1 native libraries" "and 2 calls" -- "" "" "QU_REPO_ROOT=$ODD_ROOT"
+expect_red "a repository with no native.dart is refused" \
+  "native.dart not found" -- "" "" "QU_REPO_ROOT=$TMP/empty"
+
+ffi_bundle "$FFI_ROOT/build/linux/x64/release/bundle"
+SUT_BUNDLE=""
+expect_green "--check-debug-info finds the bundle from the repository root" \
+  "4 image(s) carry DWARF" -- "" ""
+
+# --- --list-elf and --check-stripped: the strip -----------------------------
+
+# What build/linux.sh strips is what --list-elf prints, so it has to print
+# every ELF image and nothing else. A data file does not start with the magic.
+STAGED="$TMP/staged"
+make_bundle "$STAGED"
+mkdir -p "$STAGED/data"
+printf 'icu data' >"$STAGED/data/icudtl.dat"
+# Stdout alone, and its status: build/linux.sh strips what it reads from there,
+# under `set -e`.
+expected="$(printf '%s\n' "$STAGED/lib/libflutter_linux_gtk.so" \
+  "$STAGED/lib/libjni.so" "$STAGED/lib/libsentry.so" "$STAGED/qunleashed")"
+if ! listed="$(env -i PATH="$PATH" bash "$SCRIPT" --list-elf "$STAGED" 2>"$TMP/list-elf.err")"; then
+  fail "--list-elf prints every ELF image and nothing else" \
+    "exited non-zero:"$'\n'"$(cat "$TMP/list-elf.err")"
+elif [[ "$listed" == "$expected" ]]; then
+  pass "--list-elf prints every ELF image and nothing else"
+else
+  fail "--list-elf prints every ELF image and nothing else" \
+    "expected:"$'\n'"$expected"$'\n'"got:"$'\n'"$listed"
+fi
+SUT_MODE=--list-elf
+SUT_BUNDLE="$STAGED/data"
+expect_red "--list-elf refuses a directory with no ELF image" \
+  "Found no ELF images" -- "" ""
+
+SUT_MODE=--check-stripped
+SUT_BUNDLE="$STAGED"
+SUT_ENV=("STUB_SECTIONS_DEFAULT=$NO_DWARF")
+expect_green "a stripped copy is accepted" "4 ELF image(s) stripped" -- "" ""
+
+expect_red "debug information left by the strip is refused, and named" \
+  "survived the strip" "  lib/libjni.so" "!  lib/libsentry.so" \
+  -- "" "" "STUB_SECTIONS_libjni_so=$DWARF"
+
+expect_red "debug information left in the app is refused, and named" \
+  "survived the strip" "  qunleashed" "!  lib/libjni.so" \
+  -- "" "" "STUB_SECTIONS_qunleashed=$DWARF"
+
+expect_red "an image the strip took .dynsym from is refused" \
+  "dynamic symbol table" "  lib/libsentry.so" "!  lib/libjni.so" \
+  -- "" "" "STUB_SECTIONS_libsentry_so=.text"
+
+# The direction that ships: objdump failing read as "no .debug_info" is a
+# clean bill for a file nobody read.
+expect_red "objdump failing on the stripped copy is refused, not read as clean" \
+  "could not read $STAGED/lib/libjni.so" -- "" "" "STUB_FAIL_libjni_so=1"
+
+# The first line of `objdump -h` is the file's path. Matched anywhere in the
+# output, a directory named like a section would read as a leak, or stand in
+# for the section itself.
+NAMED="$TMP/stage.debug_info.dynsym"
+make_bundle "$NAMED"
+SUT_BUNDLE="$NAMED"
+expect_green "a path holding .debug_info is not a leak" \
+  "4 ELF image(s) stripped" -- "" ""
+expect_red "a path holding .dynsym does not stand in for the section" \
+  "dynamic symbol table" -- "" "" "STUB_SECTIONS_DEFAULT=.text"
+
+# Against a rewrite of the staging: a directory of the wrong shape would be
+# swept, found clean, and reported green.
+RESHAPED="$TMP/reshaped"
+make_bundle "$RESHAPED/bundle"
+SUT_BUNDLE="$RESHAPED"
+expect_red "a staged copy with no app at its root is refused" \
+  "has no qunleashed at its root" -- "" ""
+APP_ONLY="$TMP/app-only"
+elf "$APP_ONLY/qunleashed" 755
+SUT_BUNDLE="$APP_ONLY"
+expect_red "a staged copy with the app alone is refused" \
+  "has 1 ELF image(s)" -- "" ""
+
+SUT_MODE=""
+SUT_BUNDLE="$BUNDLE"
+SUT_ENV=()
 
 # --- --print-floor, and the README that quotes it ---------------------------
 

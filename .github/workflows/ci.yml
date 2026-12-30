@@ -43,6 +43,12 @@ jobs:
       - name: Test the start of the build scripts
         run: .github/scripts/build_common_test.sh
 
+      # The step above stops linux.sh at its Flutter call. This runs it to the
+      # end, so the strip and the checks after the build run before a release
+      # does (#340).
+      - name: Test the Linux build past its Flutter call
+        run: .github/scripts/build_linux_test.sh
+
       - name: Test the release checksums
         run: .github/scripts/checksums_test.sh
 
@@ -66,11 +72,13 @@ jobs:
       - name: Test the R8 mapping upload
         run: .github/scripts/upload_r8_mapping_test.sh
 
-      # The guard's other two modes run on the release path only, and the thing
-      # they watch - the build image's GLib - cannot be made to move from here.
-      # So this is where their logic is checked: #280 was a published binary
-      # that could not start, and the floor is now a number a test can drive.
-      - name: Test the Linux ABI floor guard
+      # The guard's other modes run on the release path only. Two watch the
+      # build image's GLib and the finished bundle's symbols, which cannot be
+      # made to move from here; three are build/linux.sh's checks on the debug
+      # information Sentry gets and on the stripped copy it packages (#340). So
+      # this is where their logic is checked: #280 was a published binary that
+      # could not start, and the floor is now a number a test can drive.
+      - name: Test the Linux ABI and debug information guards
         run: .github/scripts/check_linux_abi_test.sh
 
       # Its only caller is the Linux build, which no pull request runs. #539
@@ -320,7 +328,8 @@ jobs:
   # Not every suite. `checksums_test.sh` calls `sha256sum`, which macOS has not
   # got, and `check_linux_abi_test.sh` is doubly out: its subject uses
   # `declare -A` and macOS still ships bash 3.2, so adding it here fails on the
-  # option rather than on anything about the guard. The rest are simply not here
+  # option rather than on anything about the guard. `build_linux_test.sh` runs
+  # that guard, so it is out too. The rest are simply not here
   # yet - `check_ffi_exports.sh` does run on a macOS build, so its suite would
   # belong.
   #

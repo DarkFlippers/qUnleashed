@@ -38,8 +38,14 @@ if (-not (Test-Path $FlutterBin)) {
     throw "Flutter executable not found: $FlutterBin"
 }
 
+# None of the guards below has a test, unlike their Linux twins in
+# `check_linux_abi.sh`. `windows_version_test.ps1` runs this script on ci.yml's
+# Windows runner, but stops it at the Flutter check above: reaching these would
+# take a stand-in Flutter that leaves a build directory behind, which nobody has
+# written yet (#340). Until then a change to one is first run by a release build.
+
 # The libraries the build has to give, read off `native.dart` and counted
-# against the calls in it, for the reasons `linux.sh` gives.
+# against the calls in it, for the reasons `check_linux_abi.sh` gives.
 $NativeDart = Get-Content -Raw -Path (Join-Path $RootDir "lib\services\native.dart")
 $FfiLibraries = @([regex]::Matches($NativeDart, "openNativeLibrary\('([A-Za-z0-9_]+)'\)") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
 # Less one for the function's own definition.

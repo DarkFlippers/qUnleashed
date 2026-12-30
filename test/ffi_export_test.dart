@@ -71,13 +71,15 @@ void main() {
   });
 
   // #341. The app opens its libraries by name in `native.dart`, the CMake files
-  // and the Podfiles name them again, and the two release scripts look for each
-  // one in a build. The scripts read `native.dart` themselves but run on no pull
-  // request, so this is what holds all of it to one list before a merge.
+  // and the Podfiles name them again, and two scripts look for each one in a
+  // release build: `build/windows.ps1`, and `check_linux_abi.sh` for Linux. Both
+  // read `native.dart` themselves, but neither sees a real build before a
+  // release, so this is what holds all of it to one list before a merge.
   group('the native libraries the app opens', () {
     /// How both scripts find them. The same text in `sed` and in PowerShell.
     const pattern = r"openNativeLibrary\('([A-Za-z0-9_]+)'\)";
-    // One per line, as `linux.sh` takes it. `windows.ps1` takes every match.
+    // One per line, as `check_linux_abi.sh` takes it. `windows.ps1` takes
+    // every match.
     final opened = [
       for (final line in File(nativeBindingPath).readAsLinesSync())
         if (RegExp(pattern).firstMatch(line) case final match?) match.group(1)!,
@@ -113,7 +115,7 @@ void main() {
         List.filled(opened.length + 1, nativeBindingPath),
         reason:
             'each call has to be in $nativeBindingPath, on a line of its own '
-            'with the name written out: the release scripts refuse to build '
+            'with the name written out: the release scripts refuse a build '
             'over one they cannot read there, and never see one in another '
             'file',
       );
@@ -121,9 +123,12 @@ void main() {
 
     // A list kept by hand in a script goes stale without a word, at a release
     // too: the script checks only what it lists. Both missed ulcbrute that way.
-    for (final script in ['linux.sh', 'windows.ps1']) {
-      test('are read off $nativeBindingPath by $script', () {
-        final code = File('.github/scripts/build/$script')
+    for (final script in [
+      '.github/scripts/check_linux_abi.sh',
+      '.github/scripts/build/windows.ps1',
+    ]) {
+      test('are read off $nativeBindingPath by ${script.split('/').last}', () {
+        final code = File(script)
             .readAsLinesSync()
             .where((line) => !line.trimLeft().startsWith('#'))
             .join('\n');
