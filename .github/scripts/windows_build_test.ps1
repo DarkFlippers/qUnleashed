@@ -23,6 +23,7 @@ $Script = "$Root\.github\scripts\build\windows.ps1"
 $Fixture = "$Work\fixture"
 $Calls = "$Work\calls.txt"
 $Flutter = "$Work\bin\flutter.ps1"
+$Iscc = "$Work\bin\iscc.ps1"
 $Download = "$Root\dist\qunleashed_0.21.0_windows_x64.exe"
 $script:Failed = 0
 
@@ -39,12 +40,19 @@ $Shipped = @(
     "flutter_windows.dll", "msvcp140.dll", "qunleashed.exe", "setup.exe",
     "vcruntime140.dll", "vcruntime140_1.dll")
 
-# Everything this changes in the environment, put back at the end.
-$Touched = "TEMP", "TMP", "Path", "ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA", "ISCC_PATH",
-"QUNLEASHED_ASSET_VERSION", "QUNLEASHED_VERSION_NAME", "QUNLEASHED_FLUTTER_BUILD_ARGS",
-"STUB_FIXTURE", "STUB_CALLS", "STUB_FLUTTER_EXIT", "STUB_ISCC_DOES"
+# Every variable the suite sets, at the value each case starts from. The
+# places Inno Setup is looked for keep their own; one case empties them.
+$Baseline = [ordered]@{
+    TEMP = "$Work\temp"; TMP = "$Work\temp"; ISCC_PATH = $Iscc; STUB_FIXTURE = $Fixture; STUB_CALLS = $Calls
+    STUB_BUILD_DIR = $null; STUB_FLUTTER_EXIT = $null; STUB_ISCC_DOES = $null
+    QUNLEASHED_ASSET_VERSION = $null; QUNLEASHED_VERSION_NAME = $null; QUNLEASHED_FLUTTER_BUILD_ARGS = $null
+}
+foreach ($name in "Path", "ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA") {
+    $Baseline[$name] = [Environment]::GetEnvironmentVariable($name)
+}
+# And what each was before, put back at the end.
 $Saved = @{}
-foreach ($name in $Touched) { $Saved[$name] = [Environment]::GetEnvironmentVariable($name) }
+foreach ($name in $Baseline.Keys) { $Saved[$name] = [Environment]::GetEnvironmentVariable($name) }
 
 function Assert-That($Holds, [string]$What) {
     if ($Holds) { Write-Host "ok    $What"; return }
@@ -74,19 +82,17 @@ function Set-NativeDart([string[]]$Lines) {
 function Reset-Case([string[]]$Omit = @(), [string[]]$Add = @()) {
     Set-Fixture $Omit $Add
     Set-NativeDart "final _alpha = openNativeLibrary('alpha');", "final _beta = openNativeLibrary('beta');"
-    foreach ($name in "QUNLEASHED_ASSET_VERSION", "QUNLEASHED_VERSION_NAME",
-        "QUNLEASHED_FLUTTER_BUILD_ARGS", "STUB_FLUTTER_EXIT", "STUB_ISCC_DOES") {
-        [Environment]::SetEnvironmentVariable($name, $null)
-    }
+    Copy-Item "$Repo\windows\packaging\launcher.cs" "$Root\windows\packaging" -Force
+    foreach ($name in $Baseline.Keys) { [Environment]::SetEnvironmentVariable($name, $Baseline[$name]) }
 }
 
-# Runs the copy at $Path, and answers "built" or "refused: " and what it threw.
-# What it wrote with Write-Host goes into $script:Said.
-function Invoke-Build([string]$Path = $Script) {
+# Runs the copy, and answers "built" or "refused: " and what it threw. What it
+# wrote with Write-Host goes into $script:Said.
+function Invoke-Build {
     Remove-Item -Recurse -Force "$Root\build", "$Root\dist", $Calls -ErrorAction SilentlyContinue
     $script:Said = @()
     try {
-        & $Path -FlutterBin $Flutter 6>&1 | ForEach-Object { $script:Said += "$_" }
+        & $Script -FlutterBin $Flutter 6>&1 | ForEach-Object { $script:Said += "$_" }
         $script:Outcome = "built"
     }
     catch {
@@ -132,22 +138,25 @@ try {
         New-Item -ItemType Directory -Force $dir | Out-Null
     }
     Copy-Item (Join-Path $PSScriptRoot "build\windows.ps1") $Script
-    Copy-Item "$Repo\windows\packaging\launcher.cs", "$Repo\windows\packaging\qunleashed.iss" "$Root\windows\packaging"
+    Copy-Item "$Repo\windows\packaging\qunleashed.iss" "$Root\windows\packaging"
     Copy-Item "$Repo\windows\runner\resources\app_icon.ico" "$Root\windows\runner\resources"
     [System.IO.File]::WriteAllText("$Root\pubspec.yaml", "name: qunleashed`nversion: 0.21.0`n")
 
-    # Flutter, run from the root the way windows.ps1 runs flutter.bat.
+    # Flutter, run from the root the way windows.ps1 runs flutter.bat. It
+    # builds where Flutter does now, or where it did before the x64 folder.
     Set-Content -Path $Flutter -Encoding ASCII -Value @'
 Add-Content -Path $env:STUB_CALLS -Value "flutter $args"
 if ($env:STUB_FLUTTER_EXIT) { exit ([int]$env:STUB_FLUTTER_EXIT) }
-$out = Join-Path (Get-Location) "build\windows\x64\runner\Release"
+$dir = "build\windows\x64\runner\Release"
+if ($env:STUB_BUILD_DIR) { $dir = $env:STUB_BUILD_DIR }
+$out = Join-Path (Get-Location) $dir
 New-Item -ItemType Directory -Force $out | Out-Null
 Copy-Item -Recurse -Force "$env:STUB_FIXTURE\*" $out
 exit 0
 '@
     # ISCC.exe, which writes the setup where /DOutputDir and
     # /DOutputBaseFilename say, unless the case has it fail or write nothing.
-    Set-Content -Path "$Work\bin\iscc.ps1" -Encoding ASCII -Value @'
+    Set-Content -Path $Iscc -Encoding ASCII -Value @'
 Add-Content -Path $env:STUB_CALLS -Value "iscc $args"
 if ($env:STUB_ISCC_DOES -eq "fail") { exit 2 }
 $define = @{}
@@ -157,12 +166,6 @@ if ($env:STUB_ISCC_DOES -ne "nothing") {
 }
 exit 0
 '@
-
-    $env:TEMP = "$Work\temp"
-    $env:TMP = "$Work\temp"
-    $env:ISCC_PATH = "$Work\bin\iscc.ps1"
-    $env:STUB_FIXTURE = $Fixture
-    $env:STUB_CALLS = $Calls
 
     # === What reaches the download ===
 
@@ -189,6 +192,12 @@ exit 0
     Assert-That ((Get-Calls flutter) -ceq "flutter build windows --release --dart-define-from-file=build.json --obfuscate") "the build arguments CI sets reach Flutter"
     $iscc = @(Get-Calls iscc)
     Assert-That ($iscc[0] -match '/DAppVersion=0\.21\.0-dev\.110010 ' -and $iscc[0] -match '/DNumericVersion=0\.21\.0\.0 ') "the setup gets the asset version, and four numbers for its version resource"
+
+    Reset-Case
+    $env:STUB_BUILD_DIR = "build\windows\runner\Release"
+    $outcome = Invoke-Build
+    $iscc = @(Get-Calls iscc)
+    Assert-That ($outcome -eq "built" -and $iscc.Count -eq 1 -and $iscc[0].Contains("/DSourceDir=$Root\build\windows\runner\Release ")) "a build where Flutter put it before the x64 folder is found"
 
     # A bare Get-ChildItem skips a hidden file without a word, which `-Force`
     # stops. Compress-Archive's own Get-Item, with no `-Force`, then refuses
@@ -232,16 +241,10 @@ exit 0
     Assert-That ((Invoke-Build) -like "refused: Build-only files leaked into the download and would ship to users: data*stray.pdb") "a PDB below the top level is refused before it ships"
     Assert-That (-not (Test-Path "$Root\dist\*") -and -not (Test-TempLeft)) "a refused download is not written, and the temporary folder is removed"
 
-    # No correct build reaches the ZIP's own check on its top level, so a copy
-    # of the script is made to leave a library out of the archive.
-    $text = [System.IO.File]::ReadAllText($Script)
-    $exclude = 'Get-ChildItem -Path $BuildDir -Exclude $BuildOnly -Force'
-    Assert-That (([regex]::Matches($text, [regex]::Escape($exclude))).Count -eq 1) "the archive line is where this suite expects it"
-    $drops = "$Root\.github\scripts\build\windows_drops.ps1"
-    [System.IO.File]::WriteAllText($drops, $text.Replace($exclude, 'Get-ChildItem -Path $BuildDir -Exclude ($BuildOnly + "beta.dll") -Force'))
-    Reset-Case
-    Assert-That ((Invoke-Build $drops) -like "refused: The download's ZIP has no beta.dll at its top level*") "a ZIP missing a library is refused"
-    Remove-Item $drops
+    # A directory where a library should be passes the build directory's
+    # Test-Path; only the ZIP's own check sees that no such file is there.
+    Reset-Case -Omit "beta.dll" -Add "beta.dll\x"
+    Assert-That ((Invoke-Build) -like "refused: The download's ZIP has no beta.dll at its top level*") "a ZIP missing a library is refused"
 
     Reset-Case
     $env:STUB_ISCC_DOES = "fail"
@@ -252,6 +255,11 @@ exit 0
     $env:STUB_ISCC_DOES = "nothing"
     Assert-That ((Invoke-Build) -like "refused: Inno Setup reported success but wrote no *\setup.exe.") "Inno Setup writing no setup stops the build"
 
+    Reset-Case
+    [System.IO.File]::WriteAllText("$Root\windows\packaging\launcher.cs", "class Broken {")
+    Assert-That ((Invoke-Build) -ceq "refused: C# compilation failed with exit code 1.") "the launcher failing to compile stops the build"
+    Assert-That (-not (Test-Path "$Root\dist\*") -and -not (Test-TempLeft)) "after the launcher fails, nothing is written and the temporary folder is removed"
+
     # Every place the script looks, emptied.
     Reset-Case
     foreach ($name in "ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA") {
@@ -259,12 +267,7 @@ exit 0
     }
     $env:ISCC_PATH = $null
     $env:Path = "$env:SystemRoot\System32"
-    $outcome = Invoke-Build
-    foreach ($name in "ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA", "Path") {
-        [Environment]::SetEnvironmentVariable($name, $Saved[$name])
-    }
-    $env:ISCC_PATH = "$Work\bin\iscc.ps1"
-    Assert-That ($outcome -like "refused: Inno Setup's ISCC.exe was not found*") "no Inno Setup stops the build"
+    Assert-That ((Invoke-Build) -like "refused: Inno Setup's ISCC.exe was not found*") "no Inno Setup stops the build"
 
     # === Before the build directory is looked at ===
 
@@ -282,7 +285,7 @@ exit 0
 
 }
 finally {
-    foreach ($name in $Touched) { [Environment]::SetEnvironmentVariable($name, $Saved[$name]) }
+    foreach ($name in $Saved.Keys) { [Environment]::SetEnvironmentVariable($name, $Saved[$name]) }
     Remove-Item -Recurse -Force $Work -ErrorAction SilentlyContinue
 }
 

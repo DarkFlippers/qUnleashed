@@ -375,9 +375,10 @@ jobs:
 
   # What nothing on the other runners can check. Every start of the Windows
   # download goes through the launcher, installs and updates included, and it is
-  # C# that Windows' own compiler builds.
+  # C# that Windows' own compiler builds. The script that builds the download
+  # is PowerShell that reads Windows paths and runs csc.exe.
   scripts-windows:
-    name: Test the Windows build's launcher and version
+    name: Test the Windows build script and its launcher
     runs-on: windows-latest
     timeout-minutes: 10
 
