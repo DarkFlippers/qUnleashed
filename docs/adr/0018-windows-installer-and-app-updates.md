@@ -8,7 +8,9 @@ screen - §5. Amended 2026-12-08 for #581: the download no longer remembers
 Just run, and goes through §9's choice on every start - §9. Amended again the
 same day: an installed copy of this version or newer is offered Open beside
 Reinstall rather than started without asking - §9. Amended 2026-12-24: the
-download puts back what went missing from its unpacked copy - §9.
+download puts back what went missing from its unpacked copy - §9. Amended
+2026-12-30 for #863: the setup inside the download is `qunleashed_setup.exe`,
+not `setup.exe` - §9.
 
 Implemented, apart from §7: the installer is `windows/packaging/qunleashed.iss`,
 built by `.github/scripts/build/windows.ps1` in the Windows job of
@@ -43,9 +45,8 @@ job, ships beside the existing EXE and ZIP as
 `qunleashed_<version>_windows_x64_setup.exe`.
 
 **Amended 2026-12-06 (#538): the setup is no longer an asset of its own.** It
-ships inside the one Windows download as `qunleashed_setup.exe`, and the
-download hands it
-the arguments it is started with when any of them starts with `/` (§9).
+ships inside the one Windows download, and the download hands it the
+arguments it is started with when any of them starts with `/` (§9).
 Everything below about the setup holds for the download.
 
 - **Per user** (`PrivilegesRequired=lowest`, so `{autopf}` is

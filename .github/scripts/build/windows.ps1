@@ -212,21 +212,23 @@ try {
     # files are for the linker, and nothing loads them. qunleashed.iss
     # excludes the same three.
     #
-    # Only top-level files are left out; directories go in whole, and the
+    # `-Exclude` sees only the top level: directories go in whole, and the
     # check below refuses a build-only file inside one. Entries are named with
-    # `/` and folders have none of their own, as PowerShell 7's Compress-Archive
-    # wrote them.
+    # `/`, and each folder has one of its own, so an empty one reaches the
+    # download too.
     #
     # Every listing has `-Force`, so a hidden or system file goes in like any
     # other: one silently absent from the shipped ZIP is the same class of
     # fault as one silently present in it. That is why the ZIP is written here
     # and not by Compress-Archive, which lists and reads without `-Force`: it
-    # left a hidden file inside a folder out without a word, and stopped the
-    # build on one at the top (#864).
+    # left a hidden file inside a folder out without a word, and, under the
+    # Stop preference GitHub's pwsh sets, stopped the build on one at the top
+    # (#864).
     $BuildOnly = @("*.pdb", "*.lib", "*.exp")
     Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
     function Add-ToPayload($Zip, $Item, [string]$Name) {
         if ($Item.PSIsContainer) {
+            $null = $Zip.CreateEntry("$Name/")
             foreach ($child in Get-ChildItem -LiteralPath $Item.FullName -Force) {
                 Add-ToPayload $Zip $child "$Name/$($child.Name)"
             }
@@ -265,6 +267,13 @@ try {
     $leaked = @($BuildOnly | ForEach-Object { $entries -like $_ })
     if ($leaked) {
         throw "Build-only files leaked into the download and would ship to users: $($leaked -join ', ')"
+    }
+    # A name twice is a stale file left in the build directory, an old setup
+    # say, beside the one this run made: the launcher's setup lookup takes the
+    # first, and its unpacking writes one over the other.
+    $twice = @($entries | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+    if ($twice) {
+        throw "The download's ZIP has $($twice -join ', ') more than once. Is a stale copy left in ${BuildDir}?"
     }
     foreach ($required in @("$AppName.exe", "$SetupName.exe") + $ExpectedDlls) {
         if ($entries -notcontains $required) {

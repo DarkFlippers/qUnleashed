@@ -40,7 +40,7 @@ $Healthy = @(
     "alpha.lib", "alpha.exp", "data\app.so", "data\icudtl.dat", "data\flutter_assets\AssetManifest.bin")
 # And what of it the download's ZIP carries, with the setup beside the app.
 $Shipped = @(
-    "alpha.dll", "beta.dll", "data/app.so", "data/flutter_assets/AssetManifest.bin", "data/icudtl.dat",
+    "alpha.dll", "beta.dll", "data/", "data/app.so", "data/flutter_assets/", "data/flutter_assets/AssetManifest.bin", "data/icudtl.dat",
     "flutter_windows.dll", "msvcp140.dll", "qunleashed.exe", "qunleashed_setup.exe",
     "vcruntime140.dll", "vcruntime140_1.dll")
 
@@ -145,7 +145,9 @@ function Get-Calls([string]$Tool) {
 
 # The entries of the ZIP after the download's marker, found the way the
 # launcher finds it: the first one.
-function Read-Payload {
+# The names in the download's ZIP, sorted; with -Text each file's as
+# "name=what it holds".
+function Read-Payload([switch]$Text) {
     if (-not (Test-Path $Download)) { return @() }
     $bytes = [System.IO.File]::ReadAllBytes($Download)
     $marker = "`r`n__QUNLEASHED_PAYLOAD_BELOW__`r`n"
@@ -155,7 +157,11 @@ function Read-Payload {
     $stream = New-Object System.IO.MemoryStream ($bytes, $start, ($bytes.Length - $start))
     $zip = New-Object System.IO.Compression.ZipArchive ($stream)
     try {
-        return Get-Sorted @($zip.Entries | ForEach-Object { $_.FullName -replace '\\', '/' } | Where-Object { $_ -notlike "*/" })
+        return Get-Sorted @($zip.Entries | ForEach-Object {
+            if (-not $Text -or $_.FullName -like "*/") { return $_.FullName }
+            $reader = New-Object System.IO.StreamReader ($_.Open())
+            try { "$($_.FullName)=$($reader.ReadToEnd().TrimEnd())" } finally { $reader.Dispose() }
+        })
     }
     finally {
         $zip.Dispose()
@@ -207,6 +213,11 @@ exit 0
     Assert-That ((Invoke-Build) -eq "built") "a healthy build is built"
     $entries = Read-Payload
     Assert-That (($entries -join ",") -ceq ($Shipped -join ",")) "the download's ZIP holds the bundle and the setup, and nothing only a build needs"
+    # Each fixture file holds its own name, and the stand-in's setup "setup".
+    $held = Get-Sorted @($Shipped | ForEach-Object {
+        if ($_ -like "*/") { $_ } elseif ($_ -like "*_setup.exe") { "$_=setup" } else { "$_=$($_ -replace '/', '\')" }
+    })
+    Assert-That (((Read-Payload -Text) -join ",") -ceq ($held -join ",")) "each file in the download's ZIP holds what the build gave it"
     Assert-That ((Test-Path $Download) -and [System.IO.File]::ReadAllBytes($Download)[0..1] -join "," -ceq "77,90") "the download starts with the compiled launcher"
     $flutterCalls = @(Get-Calls flutter)
     Assert-That ($flutterCalls.Count -eq 1 -and $flutterCalls[0] -ceq "flutter build windows --release") "Flutter is asked once for a release build"
@@ -236,7 +247,9 @@ exit 0
     $isccCalls = @(Get-Calls iscc)
     Assert-That ($result -eq "built" -and $isccCalls.Count -eq 1 -and $isccCalls[0].Contains("/DSourceDir=$Root\build\windows\runner\Release ")) "a build where Flutter put it before the x64 folder is found"
 
-    # Compress-Archive stopped on the first and left out the second (#864).
+    # A hidden file at the top and one inside a folder are both packed:
+    # Compress-Archive, which wrote the ZIP before #864, stopped the build on
+    # the first and left the second out.
     Reset-Case
     (Get-Item "$Fixture\flutter_windows.dll").Attributes = "Hidden"
     (Get-Item "$Fixture\data\flutter_assets\AssetManifest.bin").Attributes = "Hidden"
@@ -244,6 +257,9 @@ exit 0
     $packed = if ($built) { Read-Payload }
     Assert-That ($built -and $packed -contains "flutter_windows.dll") "a hidden file at the top of the bundle is packed"
     Assert-That ($built -and $packed -contains "data/flutter_assets/AssetManifest.bin") "a hidden file inside a folder of the bundle is packed"
+
+    Reset-Case -Add "qunleashed_setup.exe"
+    Assert-That ((Invoke-Build) -like "refused: The download's ZIP has qunleashed_setup.exe more than once. Is a stale copy left in *") "a stale setup left in the build directory is refused, not shipped beside the new one"
 
     # === What Sentry gets (#310) ===
 

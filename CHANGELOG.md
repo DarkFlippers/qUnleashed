@@ -4,7 +4,6 @@
 - Firmware: **An install over Bluetooth goes on after lost connections, and recommends a USB cable first** (by @mishamyte | PR #757 | Closes #750)
 - Connection: **A Flipper on Bluetooth that is plugged in too can be switched to USB with one tap, also right before a firmware install** (by @mishamyte | PR #779 | Closes #769)
 ## Other changes
-- Fixed: **On Windows, the setup inside the download is no longer named setup.exe, a name Windows loads DLLs for unsafely** (by @mishamyte | PR #859 | Fixes #863)
 - Android: **Builds go to Google Play's closed test, and every download of a version has the same version number** (by @mishamyte | PR #743)
 - Android: **Notifications have an icon of their own in the status bar, not a white circle** (by @mishamyte | PR #746 | Closes #745)
 - Connection: **An upload the Flipper refuses stops at once instead of sending the rest of the file** (by @mishamyte | PR #749)
@@ -42,3 +41,4 @@
 - Fixed: **After a Stop, MIFARE key recovery no longer goes back to saying that it is downloading** (by @mishamyte | PR #827)
 - Tools: **MIFARE key recovery no longer loses the real key when nested samples fit several** (by @mishamyte | PR #833 | Closes #832, #272)
 - Tools: **Seed recovery says what is wrong with a capture file, in the app's language** (by @mishamyte | PR #842 | Closes #293)
+- Fixed: **On Windows, the setup inside the download is no longer named setup.exe, a name Windows loads DLLs for unsafely** (by @mishamyte | PR #859 | Fixes #863)
