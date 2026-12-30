@@ -4,8 +4,6 @@
 // `sentry_capture.dart` gives: `kept_sink_test.dart` stops at a fake sink, and
 // the lifecycle tests run on a fake SDK whose logger does nothing, so neither
 // sees the level a line is sent at or the scrub `_reportKept` does on the way.
-import 'dart:collection';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/logging.dart';
 import 'package:qunleashed/services/telemetry/scrub.dart';
@@ -70,20 +68,8 @@ void main() {
   );
 }
 
-/// Breadcrumb data that throws as soon as it is read.
-class _Unreadable extends MapBase<String, dynamic> {
+/// Breadcrumb data that throws as soon as anything touches it.
+class _Unreadable implements Map<String, dynamic> {
   @override
-  Object? operator [](Object? key) => throw StateError('unreadable');
-
-  @override
-  void operator []=(String key, Object? value) {}
-
-  @override
-  void clear() {}
-
-  @override
-  Iterable<String> get keys => throw StateError('unreadable');
-
-  @override
-  Object? remove(Object? key) => null;
+  Never noSuchMethod(Invocation invocation) => throw StateError('unreadable');
 }

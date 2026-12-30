@@ -75,10 +75,11 @@ what `enableUserInteractionBreadcrumbs` and `enableUserInteractionTracing`
 need - both default true. That would have added a breadcrumb source §4 says
 does not exist ("breadcrumbs come from flipperlib only"), carrying a ten-deep
 list of ancestor widget labels that §6.2's scrubber does not reach, since
-`_scrubbedValues` goes one level into breadcrumb data and a list of maps is two,
-and the app keys rows with file names and `/ext` paths. It would also have added a `ui.action.click`
-transaction per tap at `tracesSampleRate: 1.0`, on all six platforms - the same
-envelope pressure this document uses to justify `sessionSampleRate: 0`. Both
+`scrubEvent` goes one level into breadcrumb data and a list of maps is two, and
+the app keys rows with file names and `/ext` paths. It would also have added a
+`ui.action.click` transaction per tap at `tracesSampleRate: 1.0`, on all six
+platforms - the same envelope pressure this document uses to justify
+`sessionSampleRate: 0`. Both
 flags are pinned off in `options.dart` so a later swap back to `SentryWidget`
 costs a failing diff rather than reopening either quietly.
 

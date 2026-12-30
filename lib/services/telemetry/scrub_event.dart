@@ -36,11 +36,9 @@ SentryTransaction scrubTransaction(SentryTransaction transaction) {
     if (description != null) {
       span.context.description = Scrub.outbound(description);
     }
-    // Written back into the map the span already has: `data` is the SDK's own
-    // map, which can always be changed, and there is no setter for a new one -
-    // `setData` refuses once the span has finished, which by now it has.
-    final scrubbed = _scrubbedValues(span.data);
-    if (scrubbed != null) span.data.addAll(scrubbed);
+    // In place: `data` is the SDK's own map, and `setData` refuses once the
+    // span has finished, which by now it has.
+    span.data.updateAll((_, value) => _scrubValue(value, descend: true));
   }
   return transaction;
 }
@@ -56,11 +54,9 @@ SentryLog scrubLog(SentryLog log) {
   return log;
 }
 
-/// A copy of [data] with its string values scrubbed, leaving everything else.
-///
-/// Shared by the breadcrumb and span walks. A number or a bool cannot carry a
-/// filename, and rewriting one into a string would change what the event
-/// means.
+/// A copy of a breadcrumb's [data] with its string values scrubbed, leaving
+/// everything else. A number or a bool cannot carry a filename, and rewriting
+/// one into a string would change what the event means.
 ///
 /// A copy, not a write into [data]: a map that cannot be changed - `const`,
 /// `Map.unmodifiable` - would make the write throw, and since sentry_flutter

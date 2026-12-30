@@ -127,14 +127,11 @@ declare -A UNRULED_FAMILIES=([GCC]=1)
 # Breakpad, which has no program (#841), so a build that lost sentry-native
 # would ship without crash reporting and pass every other check. #846
 #
-# libdartjni.so is `jni`'s desktop library, and nothing in the app loads it:
-# sentry_flutter uses `jni` on Android alone. `jni` builds it when CMake finds
-# a JDK, and then it needs libjvm.so, which a machine without Java does not
-# have, and names the build machine's JDK folder as its RUNPATH. Both were true
-# of 0.20.1-dev.121680. linux/CMakeLists.txt tells CMake not to look for a JDK;
-# this is what notices when that stops working. #847
+# libdartjni.so is `jni`'s desktop library, which nothing in the app loads.
+# linux/CMakeLists.txt says why it must not ship and keeps the build from
+# making it; this notices when that stops working. #847
 REQUIRED_LIBRARIES=(libsentry.so)
-REFUSED_LIBRARIES=(libdartjni.so)
+declare -A REFUSED_LIBRARIES=([libdartjni.so]=1)
 
 # The build image must be a numbered Ubuntu, and this is the file that says so.
 # Here rather than in lint_workflows.sh because the pin and MAX_GLIB are two
@@ -420,12 +417,10 @@ check_artifact() {
       "lib/$name is missing from the bundle. See REQUIRED_LIBRARIES in this" \
       "script for what it is and why its absence would otherwise go unseen."
   done
-  for name in "${REFUSED_LIBRARIES[@]}"; do
-    for library in "${libraries[@]}"; do
-      [[ "${library##*/}" != "$name" ]] || fault \
-        "${library#"$bundle"/} is in the bundle and must not be. See" \
-        "REFUSED_LIBRARIES in this script for why."
-    done
+  for library in "${libraries[@]}"; do
+    [[ -z "${REFUSED_LIBRARIES[${library##*/}]:-}" ]] || fault \
+      "${library#"$bundle"/} is in the bundle and must not be. See" \
+      "REFUSED_LIBRARIES in this script for why."
   done
 
   # The mode, not `-x`: that asks whether whoever runs this guard may execute
@@ -615,10 +610,7 @@ case "${1:-}" in
 esac
 
 ((failures == 0)) || die \
-  "The Linux build would not start on the floor this project supports, a" \
-  "program the app starts may not start, it holds a link, or it lacks a" \
-  "library it has to carry or holds one it must not - the faults above say" \
-  "which." \
-  "See the header of this script, #280, #625, #846 and #847."
+  "The Linux build failed the checks above; each fault says which and why." \
+  "See the header of this script for what is checked and the issues behind it."
 
 echo "Linux ABI floor holds."
