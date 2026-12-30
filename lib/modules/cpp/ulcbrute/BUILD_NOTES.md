@@ -130,8 +130,7 @@ same five. `test/ffi_export_test.dart` fails if one of these files and
   it produces.
 - `windows/CMakeLists.txt` and `linux/CMakeLists.txt` — the target name in the
   `foreach(ffi_target ...)` loop beside the plugin install, which makes the app
-  depend on the library and is the only route into the desktop bundle. Not the
-  `runner/` files: nothing about these libraries is passed back from there.
+  depend on the library and is the only route into the desktop bundle.
 - `ios/Podfile` and `macos/Podfile` — a development pod pointing at `apple/`.
 - `lib/services/native.dart` — one opener, beside the per-platform rules rather
   than next to the feature, so there is one copy of those rules.

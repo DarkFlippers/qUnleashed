@@ -1,11 +1,6 @@
 cmake_minimum_required(VERSION 3.14)
 project(runner LANGUAGES CXX)
 
-# The `lib/modules/cpp` libraries. This file only defines them: the parent
-# CMakeLists.txt makes the app depend on them and installs them, by target
-# name, and nothing about them is passed back up from this file (#342).
-add_subdirectory("../../lib/modules/cpp" "${CMAKE_CURRENT_BINARY_DIR}/cpp")
-
 # Define the application target. To change its name, change BINARY_NAME in the
 # top-level CMakeLists.txt, not the value here, or `flutter run` will no longer
 # work.

@@ -96,6 +96,11 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GTK REQUIRED IMPORTED_TARGET gtk+-3.0)
 
+# The `lib/modules/cpp` libraries the app opens with dart:ffi. They are not
+# Flutter plugins: the loop over them beside the plugin install below makes
+# the app depend on them and puts them in the bundle (#342).
+add_subdirectory("../lib/modules/cpp" "${CMAKE_CURRENT_BINARY_DIR}/cpp")
+
 # Application build; see runner/CMakeLists.txt.
 add_subdirectory("runner")
 
@@ -164,15 +169,13 @@ foreach(bundled_library ${PLUGIN_BUNDLED_LIBRARIES})
     COMPONENT Runtime)
 endforeach(bundled_library)
 
-# The `lib/modules/cpp` libraries, which `runner/CMakeLists.txt` defines. They
-# are not Flutter plugins, so the list above does not have them, and they are
-# named here by target rather than carried up in a variable: a generator
-# expression finds a target in any directory. They used to travel up in a
-# variable: first `PLUGIN_BUNDLED_LIBRARIES`, which `generated_plugins.cmake`
-# clears after the runner has run, so no Linux release before 0.17.0 carried
-# them (#338); then `QUNLEASHED_FFI_LIBRARIES`, the same hop under a name
-# nothing happened to clear (#330). With no variable there is nothing for a
-# generated file to clear (#342).
+# The `lib/modules/cpp` libraries, added above the runner. Not Flutter
+# plugins, so not in the list above. Named by target, which a generator
+# expression finds in any directory, rather than passed up in a variable, which
+# a generated file can clear: `generated_plugins.cmake` cleared
+# `PLUGIN_BUNDLED_LIBRARIES`, so no Linux release before 0.17.0 had them
+# (#338), and `QUNLEASHED_FFI_LIBRARIES` (#330) was the same hop under another
+# name (#342).
 #
 # FILES, not TARGETS: `install(TARGETS)` would rewrite their RPATH to
 # `CMAKE_INSTALL_RPATH`, which they do not need. FILES copies them as built.

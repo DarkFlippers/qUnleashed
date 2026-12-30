@@ -140,6 +140,11 @@ endfunction()
 set(FLUTTER_MANAGED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/flutter")
 add_subdirectory(${FLUTTER_MANAGED_DIR})
 
+# The `lib/modules/cpp` libraries the app opens with dart:ffi. They are not
+# Flutter plugins: the loop over them beside the plugin install below makes
+# the app depend on them and puts them in the bundle (#342).
+add_subdirectory("../lib/modules/cpp" "${CMAKE_CURRENT_BINARY_DIR}/cpp")
+
 # Application build; see runner/CMakeLists.txt.
 add_subdirectory("runner")
 
@@ -207,9 +212,7 @@ endif()
 
 # The `lib/modules/cpp` libraries, beside the executable. The same loop as in
 # `linux/CMakeLists.txt`, which says why it names targets; a new library goes
-# in both. They used to be copied here by a POST_BUILD command in
-# `runner/CMakeLists.txt`, which reached this folder only because the runner's
-# output folder is also the install prefix on Windows (#342).
+# in both. It replaces a POST_BUILD copy that `runner/` used to make (#342).
 foreach(ffi_target qunleashed_mfkey32 qunleashed_hardnested
     qunleashed_faaccrack qunleashed_ulcbrute)
   add_dependencies(${BINARY_NAME} ${ffi_target})

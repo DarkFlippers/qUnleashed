@@ -193,8 +193,7 @@ void main() {
       test('are all built before the $platform app, and bundled with it', () {
         // One loop, whose header names them all...
         final loops = RegExp(
-          r'^foreach\(ffi_target\s([^)]*)\)([\s\S]*?)'
-          r'^endforeach\((?:ffi_target)?\)',
+          r'^foreach\(ffi_target\s([^)]*)\)([\s\S]*?)^endforeach\(\)',
           multiLine: true,
         ).allMatches(uncommented(project)).toList();
         expect(
@@ -214,13 +213,13 @@ void main() {
           r'DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)',
         );
         expect(
-          named(runner, r'[\s\S]+', r'(qunleashed_\w+)'),
+          RegExp(r'qunleashed_\w+|lib/modules/cpp')
+              .allMatches(uncommented(runner))
+              .map((match) => match[0]),
           isEmpty,
           reason:
-              '$runner only defines these libraries, through add_subdirectory, '
-              'and must not name them: the loop in $project makes the app '
-              'depend on each and installs it. A list in $runner is the '
-              'second route #342 removed (#338).',
+              '$runner must not add or name them: $project adds them, makes '
+              'the app depend on them and installs them (#342).',
         );
       });
     }
