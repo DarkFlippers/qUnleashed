@@ -215,11 +215,13 @@ try {
     # `-Force` so a hidden or system file is not passed over unsaid. Neither
     # the old `"$BuildDir\*"` glob nor a bare `Get-ChildItem` sees one, and a
     # file silently absent from the shipped ZIP is the same class of fault as
-    # a file silently present in it. Compress-Archive then reads each file
-    # with a `Get-Item` that has no `-Force`, so a hidden one at the top stops
-    # the build here; one inside a directory, which it lists the same way, is
-    # still left out. windows_build_test.ps1 has the first. Today's bundle has
-    # neither.
+    # a file silently present in it. Compress-Archive, in Archive 1.0.1 (5.1)
+    # and 1.2.5 (7), then undoes part of that: it reads each path it is given
+    # with a `Get-Item` that has no `-Force`, so a hidden file at the top stops
+    # the build here ("Could not find item"), and it lists a directory with a
+    # `Get-ChildItem -Recurse` that has no `-Force` either, so a hidden file
+    # inside one is left out without a word. windows_build_test.ps1 holds the
+    # first; nothing catches the second. Today's bundle has neither.
     $BuildOnly = @("*.pdb", "*.lib", "*.exp")
     $BundleEntries = @(Get-ChildItem -Path $BuildDir -Exclude $BuildOnly -Force | ForEach-Object { $_.FullName })
     Compress-Archive -Path ($BundleEntries + $SetupExe) -DestinationPath $PayloadZip -CompressionLevel Optimal -Force

@@ -394,7 +394,8 @@ jobs:
         shell: pwsh
         run: ./.github/scripts/windows_version_test.ps1
 
-      # The step above stops windows.ps1 at its Flutter check (#858).
+      # The step above stops windows.ps1 where it looks for Flutter. This one
+      # runs it to the end (#858).
       - name: Test the build script past its Flutter call
         shell: pwsh
         run: ./.github/scripts/windows_build_test.ps1

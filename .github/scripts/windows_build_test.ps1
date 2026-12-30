@@ -2,12 +2,14 @@
 # windows_version_test.ps1 stops it. A stand-in Flutter leaves behind the build
 # directory a case lays out, and a stand-in Inno Setup writes the setup, so the
 # guards between the build and the download run on every pull request and not
-# first in the release that publishes (#858). The launcher is compiled by the
-# real csc.exe, which Windows carries; windows_launcher_test.ps1 runs it.
+# first in the release that publishes (#858). The real csc.exe, which Windows
+# carries, compiles the launcher; this suite checks only that it leads the
+# download, and windows_launcher_test.ps1 runs it.
 #
-# The script runs in this process, as the version test runs it, so a refusal
-# arrives as the sentence it throws. `scripts-windows` in ci.yml runs this.
-# By hand:
+# Each run is the copy in a runspace of its own, in this process: a refusal
+# arrives as the sentence it throws, and the script sees none of this suite's
+# variables, as it sees none in the release step's fresh session.
+# `scripts-windows` in ci.yml runs this. By hand:
 #
 #   powershell -ExecutionPolicy Bypass -File .github\scripts\windows_build_test.ps1
 $ErrorActionPreference = "Stop"
@@ -25,7 +27,8 @@ $Calls = "$Work\calls.txt"
 $Flutter = "$Work\bin\flutter.ps1"
 $Iscc = "$Work\bin\iscc.ps1"
 $Download = "$Root\dist\qunleashed_0.21.0_windows_x64.exe"
-# Where the script builds the download, and which it removes.
+# The folder windows.ps1 builds the setup and the launcher in, and removes.
+# Its $PID is this one's: the runspace is in this process.
 $BuildTemp = "$Work\temp\qunleashed-build-$PID"
 $script:Failed = 0
 
@@ -35,10 +38,10 @@ $script:Failed = 0
 $Healthy = @(
     "qunleashed.exe", "qunleashed.pdb", "alpha.dll", "alpha.pdb", "beta.dll", "beta.pdb",
     "flutter_windows.dll", "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll",
-    "alpha.lib", "alpha.exp", "data\icudtl.dat", "data\flutter_assets\AssetManifest.bin")
+    "alpha.lib", "alpha.exp", "data\app.so", "data\icudtl.dat", "data\flutter_assets\AssetManifest.bin")
 # And what of it the download's ZIP carries, with the setup beside the app.
 $Shipped = @(
-    "alpha.dll", "beta.dll", "data/flutter_assets/AssetManifest.bin", "data/icudtl.dat",
+    "alpha.dll", "beta.dll", "data/app.so", "data/flutter_assets/AssetManifest.bin", "data/icudtl.dat",
     "flutter_windows.dll", "msvcp140.dll", "qunleashed.exe", "setup.exe",
     "vcruntime140.dll", "vcruntime140_1.dll")
 
@@ -60,7 +63,8 @@ foreach ($name in $Baseline.Keys) { $Saved[$name] = [Environment]::GetEnvironmen
 function Assert-That($Holds, [string]$What) {
     if ($Holds) { Write-Host "ok    $What"; return }
     Write-Host "FAIL  $What"
-    Write-Host "      windows.ps1: $script:Outcome"
+    Write-Host "      $script:Outcome"
+    $script:Said | Select-Object -Last 5 | ForEach-Object { Write-Host "      > $_" }
     $script:Failed++
 }
 
@@ -84,17 +88,34 @@ function Reset-Case([string[]]$Omit = @(), [string[]]$Add = @()) {
     foreach ($name in $Baseline.Keys) { [Environment]::SetEnvironmentVariable($name, $Baseline[$name]) }
 }
 
-# Runs the copy, and answers "built" or "refused: " and what it threw. What it
-# wrote with Write-Host goes into $script:Said.
+# Runs the copy with $ErrorActionPreference at Stop, as GitHub's pwsh shell
+# sets it, and answers "built", "refused: " and what stopped the build, or
+# "stand-in failed: " and what a stand-in threw. What the script printed, csc's
+# output among it, goes into $script:Said.
 function Invoke-Build {
     Remove-Item -Recurse -Force "$Root\build", "$Root\dist", $Calls -ErrorAction SilentlyContinue
-    $script:Said = @()
+    $runspace = [runspacefactory]::CreateRunspace()
+    $runspace.Open()
+    $runspace.SessionStateProxy.SetVariable("ErrorActionPreference", "Stop")
+    $runspace.SessionStateProxy.SetVariable("ProgressPreference", "SilentlyContinue")
+    $shell = [powershell]::Create()
+    $shell.Runspace = $runspace
+    $output = New-Object 'System.Management.Automation.PSDataCollection[psobject]'
     try {
-        & $Copy -FlutterBin $Flutter 6>&1 | ForEach-Object { $script:Said += "$_" }
+        $null = $shell.AddCommand($Copy).AddParameter("FlutterBin", $Flutter)
+        $shell.Invoke($null, $output)
         $script:Outcome = "built"
     }
     catch {
-        $script:Outcome = "refused: $_"
+        $record = $_.Exception.InnerException.ErrorRecord
+        if ($null -eq $record) { $script:Outcome = "failed: $($_.Exception.Message)" }
+        elseif ($record.InvocationInfo.ScriptName -like "$Work\bin\*") { $script:Outcome = "stand-in failed: $record" }
+        else { $script:Outcome = "refused: $record" }
+    }
+    finally {
+        $script:Said = @($shell.Streams.Information | ForEach-Object { "$_" }) + @($output | ForEach-Object { "$_" })
+        $shell.Dispose()
+        $runspace.Dispose()
     }
     return $script:Outcome
 }
@@ -149,11 +170,18 @@ exit 0
 '@
     # ISCC.exe, which writes the setup where /DOutputDir and
     # /DOutputBaseFilename say, unless the case has it fail or write nothing.
+    # Like the real one it fails on a script that is not there, or without a
+    # define that the script's own `#ifndef` ... `#error` pairs ask for.
     Set-Content -Path $Iscc -Encoding ASCII -Value @'
 Add-Content -Path $env:STUB_CALLS -Value "iscc $args"
 if ($env:STUB_ISCC_DOES -eq "fail") { exit 2 }
 $define = @{}
 foreach ($arg in $args) { if ($arg -match '^/D([^=]+)=(.*)$') { $define[$Matches[1]] = $Matches[2] } }
+$iss = $args[-1]
+if (-not (Test-Path -LiteralPath $iss -PathType Leaf)) { exit 3 }
+$required = @([regex]::Matches([System.IO.File]::ReadAllText($iss), '(?m)^#ifndef\s+(\w+)\s*\r?\n\s*#error') | ForEach-Object { $_.Groups[1].Value })
+Add-Content -Path $env:STUB_CALLS -Value "iscc-requires $($required -join ',')"
+if (@($required | Where-Object { -not $define.ContainsKey($_) }).Count) { exit 4 }
 if ($env:STUB_ISCC_DOES -ne "nothing") {
     Set-Content -Path (Join-Path $define.OutputDir "$($define.OutputBaseFilename).exe") -Value "setup"
 }
@@ -174,12 +202,16 @@ exit 0
         $isccCalls[0].Contains("/DAppVersion=0.21.0 ") -and $isccCalls[0].Contains("/DNumericVersion=0.21.0.0 ")) "Inno Setup is given the build directory and pubspec's version"
     # So that "removed" below is about a folder that was there.
     Assert-That ($isccCalls.Count -eq 1 -and $isccCalls[0].Contains("/DOutputDir=$BuildTemp ")) "the setup is built in the script's temporary folder"
+    $requires = @(Get-Calls iscc-requires)
+    Assert-That ($requires.Count -eq 1 -and $requires[0] -like "*RepoRoot*") "the stand-in Inno Setup checks the defines qunleashed.iss asks for"
+    $left = @("qunleashed.pdb", "alpha.pdb", "beta.pdb" | Where-Object { Test-Path "$Root\build\windows\x64\runner\Release\$_" })
+    Assert-That ($left.Count -eq 3) "the PDBs stay in the build directory, where the Sentry upload reads them"
     Assert-That ($script:Said -contains "Debug files for Sentry: 3 PDB(s) in the bundle.") "the PDBs left for Sentry are counted"
     Assert-That (-not (Test-Path $BuildTemp)) "the temporary folder is removed"
 
     Reset-Case
     $env:QUNLEASHED_ASSET_VERSION = "0.21.0-dev.110010"
-    $env:QUNLEASHED_FLUTTER_BUILD_ARGS = "--dart-define-from-file=build.json  --obfuscate"
+    $env:QUNLEASHED_FLUTTER_BUILD_ARGS = "--dart-define-from-file=build.json `t --obfuscate"
     Assert-That ((Invoke-Build) -eq "built") "a dev build is built"
     Assert-That (Test-Path "$Root\dist\qunleashed_0.21.0-dev.110010_windows_x64.exe") "a dev build's download is named after the asset version"
     $flutterCalls = @(Get-Calls flutter)
@@ -194,12 +226,14 @@ exit 0
     Assert-That ($result -eq "built" -and $isccCalls.Count -eq 1 -and $isccCalls[0].Contains("/DSourceDir=$Root\build\windows\runner\Release ")) "a build where Flutter put it before the x64 folder is found"
 
     # Packed or refused both hold; left out unsaid does not (see `-Force` in
-    # windows.ps1). No guard names this file, so a refusal is Compress-Archive's.
+    # windows.ps1). No guard names this file, and Inno Setup has run, so the
+    # refusal is the packing's.
     Reset-Case
     (Get-Item "$Fixture\flutter_windows.dll").Attributes = "Hidden"
     $result = Invoke-Build
     $packed = $result -eq "built" -and (Read-Payload) -contains "flutter_windows.dll"
-    Assert-That ($packed -or $result -like "refused: *flutter_windows.dll*") "a hidden file in the bundle is packed or refused, not left out"
+    $refused = $result -like "refused: *\build\windows\x64\runner\Release\flutter_windows.dll*" -and (Get-Calls iscc).Count -eq 1
+    Assert-That ($packed -or $refused) "a hidden file in the bundle is packed or refused, not left out"
 
     # === What Sentry gets (#310) ===
 
@@ -220,6 +254,9 @@ exit 0
 
     Reset-Case -Omit "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"
     Assert-That ((Invoke-Build) -like "refused: No vcruntime140.dll, vcruntime140_1.dll, msvcp140.dll in *, so the app cannot start on a machine without the Visual C++ redistributable.*") "the runtime DLLs missing are refused, each named"
+
+    Reset-Case -Omit "msvcp140.dll"
+    Assert-That ((Invoke-Build) -like "refused: No msvcp140.dll in *") "one runtime DLL missing is refused"
 
     # === The download's own checks ===
 
@@ -260,7 +297,7 @@ exit 0
     $env:Path = "$env:SystemRoot\System32"
     Assert-That ((Invoke-Build) -like "refused: Inno Setup's ISCC.exe was not found*") "no Inno Setup stops the build"
 
-    # === Before the build directory is looked at ===
+    # === Up to finding the build directory ===
 
     Reset-Case
     $env:STUB_FLUTTER_EXIT = "3"
@@ -273,7 +310,6 @@ exit 0
     Set-NativeDart "final _alpha = openNativeLibrary('alpha');", "final _named = openNativeLibrary(name);"
     Assert-That ((Invoke-Build) -like "refused: Found 1 native libraries in lib\services\native.dart and 2 calls that open one.*") "a native.dart call the pattern cannot read is refused"
     Assert-That ((Get-Calls flutter).Count -eq 0) "a native.dart the script cannot read stops it before the build"
-
 }
 finally {
     foreach ($name in $Saved.Keys) { [Environment]::SetEnvironmentVariable($name, $Saved[$name]) }
@@ -281,7 +317,4 @@ finally {
 }
 
 if ($script:Failed) { throw "$($script:Failed) check(s) failed." }
-# The stand-ins' last `exit`, which a CI step that ends in `exit $LASTEXITCODE`
-# would otherwise report.
-$global:LASTEXITCODE = 0
 Write-Host "All windows.ps1 build checks passed."
