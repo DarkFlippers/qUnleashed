@@ -865,9 +865,9 @@ void main() {
 
     /// The plugin method that fails, if any. A case sets it after [connected],
     /// which clears it: bringing the link up there already calls `cancel`.
-    String? refusing;
+    String? failing;
 
-    /// What `guarded` caught, by label. In the app, each is an issue.
+    /// What reached `guardedFailureSink`, by label.
     late List<String> failures;
 
     List<Object?> bodies() => [
@@ -888,10 +888,10 @@ void main() {
       PermissionCenter? permissions,
     }) async {
       calls = [];
-      refusing = null;
+      failing = null;
       messenger.setMockMethodCallHandler(channel, (call) async {
         calls.add(call);
-        if (call.method == refusing) throw PlatformException(code: 'failed');
+        if (call.method == failing) throw PlatformException(code: 'failed');
         return call.method == 'initialize' ? true : null;
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -1089,7 +1089,8 @@ void main() {
       await end(tester);
     });
 
-    // Not posted at all, rather than posted and left to fail. #442.
+    // The permission check decides, before the plugin is asked; it is not left
+    // to the plugin. #442.
     testWidgets('is not sent once the user has turned notifications off', (
       tester,
     ) async {
@@ -1109,24 +1110,34 @@ void main() {
 
     // Putting the notice away leaves the setting off. `shouldNotice` would
     // take a dismissed notice for a setting that is on.
-    testWidgets('is not sent after the notice about it was dismissed', (
+    testWidgets(
+      'is not sent while notifications are off and their notice was dismissed',
+      (tester) async {
+        final permissions = PermissionCenter()
+          ..record(AppPermission.pushNotifications, PermissionOutcome.denied);
+        await permissions.dismiss(AppPermission.pushNotifications);
+        // Without this, the case is the one above and no longer tells
+        // `isDenied` from `shouldNotice`.
+        expect(
+          permissions.shouldNotice(AppPermission.pushNotifications),
+          isFalse,
+        );
+        await connected(tester, permissions: permissions);
+
+        client.gone();
+        await tester.pump(const Duration(seconds: 3));
+
+        expect(bodies(), isEmpty);
+        await end(tester);
+      },
+    );
+
+    // The setting is read again for each loss and not kept, or a user who
+    // turned notifications back on in the system settings would be told
+    // nothing.
+    testWidgets('is sent once notifications are turned back on', (
       tester,
     ) async {
-      final permissions = PermissionCenter()
-        ..record(AppPermission.pushNotifications, PermissionOutcome.denied);
-      await permissions.dismiss(AppPermission.pushNotifications);
-      await connected(tester, permissions: permissions);
-
-      client.gone();
-      await tester.pump(const Duration(seconds: 3));
-
-      expect(bodies(), isEmpty);
-      await end(tester);
-    });
-
-    // The setting is read at each post and not kept, or a user who turned
-    // notifications back on in the system settings would be told nothing.
-    testWidgets('is sent again once they are turned back on', (tester) async {
       final permissions = PermissionCenter()
         ..record(AppPermission.pushNotifications, PermissionOutcome.denied);
       await connected(tester, permissions: permissions);
@@ -1148,11 +1159,12 @@ void main() {
     });
 
     // A failure the permission check cannot rule out, such as a channel that
-    // broke. Unguarded, it reaches the zone and the binding fails the case; a
-    // catch that keeps no record fails on the label.
+    // broke. Unguarded, it reaches the zone and the binding fails the case;
+    // caught any way but by `guarded`, it never reaches the sink and the label
+    // check fails.
     testWidgets('records a post that fails', (tester) async {
       await connected(tester);
-      refusing = 'show';
+      failing = 'show';
 
       client.gone();
       await tester.pump(const Duration(seconds: 3));
@@ -1165,17 +1177,18 @@ void main() {
       await end(tester);
     });
 
-    // The take-down is not behind the permission check, and runs from the
-    // stream's listener, where nothing waits for it either.
+    // The take-down runs from the stream's listener, where nothing waits for
+    // it either.
     testWidgets('records a take-down that fails', (tester) async {
       await connected(tester);
       client.gone();
       await tester.pump(const Duration(seconds: 3));
-      refusing = 'cancel';
+      failing = 'cancel';
 
       client.up(flipper);
       await tester.pump(const Duration(seconds: 1));
 
+      expect(calls.last.method, 'cancel');
       expect(failures, [
         '[Notifications] cancel the connection-lost notification',
       ]);
