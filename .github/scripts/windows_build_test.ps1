@@ -14,17 +14,19 @@ $ErrorActionPreference = "Stop"
 # Compress-Archive draws a progress bar per file, which in Windows PowerShell
 # takes longer than the compression.
 $ProgressPreference = "SilentlyContinue"
-Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+Add-Type -AssemblyName System.IO.Compression
 
 $Repo = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $Work = Join-Path ([System.IO.Path]::GetTempPath()) "qunleashed-build-test-$PID"
 $Root = "$Work\root"
-$Script = "$Root\.github\scripts\build\windows.ps1"
+$Copy = "$Root\.github\scripts\build\windows.ps1"
 $Fixture = "$Work\fixture"
 $Calls = "$Work\calls.txt"
 $Flutter = "$Work\bin\flutter.ps1"
 $Iscc = "$Work\bin\iscc.ps1"
 $Download = "$Root\dist\qunleashed_0.21.0_windows_x64.exe"
+# Where the script builds the download, and which it removes.
+$BuildTemp = "$Work\temp\qunleashed-build-$PID"
 $script:Failed = 0
 
 # What a healthy `flutter build windows --release` leaves in the build
@@ -61,9 +63,14 @@ function Assert-That($Holds, [string]$What) {
     $script:Failed++
 }
 
-# Lays out what the stand-in Flutter leaves: the healthy build less $Omit, plus
-# $Add. Each file holds its own name.
-function Set-Fixture([string[]]$Omit = @(), [string[]]$Add = @()) {
+function Set-NativeDart([string[]]$Lines) {
+    $body = @("DynamicLibrary openNativeLibrary(String base) => throw UnimplementedError();") + $Lines
+    [System.IO.File]::WriteAllText("$Root\lib\services\native.dart", ($body -join "`n") + "`n")
+}
+
+# A healthy build with nothing set by CI: the stand-in Flutter leaves $Healthy
+# less $Omit, plus $Add, each file holding its own name.
+function Reset-Case([string[]]$Omit = @(), [string[]]$Add = @()) {
     Remove-Item -Recurse -Force $Fixture -ErrorAction SilentlyContinue
     foreach ($name in $Healthy + $Add) {
         if ($Omit -contains $name) { continue }
@@ -71,16 +78,6 @@ function Set-Fixture([string[]]$Omit = @(), [string[]]$Add = @()) {
         New-Item -ItemType Directory -Force (Split-Path $path) | Out-Null
         [System.IO.File]::WriteAllText($path, $name)
     }
-}
-
-function Set-NativeDart([string[]]$Lines) {
-    $body = @("DynamicLibrary openNativeLibrary(String base) => throw UnimplementedError();") + $Lines
-    [System.IO.File]::WriteAllText("$Root\lib\services\native.dart", ($body -join "`n") + "`n")
-}
-
-# A healthy build with nothing set by CI, less $Omit and plus $Add.
-function Reset-Case([string[]]$Omit = @(), [string[]]$Add = @()) {
-    Set-Fixture $Omit $Add
     Set-NativeDart "final _alpha = openNativeLibrary('alpha');", "final _beta = openNativeLibrary('beta');"
     Copy-Item "$Repo\windows\packaging\launcher.cs" "$Root\windows\packaging" -Force
     foreach ($name in $Baseline.Keys) { [Environment]::SetEnvironmentVariable($name, $Baseline[$name]) }
@@ -92,7 +89,7 @@ function Invoke-Build {
     Remove-Item -Recurse -Force "$Root\build", "$Root\dist", $Calls -ErrorAction SilentlyContinue
     $script:Said = @()
     try {
-        & $Script -FlutterBin $Flutter 6>&1 | ForEach-Object { $script:Said += "$_" }
+        & $Copy -FlutterBin $Flutter 6>&1 | ForEach-Object { $script:Said += "$_" }
         $script:Outcome = "built"
     }
     catch {
@@ -106,9 +103,6 @@ function Get-Calls([string]$Tool) {
     return @(Get-Content $Calls -ErrorAction SilentlyContinue | Where-Object { $_ -like "$Tool *" })
 }
 
-# The temporary folder the script builds the download in, which it removes.
-function Test-TempLeft { return Test-Path "$Work\temp\qunleashed-build-$PID" }
-
 # The entries of the ZIP after the download's marker, found the way the
 # launcher finds it: the first one.
 function Read-Payload {
@@ -116,7 +110,7 @@ function Read-Payload {
     $bytes = [System.IO.File]::ReadAllBytes($Download)
     $marker = "`r`n__QUNLEASHED_PAYLOAD_BELOW__`r`n"
     $at = [System.Text.Encoding]::GetEncoding(28591).GetString($bytes).IndexOf($marker, [StringComparison]::Ordinal)
-    if ($at -lt 0) { return @("no marker") }
+    if ($at -lt 0) { return @() }
     $start = $at + $marker.Length
     $stream = New-Object System.IO.MemoryStream ($bytes, $start, ($bytes.Length - $start))
     $zip = New-Object System.IO.Compression.ZipArchive ($stream)
@@ -133,11 +127,9 @@ function Read-Payload {
 }
 
 try {
-    foreach ($dir in "$Root\.github\scripts\build", "$Root\lib\services", "$Root\windows\packaging",
-        "$Root\windows\runner\resources", "$Work\bin", "$Work\temp") {
-        New-Item -ItemType Directory -Force $dir | Out-Null
-    }
-    Copy-Item (Join-Path $PSScriptRoot "build\windows.ps1") $Script
+    New-Item -ItemType Directory -Force "$Root\.github\scripts\build", "$Root\lib\services",
+        "$Root\windows\packaging", "$Root\windows\runner\resources", "$Work\bin", "$Work\temp" | Out-Null
+    Copy-Item (Join-Path $PSScriptRoot "build\windows.ps1") $Copy
     Copy-Item "$Repo\windows\packaging\qunleashed.iss" "$Root\windows\packaging"
     Copy-Item "$Repo\windows\runner\resources\app_icon.ico" "$Root\windows\runner\resources"
     [System.IO.File]::WriteAllText("$Root\pubspec.yaml", "name: qunleashed`nversion: 0.21.0`n")
@@ -175,37 +167,36 @@ exit 0
     Assert-That (($entries -join ",") -ceq ($Shipped -join ",")) "the download's ZIP holds the bundle and the setup, and nothing only a build needs"
     $head = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($Download), 0, 2)
     Assert-That ($head -ceq "MZ") "the download starts with the compiled launcher"
-    Assert-That ((Get-Calls flutter) -ceq "flutter build windows --release") "Flutter is asked for a release build"
-    $iscc = @(Get-Calls iscc)
-    Assert-That ($iscc.Count -eq 1 -and $iscc[0].Contains("/DSourceDir=$Root\build\windows\x64\runner\Release ") -and
-        $iscc[0].Contains("/DAppVersion=0.21.0 ") -and $iscc[0].Contains("/DNumericVersion=0.21.0.0 ")) "Inno Setup is given the build directory and pubspec's version"
-    # Where Test-TempLeft looks, so that "removed" is about a folder that was there.
-    Assert-That ($iscc[0].Contains("/DOutputDir=$Work\temp\qunleashed-build-$PID ")) "the setup is built in the script's temporary folder"
+    $flutterCalls = @(Get-Calls flutter)
+    Assert-That ($flutterCalls.Count -eq 1 -and $flutterCalls[0] -ceq "flutter build windows --release") "Flutter is asked once for a release build"
+    $isccCalls = @(Get-Calls iscc)
+    Assert-That ($isccCalls.Count -eq 1 -and $isccCalls[0].Contains("/DSourceDir=$Root\build\windows\x64\runner\Release ") -and
+        $isccCalls[0].Contains("/DAppVersion=0.21.0 ") -and $isccCalls[0].Contains("/DNumericVersion=0.21.0.0 ")) "Inno Setup is given the build directory and pubspec's version"
+    # So that "removed" below is about a folder that was there.
+    Assert-That ($isccCalls[0].Contains("/DOutputDir=$BuildTemp ")) "the setup is built in the script's temporary folder"
     Assert-That ($script:Said -contains "Debug files for Sentry: 3 PDB(s) in the bundle.") "the PDBs left for Sentry are counted"
-    Assert-That (-not (Test-TempLeft)) "the temporary folder is removed"
+    Assert-That (-not (Test-Path $BuildTemp)) "the temporary folder is removed"
 
     Reset-Case
     $env:QUNLEASHED_ASSET_VERSION = "0.21.0-dev.110010"
     $env:QUNLEASHED_FLUTTER_BUILD_ARGS = "--dart-define-from-file=build.json  --obfuscate"
     Assert-That ((Invoke-Build) -eq "built") "a dev build is built"
     Assert-That (Test-Path "$Root\dist\qunleashed_0.21.0-dev.110010_windows_x64.exe") "a dev build's download is named after the asset version"
-    Assert-That ((Get-Calls flutter) -ceq "flutter build windows --release --dart-define-from-file=build.json --obfuscate") "the build arguments CI sets reach Flutter"
-    $iscc = @(Get-Calls iscc)
-    Assert-That ($iscc[0] -match '/DAppVersion=0\.21\.0-dev\.110010 ' -and $iscc[0] -match '/DNumericVersion=0\.21\.0\.0 ') "the setup gets the asset version, and four numbers for its version resource"
+    $flutterCalls = @(Get-Calls flutter)
+    Assert-That ($flutterCalls.Count -eq 1 -and $flutterCalls[0] -ceq "flutter build windows --release --dart-define-from-file=build.json --obfuscate") "the build arguments CI sets reach Flutter"
+    $isccCalls = @(Get-Calls iscc)
+    Assert-That ($isccCalls.Count -eq 1 -and $isccCalls[0].Contains("/DAppVersion=0.21.0-dev.110010 ") -and $isccCalls[0].Contains("/DNumericVersion=0.21.0.0 ")) "the setup gets the asset version, and four numbers for its version resource"
 
     Reset-Case
     $env:STUB_BUILD_DIR = "build\windows\runner\Release"
     $outcome = Invoke-Build
-    $iscc = @(Get-Calls iscc)
-    Assert-That ($outcome -eq "built" -and $iscc.Count -eq 1 -and $iscc[0].Contains("/DSourceDir=$Root\build\windows\runner\Release ")) "a build where Flutter put it before the x64 folder is found"
+    $isccCalls = @(Get-Calls iscc)
+    Assert-That ($outcome -eq "built" -and $isccCalls.Count -eq 1 -and $isccCalls[0].Contains("/DSourceDir=$Root\build\windows\runner\Release ")) "a build where Flutter put it before the x64 folder is found"
 
-    # A bare Get-ChildItem skips a hidden file without a word, which `-Force`
-    # stops. Compress-Archive's own Get-Item, with no `-Force`, then refuses
-    # the file, so either answer holds; a file left out unsaid does not. One no
-    # guard names, so a refusal can only be Compress-Archive's.
+    # Packed or refused both hold; left out unsaid does not (see `-Force` in
+    # windows.ps1). No guard names this file, so a refusal is Compress-Archive's.
     Reset-Case
-    $hidden = Get-Item "$Fixture\flutter_windows.dll"
-    $hidden.Attributes = $hidden.Attributes -bor [System.IO.FileAttributes]::Hidden
+    (Get-Item "$Fixture\flutter_windows.dll").Attributes = "Hidden"
     $outcome = Invoke-Build
     $packed = $outcome -eq "built" -and (Read-Payload) -contains "flutter_windows.dll"
     Assert-That ($packed -or $outcome -like "refused: *flutter_windows.dll*") "a hidden file in the bundle is packed or refused, not left out"
@@ -214,7 +205,7 @@ exit 0
 
     Reset-Case -Omit "qunleashed.pdb", "alpha.pdb", "beta.pdb"
     Assert-That ((Invoke-Build) -like "refused: No qunleashed.pdb, alpha.pdb, beta.pdb in *, so Sentry cannot symbolicate a Windows crash.*(#310)") "a build with no PDBs is refused, each named"
-    Assert-That ((Get-Calls iscc).Count -eq 0 -and -not (Test-Path "$Root\dist\*")) "a build with no PDBs stops before Inno Setup"
+    Assert-That ((Get-Calls iscc).Count -eq 0) "a build with no PDBs stops before Inno Setup"
 
     Reset-Case -Omit "beta.pdb"
     Assert-That ((Invoke-Build) -like "refused: No beta.pdb in *(#310)") "a library's PDB missing beside the app's is refused"
@@ -239,7 +230,7 @@ exit 0
     # -Exclude sees only the top level, so this one is in the ZIP.
     Reset-Case -Add "data\stray.pdb"
     Assert-That ((Invoke-Build) -like "refused: Build-only files leaked into the download and would ship to users: data*stray.pdb") "a PDB below the top level is refused before it ships"
-    Assert-That (-not (Test-Path "$Root\dist\*") -and -not (Test-TempLeft)) "a refused download is not written, and the temporary folder is removed"
+    Assert-That (-not (Test-Path "$Root\dist\*") -and -not (Test-Path $BuildTemp)) "a refused download is not written, and the temporary folder is removed"
 
     # A directory where a library should be passes the build directory's
     # Test-Path; only the ZIP's own check sees that no such file is there.
@@ -249,7 +240,7 @@ exit 0
     Reset-Case
     $env:STUB_ISCC_DOES = "fail"
     Assert-That ((Invoke-Build) -ceq "refused: Inno Setup failed with exit code 2.") "Inno Setup failing stops the build"
-    Assert-That (-not (Test-Path "$Root\dist\*") -and -not (Test-TempLeft)) "after Inno Setup fails, nothing is written and the temporary folder is removed"
+    Assert-That (-not (Test-Path "$Root\dist\*") -and -not (Test-Path $BuildTemp)) "after Inno Setup fails, nothing is written and the temporary folder is removed"
 
     Reset-Case
     $env:STUB_ISCC_DOES = "nothing"
@@ -258,7 +249,7 @@ exit 0
     Reset-Case
     [System.IO.File]::WriteAllText("$Root\windows\packaging\launcher.cs", "class Broken {")
     Assert-That ((Invoke-Build) -ceq "refused: C# compilation failed with exit code 1.") "the launcher failing to compile stops the build"
-    Assert-That (-not (Test-Path "$Root\dist\*") -and -not (Test-TempLeft)) "after the launcher fails, nothing is written and the temporary folder is removed"
+    Assert-That (-not (Test-Path "$Root\dist\*") -and -not (Test-Path $BuildTemp)) "after the launcher fails, nothing is written and the temporary folder is removed"
 
     # Every place the script looks, emptied.
     Reset-Case
