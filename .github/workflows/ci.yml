@@ -392,3 +392,10 @@ jobs:
       - name: Test the version the build script reads
         shell: pwsh
         run: ./.github/scripts/windows_version_test.ps1
+
+      # The step above stops windows.ps1 at its Flutter check. This runs it to
+      # the end with a stand-in Flutter and Inno Setup, so its checks on the
+      # build run before a release does (#858).
+      - name: Test the build script past its Flutter call
+        shell: pwsh
+        run: ./.github/scripts/windows_build_test.ps1

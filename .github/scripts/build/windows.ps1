@@ -38,11 +38,10 @@ if (-not (Test-Path $FlutterBin)) {
     throw "Flutter executable not found: $FlutterBin"
 }
 
-# None of the guards below has a test, unlike their Linux twins in
-# `check_linux_abi.sh`. `windows_version_test.ps1` runs this script on ci.yml's
-# Windows runner, but stops it at the Flutter check above: reaching these would
-# take a stand-in Flutter that leaves a build directory behind, which nobody has
-# written yet (#340). Until then a change to one is first run by a release build.
+# `windows_build_test.ps1` runs this script to the end on ci.yml's Windows
+# runner, with a stand-in Flutter and Inno Setup, and drives each guard below
+# (#858). It cannot reach Flutter or csc.exe being absent, csc failing, or the
+# older build directory.
 
 # The libraries the build has to give, read off `native.dart` and counted
 # against the calls in it, for the reasons `check_linux_abi.sh` gives.
