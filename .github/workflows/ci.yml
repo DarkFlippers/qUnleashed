@@ -375,9 +375,10 @@ jobs:
 
   # What nothing on the other runners can check. Every start of the Windows
   # download goes through the launcher, installs and updates included, and it is
-  # C# that Windows' own compiler builds.
+  # C# that Windows' own compiler builds. The script that builds the download
+  # is PowerShell that reads Windows paths and runs csc.exe.
   scripts-windows:
-    name: Test the Windows build's launcher and version
+    name: Test the Windows build script and its launcher
     runs-on: windows-latest
     timeout-minutes: 10
 
@@ -392,3 +393,22 @@ jobs:
       - name: Test the version the build script reads
         shell: pwsh
         run: ./.github/scripts/windows_version_test.ps1
+
+      # The next step has the real ISCC check each call windows.ps1 makes to
+      # Inno Setup. Taken or installed as in auto-release.yml.
+      - name: Set up Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw "choco install innosetup failed with $LASTEXITCODE" }
+          }
+          if (-not (Test-Path $iscc)) { throw "No ISCC.exe at $iscc after installing Inno Setup" }
+          "ISCC_PATH=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      # The version test stops windows.ps1 where it looks for Flutter. This
+      # one runs it to the end (#858).
+      - name: Test the build script past its Flutter call
+        shell: pwsh
+        run: ./.github/scripts/windows_build_test.ps1

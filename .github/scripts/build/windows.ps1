@@ -38,11 +38,11 @@ if (-not (Test-Path $FlutterBin)) {
     throw "Flutter executable not found: $FlutterBin"
 }
 
-# None of the guards below has a test, unlike their Linux twins in
-# `check_linux_abi.sh`. `windows_version_test.ps1` runs this script on ci.yml's
-# Windows runner, but stops it at the Flutter check above: reaching these would
-# take a stand-in Flutter that leaves a build directory behind, which nobody has
-# written yet (#340). Until then a change to one is first run by a release build.
+# `windows_build_test.ps1` runs this script to the end on ci.yml's Windows
+# runner, with a stand-in Flutter and an Inno Setup the real ISCC checks,
+# and drives each guard below but csc.exe being absent (#858). Of the two
+# Flutter checks above, `windows_version_test.ps1` stops at the second; the
+# lookup on PATH has no test.
 
 # The libraries the build has to give, read off `native.dart` and counted
 # against the calls in it, for the reasons `check_linux_abi.sh` gives.
@@ -139,12 +139,16 @@ Write-Host "Debug files for Sentry: $PdbCount PDB(s) in the bundle."
 Write-Host "Native libraries in the bundle, each with its PDB: $($FfiLibraries -join ', ')."
 
 # From here on, the one download: `windows/packaging/launcher.cs`, then a
-# marker, then a ZIP of the bundle with the Inno setup beside it as setup.exe.
+# marker, then a ZIP of the bundle with the Inno setup beside it.
 # Started with the setup's switches it runs that setup, and otherwise the app -
 # see the launcher's header and ADR 0018. The setup goes in first because the
 # ZIP carries it.
 $TempDir = Join-Path ([System.IO.Path]::GetTempPath()) "$AppName-build-$PID"
-$SetupName = "setup"
+# Not "setup": Windows' application compatibility shims every setup.exe to
+# load DLLs such as version.dll unsafely, as Inno Setup warns (#863).
+# launcher.cs and the app's WindowsSetupController use it too, and
+# test/windows_setup_controller_test.dart reads this line to hold them to it.
+$SetupName = "qunleashed_setup"
 $SetupExe = Join-Path $TempDir "$SetupName.exe"
 $PayloadZip = Join-Path $TempDir "payload.zip"
 $VersionSource = Join-Path $TempDir "version.cs"
@@ -207,19 +211,37 @@ try {
     # The upload step runs after this script and reads the directory, not the
     # archive, so excluding them here costs nothing. The libraries and export
     # files are for the linker, and nothing loads them. qunleashed.iss
-    # excludes the same three.
+    # excludes the same three, at every depth.
     #
-    # `-Exclude` has to go on `Get-ChildItem`: `Compress-Archive` has no
-    # exclusion of its own. Top-level entries are what the old `"*"` glob
-    # passed too, and directories still go in whole.
-    #
-    # `-Force` so a hidden or system file still goes in. Neither the old
-    # `"$BuildDir\*"` glob nor a bare `Get-ChildItem` sees one, and a file
-    # silently absent from the shipped ZIP is the same class of fault as a file
-    # silently present in it. Today's bundle has none either way.
+    # Entries are named with `/`, and each folder has one of its own, so an
+    # empty one reaches the download too. Every listing has `-Force`, so a
+    # hidden or system file goes in like any other: one silently absent from
+    # the shipped ZIP is the same class of fault as one silently present in
+    # it. Compress-Archive lists and reads without `-Force`, so the ZIP is
+    # written here (#864).
     $BuildOnly = @("*.pdb", "*.lib", "*.exp")
-    $BundleEntries = @(Get-ChildItem -Path $BuildDir -Exclude $BuildOnly -Force | ForEach-Object { $_.FullName })
-    Compress-Archive -Path ($BundleEntries + $SetupExe) -DestinationPath $PayloadZip -CompressionLevel Optimal -Force
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    function Add-ToPayload($Zip, $Item, [string]$Name) {
+        if ($Item.PSIsContainer) {
+            $null = $Zip.CreateEntry("$Name/")
+            foreach ($child in Get-ChildItem -LiteralPath $Item.FullName -Force) {
+                Add-ToPayload $Zip $child "$Name/$($child.Name)"
+            }
+        }
+        else {
+            $null = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                $Zip, $Item.FullName, $Name, [System.IO.Compression.CompressionLevel]::Optimal)
+        }
+    }
+    $payload = [System.IO.Compression.ZipFile]::Open($PayloadZip, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($item in @(Get-ChildItem -Path $BuildDir -Exclude $BuildOnly -Force) + @(Get-Item -LiteralPath $SetupExe)) {
+            Add-ToPayload $payload $item $item.Name
+        }
+    }
+    finally {
+        $payload.Dispose()
+    }
 
     # The exclusion above is the only thing standing between a debug file and
     # a user, so it is asserted rather than trusted: a PDB nested inside a
@@ -227,7 +249,6 @@ try {
     # And the app, its libraries and the setup have to be at the top: the
     # launcher looks for the app and the setup there, and the app opens its
     # libraries from beside itself.
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [System.IO.Compression.ZipFile]::OpenRead($PayloadZip)
     try {
         # `@(...)` because member enumeration over a one-entry collection
@@ -241,6 +262,13 @@ try {
     $leaked = @($BuildOnly | ForEach-Object { $entries -like $_ })
     if ($leaked) {
         throw "Build-only files leaked into the download and would ship to users: $($leaked -join ', ')"
+    }
+    # A name twice is a stale file left in the build directory, an old setup
+    # say, beside the one this run made: the launcher's setup lookup takes the
+    # first, and its unpacking writes one over the other.
+    $twice = @($entries | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+    if ($twice) {
+        throw "The download's ZIP has $($twice -join ', ') more than once. Is a stale copy left in ${BuildDir}?"
     }
     foreach ($required in @("$AppName.exe", "$SetupName.exe") + $ExpectedDlls) {
         if ($entries -notcontains $required) {

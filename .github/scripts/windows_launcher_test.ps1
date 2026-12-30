@@ -73,7 +73,8 @@ function Add-Taken([string]$Name) {
 }
 
 try {
-    # A folder with no file of its own is an entry of its own in the ZIP.
+    # A folder with no file of its own, which has an entry of its own in the
+    # ZIP like every folder.
     New-Item -ItemType Directory -Path "$Work\app\data\packages\deep", "$Work\temp" | Out-Null
 
     # Stands in for the app: exits with 0 when the two files it needs are as
@@ -109,7 +110,16 @@ internal static class App
     [System.IO.File]::WriteAllText("$Work\app\empty.txt", "")
     [System.IO.File]::WriteAllText("$Work\app\one_tool.dll", "for one tool")
 
-    Compress-Archive -Path "$Work\app\*" -DestinationPath "$Work\payload.zip"
+    # Written as windows.ps1 writes the download's: names with `/`, and an
+    # entry for each folder.
+    $zip = [System.IO.Compression.ZipFile]::Open("$Work\payload.zip", "Create")
+    foreach ($name in Get-ChildItem -LiteralPath "$Work\app" -Recurse -Force -Name) {
+        $path = Join-Path "$Work\app" $name
+        $entry = $name -replace '\\', '/'
+        if (Test-Path -LiteralPath $path -PathType Container) { $null = $zip.CreateEntry("$entry/") }
+        else { $null = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $path, $entry) }
+    }
+    $zip.Dispose()
     Invoke-Csc /target:winexe "/out:$Work\stub.exe" /reference:System.IO.Compression.dll `
         /reference:System.IO.Compression.FileSystem.dll $Launcher
     New-Download "$Work\download.exe"
