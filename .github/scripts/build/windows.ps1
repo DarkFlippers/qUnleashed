@@ -101,15 +101,15 @@ if ([string]::IsNullOrWhiteSpace($BuildDir)) {
 # `/Zi`: the linker writes a PDB from `/DEBUG` alone, with no source lines in it.
 $ExpectedPdbs = @("$AppName.pdb") + @($FfiLibraries | ForEach-Object { "$_.pdb" })
 # The DLLs first, by a separate check, because they reach this directory by a
-# different route than their PDBs: the DLLs via the POST_BUILD
-# `copy_if_different` in `windows/runner/CMakeLists.txt`, the PDBs via
-# `CMAKE_PDB_OUTPUT_DIRECTORY`. Break the copy and the PDB check below still
+# different route than their PDBs: the DLLs via the install step's loop over
+# the `lib/modules/cpp` targets in `windows/CMakeLists.txt`, the PDBs via
+# `CMAKE_PDB_OUTPUT_DIRECTORY`. Break the loop and the PDB check below still
 # passes on every file while the libraries themselves are gone. That is #338 on
 # the other platform.
 $ExpectedDlls = @($FfiLibraries | ForEach-Object { "$_.dll" })
 $MissingDlls = $ExpectedDlls | Where-Object { -not (Test-Path (Join-Path $BuildDir $_)) }
 if ($MissingDlls) {
-    throw "No $($MissingDlls -join ', ') in $BuildDir, so the app cannot load them. Check the POST_BUILD copy in windows/runner/CMakeLists.txt. (#338)"
+    throw "No $($MissingDlls -join ', ') in $BuildDir, so the app cannot load them. Check the loop over the lib/modules/cpp targets in windows/CMakeLists.txt. (#338)"
 }
 
 # The MSVC runtime, which `include(InstallRequiredSystemLibraries)` in

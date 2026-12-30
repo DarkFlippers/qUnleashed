@@ -101,7 +101,7 @@ the CMake and the podspec, renames its symbols and says why.
 
 ## Build wiring (all platforms)
 `lib/modules/cpp/CMakeLists.txt` builds this library and the others beside it.
-Windows/Linux runner CMake `add_subdirectory` it (and bundle them); Android's gradle `externalNativeBuild` points at it.
+The Windows/Linux top-level `CMakeLists.txt` `add_subdirectory` it and bundles them; Android's gradle `externalNativeBuild` points at it.
 Apple (macOS/iOS) uses a development **CocoaPods pod** in `apple/`
 (`qunleashed_hardnested.podspec` + `qunleashed_hardnested_unity.c` - a forwarder
 that `#include`s the shared sources into one TU, with `hn_namespace.h`

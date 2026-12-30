@@ -83,12 +83,16 @@ void main() {
         if (RegExp(pattern).firstMatch(line) case final match?) match.group(1)!,
     ];
 
+    String uncommented(String path) => File(path)
+        .readAsStringSync()
+        // An entry that is commented out is not there.
+        .replaceAll(RegExp('[ \t]*#.*'), '');
+
     Set<String> named(String path, String within, String name) {
-      final text = File(path)
-          .readAsStringSync()
-          // An entry that is commented out is not there.
-          .replaceAll(RegExp('[ \t]*#.*'), '');
-      final block = RegExp(within, multiLine: true).allMatches(text);
+      final block = RegExp(
+        within,
+        multiLine: true,
+      ).allMatches(uncommented(path));
       return {
         for (final found in block)
           for (final match in RegExp(name).allMatches(found.group(0)!))
@@ -183,19 +187,39 @@ void main() {
       });
     }
 
-    for (final (platform, bundled) in [
-      ('linux', r'^set\(QUNLEASHED_FFI_LIBRARIES[^)]*\)'),
-      ('windows', r'-E copy_if_different[^)]*\)'),
-    ]) {
+    for (final platform in ['linux', 'windows']) {
+      final project = '$platform/CMakeLists.txt';
       final runner = '$platform/runner/CMakeLists.txt';
       test('are all built before the $platform app, and bundled with it', () {
+        // One loop, whose header names them all...
+        final loops = RegExp(
+          r'^foreach\(ffi_target\s([^)]*)\)([\s\S]*?)^endforeach\(\)',
+          multiLine: true,
+        ).allMatches(uncommented(project)).toList();
         expect(
-          named(runner, r'^add_dependencies\(.*\)$', r' (qunleashed_\w+)\)'),
-          unorderedEquals(opened),
+          loops,
+          hasLength(1),
+          reason: 'one foreach(ffi_target ...) loop in $project',
+        );
+        final [names, body] = loops.single.groups([1, 2]);
+        expect(names!.trim().split(RegExp(r'\s+')), unorderedEquals(opened));
+        // ...and whose body does exactly these two things with each name.
+        // `DESTINATION` matters: outside `lib/` on Linux, or anywhere but
+        // beside the executable on Windows, the app does not find them.
+        expect(
+          body!.trim().replaceAll(RegExp(r'\s+'), ' '),
+          r'add_dependencies(${BINARY_NAME} ${ffi_target}) '
+          r'install(FILES "$<TARGET_FILE:${ffi_target}>" '
+          r'DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)',
         );
         expect(
-          named(runner, bundled, r'\$<TARGET_FILE:(\w+)>'),
-          unorderedEquals(opened),
+          RegExp(r'qunleashed_\w+|lib/modules/cpp')
+              .allMatches(uncommented(runner))
+              .map((match) => match[0]),
+          isEmpty,
+          reason:
+              '$runner must not add or name them: $project adds them, makes '
+              'the app depend on them and installs them (#342).',
         );
       });
     }
