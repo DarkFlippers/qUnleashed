@@ -7575,15 +7575,6 @@
       }
     }
   },
-  "seedSkippedLines": "{count, plural, one{{count} нататка да гэтага захопу} few{{count} нататкі да гэтага захопу} many{{count} нататак да гэтага захопу} other{{count} нататкі да гэтага захопу}}",
-  "@seedSkippedLines": {
-    "description": "How many remarks the parser made about the capture file - a line it could not read, a hop it dropped for repeating the one before it, or a count that disagrees with the file.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "seedLoading": "Чытанне захопу…",
   "@seedLoading": {
     "description": "Shown while a capture file is read off the device."
