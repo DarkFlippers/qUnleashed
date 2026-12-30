@@ -42,4 +42,4 @@
 - Tools: **MIFARE key recovery no longer loses the real key when nested samples fit several** (by @mishamyte | PR #833 | Closes #832, #272)
 - Tools: **Seed recovery says what is wrong with a capture file, in the app's language** (by @mishamyte | PR #842 | Closes #293)
 - Files: **An upload on Android names the chosen files it could not read** (by @mishamyte | PR #860 | Closes #354)
-- Apps: **The busy dialog's Remote control button works also when the Flipper reconnects or the screen turns while it is open** (by @mishamyte | PR #862)
+- Apps: **Run and the busy dialog's Remote control button work also when the Flipper reconnects or the screen turns** (by @mishamyte | PR #869 | Fixes #866)
