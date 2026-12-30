@@ -515,9 +515,8 @@ flutter run --dart-define-from-file=dart-defines.local.json
 ```
 
 `dart-defines.local.json` is gitignored; the `.example.` file beside it is not,
-so never put a real value in the template. It is one of five gitignored
-local-config files a fresh clone needs, and the only one that fails silently;
-#284 is giving all five one document and a stub script.
+so never put a real value in the template. [`local-config.md`](local-config.md)
+lists the other local files a clone lacks.
 
 | Key | What it is | Where it comes from |
 |---|---|---|

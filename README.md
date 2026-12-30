@@ -114,6 +114,30 @@ qUnleashed keeps the familiar companion-app workflows from the original Flipper 
 - **Pulse Plotter.** Visualize raw Sub-GHz/Infrared/RFID pulse captures with zooming, histograms and slicing helpers — open captures right from the archive.
 - **Saved Locations.** Parses synced archive files for latitude/longitude metadata, shows them as pins on an interactive map with the current phone position, distance, bearing and walking time, and links each pin back to the saved Flipper file.
 
+## Building from source
+
+You need the Flutter version that
+[`setup-flutter`](.github/actions/setup-flutter/action.yml) pins for CI, and no
+key or account of ours: the script writes placeholders for the files that hold
+them. For a real iPhone, Xcode needs an Apple account of your own.
+
+```bash
+git clone --recurse-submodules https://github.com/DarkFlippers/qUnleashed.git
+cd qUnleashed
+.github/scripts/stub_local_config.sh   # in Git Bash on Windows
+flutter run
+```
+
+To build for a desktop, install what its libraries need first:
+
+| | |
+|---|---|
+| macOS | `brew install automake libtool` |
+| Ubuntu, Debian | `sudo apt install clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libayatana-appindicator3-dev libcurl4-openssl-dev` |
+
+[`docs/local-config.md`](docs/local-config.md) lists those files, what the app
+does without the real ones, and what to do when CI finds a secret in a commit.
+
 ## Translations
 
 The app is translated on Crowdin. **Do not edit `translations/app_*.arb` by hand** — English is the only exception, because it is the source every other language is translated from.
