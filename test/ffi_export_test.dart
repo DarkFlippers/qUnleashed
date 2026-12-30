@@ -83,12 +83,16 @@ void main() {
         if (RegExp(pattern).firstMatch(line) case final match?) match.group(1)!,
     ];
 
+    String uncommented(String path) => File(path)
+        .readAsStringSync()
+        // An entry that is commented out is not there.
+        .replaceAll(RegExp('[ \t]*#.*'), '');
+
     Set<String> named(String path, String within, String name) {
-      final text = File(path)
-          .readAsStringSync()
-          // An entry that is commented out is not there.
-          .replaceAll(RegExp('[ \t]*#.*'), '');
-      final block = RegExp(within, multiLine: true).allMatches(text);
+      final block = RegExp(
+        within,
+        multiLine: true,
+      ).allMatches(uncommented(path));
       return {
         for (final found in block)
           for (final match in RegExp(name).allMatches(found.group(0)!))
@@ -187,28 +191,36 @@ void main() {
       final project = '$platform/CMakeLists.txt';
       final runner = '$platform/runner/CMakeLists.txt';
       test('are all built before the $platform app, and bundled with it', () {
-        // One loop names them all...
-        const loop = r'^foreach\(ffi_target [^)]*\)[\s\S]*?^endforeach\(\)';
+        // One loop, whose header names them all...
+        final loops = RegExp(
+          r'^foreach\(ffi_target\s([^)]*)\)([\s\S]*?)'
+          r'^endforeach\((?:ffi_target)?\)',
+          multiLine: true,
+        ).allMatches(uncommented(project)).toList();
         expect(
-          named(project, loop, r'(qunleashed_\w+)'),
-          unorderedEquals(opened),
+          loops,
+          hasLength(1),
+          reason: 'one foreach(ffi_target ...) loop in $project',
         );
-        // ...and does both jobs for each name.
-        const each = [
-          r'add_dependencies(${BINARY_NAME} ${ffi_target})',
-          r'install(FILES "$<TARGET_FILE:${ffi_target}>"',
-        ];
+        final [names, body] = loops.single.groups([1, 2]);
+        expect(names!.trim().split(RegExp(r'\s+')), unorderedEquals(opened));
+        // ...and whose body does exactly these two things with each name.
+        // `DESTINATION` matters: outside `lib/` on Linux, or anywhere but
+        // beside the executable on Windows, the app does not find them.
         expect(
-          named(project, loop, '(${each.map(RegExp.escape).join('|')})'),
-          unorderedEquals(each),
+          body!.trim().replaceAll(RegExp(r'\s+'), ' '),
+          r'add_dependencies(${BINARY_NAME} ${ffi_target}) '
+          r'install(FILES "$<TARGET_FILE:${ffi_target}>" '
+          r'DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)',
         );
         expect(
           named(runner, r'[\s\S]+', r'(qunleashed_\w+)'),
           isEmpty,
           reason:
-              '$runner defines these libraries and must not name them. A '
-              'second list there is how they used to reach the install step, '
-              'through a variable a generated file cleared (#338, #342).',
+              '$runner only defines these libraries, through add_subdirectory, '
+              'and must not name them: the loop in $project makes the app '
+              'depend on each and installs it. A list in $runner is the '
+              'second route #342 removed (#338).',
         );
       });
     }

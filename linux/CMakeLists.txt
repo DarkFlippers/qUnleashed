@@ -167,10 +167,12 @@ endforeach(bundled_library)
 # The `lib/modules/cpp` libraries, which `runner/CMakeLists.txt` defines. They
 # are not Flutter plugins, so the list above does not have them, and they are
 # named here by target rather than carried up in a variable: a generator
-# expression finds a target in any directory. They used to travel up in
-# `PLUGIN_BUNDLED_LIBRARIES`, which `generated_plugins.cmake` clears after the
-# runner has run, so no Linux release before 0.17.0 carried them (#338). With
-# no variable there is nothing for a generated file to clear (#342).
+# expression finds a target in any directory. They used to travel up in a
+# variable: first `PLUGIN_BUNDLED_LIBRARIES`, which `generated_plugins.cmake`
+# clears after the runner has run, so no Linux release before 0.17.0 carried
+# them (#338); then `QUNLEASHED_FFI_LIBRARIES`, the same hop under a name
+# nothing happened to clear (#330). With no variable there is nothing for a
+# generated file to clear (#342).
 #
 # FILES, not TARGETS: `install(TARGETS)` would rewrite their RPATH to
 # `CMAKE_INSTALL_RPATH`, which they do not need. FILES copies them as built.
