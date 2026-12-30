@@ -102,7 +102,7 @@ Future<void> launchApp(
     }
     QNotification.showOn(
       navigator.overlay!,
-      message: l10n.appOpenFailed('$e'),
+      message: navigator.context.l10n.appOpenFailed('$e'),
       type: QNotificationType.error,
     );
   } finally {

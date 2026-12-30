@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/dialogs/action.dart';
 import 'package:qunleashed/components/navigation.dart';
 import 'package:qunleashed/pages/apps/actions.dart';
+import 'package:qunleashed/pages/apps/manager/widgets/app_action.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 
 import 'fake_app_client.dart';
@@ -130,6 +131,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(failure, findsOneWidget);
+      expect(anyFailure, findsOneWidget);
     });
   });
 
@@ -180,7 +182,54 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(failure, findsOneWidget);
+      expect(anyFailure, findsOneWidget);
     });
+  });
+
+  // The app manager and its installer launch from their app's action sheet,
+  // which closes itself before the launch starts. The page that asked is then
+  // the one under the sheet; started the other way round, it would be the
+  // sheet, closed by the time the Flipper answers, and the remote control
+  // would never open.
+  testWidgets("opens the remote control from an app's action sheet", (
+    tester,
+  ) async {
+    final answer = Completer<void>();
+    await pumpFresh(
+      tester,
+      home: Scaffold(
+        body: Builder(
+          builder: (page) => ElevatedButton(
+            onPressed: () => AppActionSheet.show(
+              page,
+              icon: const SizedBox(),
+              title: 'Weather',
+              subtitle: '',
+              details: const SizedBox(),
+              actions: (_) => [
+                AppActionEntry(
+                  label: 'open',
+                  icon: Icons.play_arrow_rounded,
+                  color: Colors.green,
+                  onTap: () =>
+                      launchApp(page, () => answer.future, target: 'weather'),
+                ),
+              ],
+            ),
+            child: const Text('actions'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    answer.complete();
+    await tester.pumpAndSettle();
+
+    expect(remoteControl, findsOneWidget);
   });
 
   group("the busy dialog's Remote control button", () {
