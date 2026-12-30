@@ -44,3 +44,4 @@
 - Files: **An upload on Android names the chosen files it could not read** (by @mishamyte | PR #860 | Closes #354)
 - Files: **Files with the same name in one upload all arrive, with a number added to the name of each after the first** (by @mishamyte | PR #869 | Closes #861)
 - Fixed: **On Windows and Linux, the app says "Connection Lost" when the Flipper is lost in the background** (by @mishamyte | PR #862 | Closes #447, #865)
+- Apps: **Opening an app and the busy dialog's Remote control button work also when the Flipper reconnects or the screen turns meanwhile** (by @mishamyte | PR #874 | Fixes #866)
