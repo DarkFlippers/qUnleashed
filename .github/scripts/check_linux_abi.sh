@@ -42,8 +42,8 @@
 # The release build compiles with `-g` (linux/CMakeLists.txt). build/linux.sh
 # packages a stripped copy and leaves the bundle the Sentry upload reads as
 # the build left it. Its checks on both are here, where this file's suite
-# drives them, and not in that script, which gets past its Flutter build only
-# at a release (#340).
+# drives each one against fixtures; build_linux_test.sh runs that script to
+# the end to see it call them (#340).
 #
 # `--check-debug-info` asserts the bundle has the app and every library
 # `lib/services/native.dart` opens, and that each carries DWARF (#310, #338).
