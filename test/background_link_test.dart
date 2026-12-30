@@ -860,6 +860,7 @@ void main() {
 
   group('the "Connection Lost" notification', () {
     const channel = MethodChannel('dexterous.com/flutter/local_notifications');
+    const window = MethodChannel('window_manager');
     late List<MethodCall> calls;
     late ConnectionNotificationService service;
 
@@ -879,10 +880,12 @@ void main() {
     /// `testWidgets`: the notification waits two seconds of it.
     ///
     /// [permissions] defaults to one that knows nothing, which lets every post
-    /// through.
+    /// through. [windowFocused], when given, makes it a computer, whose window
+    /// has the focus or not.
     Future<void> connected(
       WidgetTester tester, {
       bool isIOS = false,
+      bool? windowFocused,
       AppLifecycleState app = AppLifecycleState.paused,
       bool before = false,
       PermissionCenter? permissions,
@@ -901,9 +904,20 @@ void main() {
       AndroidFlutterLocalNotificationsPlugin.registerWith();
       await NotificationCenter.instance.initialize(requestPermissions: false);
 
+      if (windowFocused != null) {
+        messenger.setMockMethodCallHandler(
+          window,
+          (call) async => call.method == 'isFocused' ? windowFocused : null,
+        );
+        addTearDown(() => messenger.setMockMethodCallHandler(window, null));
+      }
+
       links = LinkService.forTest(client);
       if (before) client.sessions = [held(flipper)];
-      service = ConnectionNotificationService.forTest(isIOS: isIOS);
+      service = ConnectionNotificationService.forTest(
+        isIOS: isIOS,
+        isDesktop: windowFocused != null,
+      );
       await service.start(
         client,
         permissions: permissions ?? PermissionCenter(),
@@ -915,11 +929,13 @@ void main() {
     }
 
     /// Lets everything run out, so that no timer is left for the test binding
-    /// to complain about.
+    /// to complain about. Unless a case made the plugin fail, nothing may have
+    /// been recorded.
     Future<void> end(WidgetTester tester) async {
       service.stop();
       links.dispose();
       await tester.pump(const Duration(seconds: 1));
+      if (failing == null) expect(failures, isEmpty);
     }
 
     testWidgets('is not sent while the app is getting the link back', (
@@ -1072,6 +1088,41 @@ void main() {
       await end(tester);
     });
 
+    // On a computer the app stays open, and what the user looks at is the
+    // window that has the focus. Windows and Linux post only since #865.
+    testWidgets('is not sent on a computer while its window has the focus', (
+      tester,
+    ) async {
+      await connected(
+        tester,
+        windowFocused: true,
+        app: AppLifecycleState.resumed,
+      );
+
+      client.gone();
+      await tester.pump(const Duration(seconds: 3));
+
+      expect(bodies(), isEmpty);
+      await end(tester);
+    });
+
+    testWidgets('is sent on a computer once another window has the focus', (
+      tester,
+    ) async {
+      await connected(
+        tester,
+        windowFocused: true,
+        app: AppLifecycleState.resumed,
+      );
+      service.onWindowBlur();
+
+      client.gone();
+      await tester.pump(const Duration(seconds: 3));
+
+      expect(bodies(), ['Lost connection to b1']);
+      await end(tester);
+    });
+
     // iOS suspends the app seconds after the drop, so what is not said then is
     // not said.
     testWidgets('does not wait for the attempt on iOS', (tester) async {
@@ -1116,8 +1167,8 @@ void main() {
         final permissions = PermissionCenter()
           ..record(AppPermission.pushNotifications, PermissionOutcome.denied);
         await permissions.dismiss(AppPermission.pushNotifications);
-        // Without this, the case is the one above and no longer tells
-        // `isDenied` from `shouldNotice`.
+        // If the dismissal had not taken, the case would be the one above and
+        // no longer tell `isDenied` from `shouldNotice`.
         expect(
           permissions.shouldNotice(AppPermission.pushNotifications),
           isFalse,

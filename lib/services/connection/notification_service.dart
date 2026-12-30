@@ -21,7 +21,10 @@ import 'link_service.dart';
 /// back, and one that comes back is nothing to report (#805). iOS is the
 /// exception, and [_onState] says why. What the app does after that, waiting
 /// for the Flipper to come in range, can take any time, so the notification
-/// does not wait for it and is taken down again when the link is up.
+/// does not wait for it and is taken down again when the link is up. Windows
+/// keeps it in the Action Center all the same: cancelling there removes a
+/// notification only for an app with a package identity, and the installed
+/// app has none.
 class ConnectionNotificationService
     with WidgetsBindingObserver, WindowListener {
   static final ConnectionNotificationService instance =
@@ -36,15 +39,17 @@ class ConnectionNotificationService
        _isIOS = isIOS ?? Platform.isIOS,
        _pushRuns = pushRuns ?? PushService.isSupported;
 
-  /// A service of its own that takes this machine for a phone, where push
-  /// runs and brings [NotificationCenter] up.
+  /// A service of its own, on a phone unless [isDesktop], where push runs: it
+  /// leaves [NotificationCenter] alone, so a test brings it up itself.
   @visibleForTesting
-  factory ConnectionNotificationService.forTest({bool isIOS = false}) =>
-      ConnectionNotificationService._(
-        isDesktop: false,
-        isIOS: isIOS,
-        pushRuns: true,
-      );
+  factory ConnectionNotificationService.forTest({
+    bool isIOS = false,
+    bool isDesktop = false,
+  }) => ConnectionNotificationService._(
+    isDesktop: isDesktop,
+    isIOS: isIOS,
+    pushRuns: true,
+  );
 
   static const int _notificationId = 2001;
   static const _channelId = 'connection_errors';
@@ -132,10 +137,9 @@ class ConnectionNotificationService
     // Where push runs, `PushService.start` brings the center up, and it has to
     // be the one: it passes the tap handler, and the center keeps the settings
     // of its first caller only. It gets there only once Firebase is up, so
-    // where Firebase fails first, as on a checkout without secrets, nobody
-    // does. Where push does not run, on Windows and Linux, nothing else does,
-    // and without this every post stops at `isReady` without a word. #865. A
-    // throw here reaches bootstrap's `guarded`.
+    // where Firebase fails, as on a checkout without secrets, nothing brings
+    // the center up and nothing is posted. Where push does not run, on Windows
+    // and Linux, this does. #865. A throw here reaches bootstrap's `guarded`.
     if (!_pushRuns) {
       await NotificationCenter.instance.initialize();
     }

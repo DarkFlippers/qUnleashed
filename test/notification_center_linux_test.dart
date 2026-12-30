@@ -25,5 +25,5 @@ void main() {
 /// What the Linux plugin inherits from the platform interface and does not
 /// override, `getNotificationAppLaunchDetails` among it, which throws
 /// `UnimplementedError`. The real plugin cannot stand in: constructing it
-/// loads `libc.so.6`, which a Windows host does not have.
+/// loads `libc.so.6`, which only a Linux host has.
 class _LikeLinux extends FlutterLocalNotificationsPlatform {}

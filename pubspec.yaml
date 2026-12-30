@@ -170,10 +170,10 @@ dependencies:
   # and `requestPermissions`. On Android 14+ the plugin's PendingIntents now
   # deny background activity launches as their creator; a tap in the shade is
   # sent by System UI, so it still opens MainActivity. On Windows the plugin
-  # no longer opens its DLL when it registers, only in `initialize`, which the
-  # connection notifier calls when it starts on Windows and Linux, where push
-  # does not run (#865). The fixes are in scheduled notifications, tag-based
-  # cancel and provisional iOS permission, none of which this app uses.
+  # no longer opens its DLL when it registers, only in `initialize`, which
+  # `NotificationCenter` calls there when the connection notifier starts
+  # (#865). The fixes are in scheduled notifications, tag-based cancel and
+  # provisional iOS permission, none of which this app uses.
   #
   # What it does carry in: `flutter_local_notifications_web`, whose service
   # worker is bundled into every artifact, because Flutter's asset bundler is

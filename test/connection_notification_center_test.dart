@@ -1,6 +1,6 @@
 // Who brings the notification plugin up for "Connection Lost". Where
-// `PushService.start` runs, it does. Where it does not, on Windows and Linux,
-// nothing did, and the notification never showed there. #865.
+// `PushService.start` runs, it does; where it does not, on Windows and Linux,
+// the notifier does. #865.
 //
 // A file of its own, with one case: `NotificationCenter` is a singleton for
 // the life of the process that nothing can take down again, the "Connection
