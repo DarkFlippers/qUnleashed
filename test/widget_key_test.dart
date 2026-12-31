@@ -116,4 +116,16 @@ void main() {
       );
     }
   });
+
+  // Seen on Android 16: with an immutable intent the confirmation came without
+  // the widget's id, and the pinned widget asked for a key.
+  test('Android can write the new widget into the pin confirmation', () {
+    final channel = File(
+      'android/app/src/main/kotlin/com/darkflippers/qunleashed/widget/'
+      'HomeWidgetChannel.kt',
+    ).readAsStringSync();
+
+    expect(channel, contains('PendingIntent.FLAG_MUTABLE'));
+    expect(channel, isNot(contains('FLAG_IMMUTABLE')));
+  });
 }

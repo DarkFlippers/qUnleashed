@@ -47,3 +47,4 @@
 - Fixed: **On Windows and Linux, the app says "Connection Lost" when the Flipper is lost in the background** (by @mishamyte | PR #862 | Closes #447, #865)
 - Apps: **Opening an app and the busy dialog's Remote control button work also when the Flipper reconnects or the screen turns meanwhile** (by @mishamyte | PR #874 | Fixes #866)
 - Fixed: **On Windows, the setup inside the download is no longer named setup.exe, a name Windows loads DLLs for unsafely** (by @mishamyte | PR #859 | Fixes #863)
+- Fixed: **On Android, a widget added from a file's menu gets that file, instead of asking to choose a key** (by @mishamyte | PR #879)

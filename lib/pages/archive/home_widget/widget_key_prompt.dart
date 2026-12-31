@@ -1,16 +1,16 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../../components/archive/category.dart';
 import '../../../components/archive/ir_buttons.dart';
 import '../../../components/archive/models/key.dart';
 import '../../../components/archive/parser.dart';
 import '../../../components/archive/subghz_protocols.dart';
+import '../../../components/dialogs/confirm.dart';
+import '../../../components/navigation.dart';
 import '../../../components/notification.dart';
 import '../../../services/home_widget/widget_key.dart';
 import '../../../services/localization/l10n.dart';
-import '../../../theme/theme.dart';
 import '../overview/controller.dart';
-import '../overview/failure_toast.dart';
 import '../overview/key_bytes.dart';
 import 'ir_button_page.dart';
 
@@ -26,15 +26,16 @@ Future<WidgetKey?> askForWidgetKey(
 ) async {
   switch (key.category) {
     case ArchiveCategory.infrared:
-      final bytes = await _read(context, controller, key);
+      final bytes = await readKeyOrSay(context, controller, key);
       if (bytes == null || !context.mounted) return null;
       final buttons = parseIrButtons(bytes);
       if (buttons.isEmpty) {
         _refuse(context, context.l10n.homeWidgetNoButtons);
         return null;
       }
-      final button = await Navigator.of(context).push<IrButton>(
-        MaterialPageRoute(builder: (_) => IrButtonPage(buttons: buttons)),
+      final button = await pushPage<IrButton>(
+        context,
+        (_) => IrButtonPage(buttons: buttons),
       );
       if (button == null) return null;
       return WidgetKey.fromArchiveKey(key, button: button);
@@ -42,19 +43,26 @@ Future<WidgetKey?> askForWidgetKey(
     case ArchiveCategory.subghz || ArchiveCategory.wardriving:
       var protocol = key.protocol;
       if (protocol == null) {
-        final bytes = await _read(context, controller, key);
+        final bytes = await readKeyOrSay(context, controller, key);
         if (bytes == null || !context.mounted) return null;
         protocol = parseArchiveKeyMetaContent(
           key.category,
           String.fromCharCodes(bytes),
         ).protocol;
       }
-      if (protocol == null || isReceiveOnly(protocol)) {
+      if (protocol == null ||
+          !WidgetKey.canSend(key.copyWith(protocol: protocol))) {
         _refuse(context, context.l10n.homeWidgetCannotSend);
         return null;
       }
       if (isRollingCode(protocol) &&
-          !await _acceptsRollingCode(context, protocol)) {
+          !await QConfirmDialog.show(
+            context,
+            title: context.l10n.homeWidgetRollingTitle,
+            message: context.l10n.homeWidgetRollingBody(protocol),
+            confirmLabel: context.l10n.homeWidgetRollingAdd,
+            destructive: false,
+          )) {
         return null;
       }
       return WidgetKey.fromArchiveKey(key);
@@ -68,53 +76,5 @@ Future<WidgetKey?> askForWidgetKey(
   }
 }
 
-Future<List<int>?> _read(
-  BuildContext context,
-  ArchiveController controller,
-  ArchiveKey key,
-) async {
-  final (:bytes, :reason) = await readKeyCopy(controller, key);
-  if (bytes == null && context.mounted) {
-    _refuse(
-      context,
-      withArchiveReason(
-        context,
-        context.l10n.archiveCouldNotRead(key.fileName),
-        reason,
-      ),
-    );
-  }
-  return bytes;
-}
-
 void _refuse(BuildContext context, String message) =>
     context.showNotification(message, type: QNotificationType.error);
-
-Future<bool> _acceptsRollingCode(BuildContext context, String protocol) async {
-  final colors = context.appColors;
-  final accepted = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      backgroundColor: colors.dialogBackground,
-      title: Text(
-        ctx.l10n.homeWidgetRollingTitle,
-        style: TextStyle(color: colors.dialogText),
-      ),
-      content: Text(
-        ctx.l10n.homeWidgetRollingBody(protocol),
-        style: TextStyle(color: colors.dialogMuted, height: 1.4),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: Text(ctx.l10n.commonCancel),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, true),
-          child: Text(ctx.l10n.homeWidgetRollingAdd),
-        ),
-      ],
-    ),
-  );
-  return accepted ?? false;
-}

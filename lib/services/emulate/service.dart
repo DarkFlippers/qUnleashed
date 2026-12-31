@@ -425,7 +425,10 @@ class EmulateService {
   );
 
   Future<bool> _isStillAt(int index, String name) async {
-    final bytes = await _client.storageReadChunked(_activeKey!.remotePath);
+    final bytes = await _client.storageReadChunked(
+      _activeKey!.remotePath,
+      priority: FlipperRequestPriority.foreground,
+    );
     final buttons = parseIrButtons(bytes);
     return index < buttons.length && buttons[index].name == name;
   }

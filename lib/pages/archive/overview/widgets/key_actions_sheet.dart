@@ -348,19 +348,8 @@ class KeyActionsSheet {
     ArchiveController controller,
     ArchiveKey k,
   ) async {
-    final (:bytes, :reason) = await readKeyCopy(controller, k);
-    if (!context.mounted) return;
-    if (bytes == null) {
-      context.showNotification(
-        withArchiveReason(
-          context,
-          context.l10n.archiveCouldNotRead(k.fileName),
-          reason,
-        ),
-        type: QNotificationType.error,
-      );
-      return;
-    }
+    final bytes = await readKeyOrSay(context, controller, k);
+    if (bytes == null || !context.mounted) return;
     unawaited(
       openRoute(
         context,

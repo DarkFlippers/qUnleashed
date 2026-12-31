@@ -42,15 +42,13 @@ class _HomeWidgetPickerPageState extends State<HomeWidgetPickerPage> {
     _ctrl.addListener(_onChanged);
     // A Sub-GHz key the Flipper cannot send is told by the protocol inside the
     // file, and leaves the list as its metadata gets parsed.
-    for (final cat in ArchiveCategory.values) {
-      if (cat.launch.hasProtocolRules) {
-        unawaited(
-          guarded(
-            '[WidgetPicker] load category meta',
-            () => _ctrl.loadMetaForCategory(cat),
-          ),
-        );
-      }
+    for (final cat in [ArchiveCategory.subghz, ArchiveCategory.wardriving]) {
+      unawaited(
+        guarded(
+          '[WidgetPicker] load category meta',
+          () => _ctrl.loadMetaForCategory(cat),
+        ),
+      );
     }
   }
 

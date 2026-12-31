@@ -1,9 +1,13 @@
 import 'dart:io' as io;
 
+import 'package:flutter/widgets.dart';
+
 import '../../../components/archive/models/key.dart';
-import '../../../components/notification.dart' show failureReason;
+import '../../../components/notification.dart';
+import '../../../services/localization/l10n.dart';
 import '../../../services/logging.dart';
 import 'controller.dart';
+import 'failure_toast.dart';
 
 /// The bytes of [k]: its local copy, or the connected Flipper's when there
 /// is no copy or it cannot be read.
@@ -35,4 +39,24 @@ Future<({List<int>? bytes, String? reason})> readKeyCopy(
   }
   final bytes = await controller.readKeyBytes(k);
   return (bytes: bytes, reason: controller.lastFailure);
+}
+
+/// [readKeyCopy], telling the user when there is nothing to go on with.
+Future<List<int>?> readKeyOrSay(
+  BuildContext context,
+  ArchiveController controller,
+  ArchiveKey k,
+) async {
+  final (:bytes, :reason) = await readKeyCopy(controller, k);
+  if (bytes == null && context.mounted) {
+    context.showNotification(
+      withArchiveReason(
+        context,
+        context.l10n.archiveCouldNotRead(k.fileName),
+        reason,
+      ),
+      type: QNotificationType.error,
+    );
+  }
+  return bytes;
 }
