@@ -7252,6 +7252,36 @@
   "@homeWidgetPickEmpty": {
     "description": "Empty state of the widget key picker: the archive holds no file that can be sent over RPC."
   },
+  "homeWidgetPickButton": "Вибір кнопки",
+  "@homeWidgetPickButton": {
+    "description": "Title of the screen where the user picks which button of an infrared remote a home-screen widget will send."
+  },
+  "homeWidgetNoButtons": "На цьому пульті немає кнопок, які можна надіслати",
+  "@homeWidgetNoButtons": {
+    "description": "Error shown when an infrared file chosen for a home-screen widget holds no buttons the Flipper can send."
+  },
+  "homeWidgetCannotSend": "Flipper не може надіслати цей файл",
+  "@homeWidgetCannotSend": {
+    "description": "Error shown when a Sub-GHz file chosen for a home-screen widget is of a protocol the Flipper can only receive, or names no protocol."
+  },
+  "homeWidgetRollingTitle": "Динамічний код",
+  "@homeWidgetRollingTitle": {
+    "description": "Title of the warning shown before a Sub-GHz file with a rolling code is put on a home-screen widget. Rolling code: a code that changes with every press of the remote."
+  },
+  "homeWidgetRollingBody": "{protocol} використовує новий код для кожного надсилання. Кожне натискання віджета змінює лічильник у файлі на Flipper, тож випадкове натискання теж рахується, а оригінальний пульт може перестати працювати, доки його не прив''яжуть знову.",
+  "@homeWidgetRollingBody": {
+    "description": "Body of the warning shown before a Sub-GHz file with a rolling code is put on a home-screen widget.",
+    "placeholders": {
+      "protocol": {
+        "type": "String",
+        "example": "KeeLoq"
+      }
+    }
+  },
+  "homeWidgetRollingAdd": "Усе одно додати",
+  "@homeWidgetRollingAdd": {
+    "description": "Button of the rolling code warning that puts the file on the home-screen widget."
+  },
   "settingsWidgetsTitle": "Віджети",
   "@settingsWidgetsTitle": {
     "description": "Title of the home-screen widget look settings and of its tile on the Settings screen (Android only)."
