@@ -725,9 +725,7 @@ void main() {
       client.waitsInRange = 1;
 
       client.present = [usb('A')];
-      client.connectThrows = StateError(
-        'USB permission denied or port unavailable',
-      );
+      client.connectThrows = FlipperUsbPermissionDeniedError();
       client.plugged();
       await settle();
       await settle();
@@ -1489,6 +1487,25 @@ void main() {
       await settle(forReconcile: false);
 
       expect(client.dialled, ['usb:A', 'usb:A']);
+    });
+
+    // Which is what the hint on the device page invites.
+    test('is still dialled again after a connect by hand failed too', () async {
+      LinkService.usbReturnRetryDelay = const Duration(seconds: 1);
+      links = await serviceWith(usbAuto: true);
+      unawaited(links.awaitUsbReturn(usb('A')));
+      await comesBack(timedOut);
+
+      await expectLater(links.connectDevice(usb('A')), throwsA(timedOut));
+      await settle(forReconcile: false);
+      expect(client.dialled, ['usb:A', 'usb:A'], reason: 'premise: by hand');
+
+      client.connectThrows = null;
+      // The second pause, twice the first.
+      await Future<void>.delayed(LinkService.usbReturnRetryDelay * 2);
+      await settle(forReconcile: false);
+
+      expect(client.dialled, ['usb:A', 'usb:A', 'usb:A']);
     });
 
     test('does not call off the remembered dial over Bluetooth', () async {

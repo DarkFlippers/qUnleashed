@@ -171,8 +171,9 @@ pub.dev's own 0.6.
 
 **What `usb_serial` 0.6 leaves to `usb/android.dart`:** raising DTR after the
 open and lowering it before the close, which starts and ends the Flipper's
-shell; ending the link when a write fails, as one does when the Flipper has not
-taken all of it in about two seconds; and telling a fault from a cable that was
+shell, unless the Flipper is restarting or has let a control request time out;
+ending the link when a write fails, as one does when the Flipper has not taken
+all of it in about two seconds; and telling a fault from a cable that was
 pulled out, by whether the call ran out of its time or the device stays listed
 for a second. Until that is known the lines that say the link dropped are info,
 the session's included (`Transport.logFault`); a step the drop cut short may

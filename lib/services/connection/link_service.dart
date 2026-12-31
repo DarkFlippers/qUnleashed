@@ -95,7 +95,8 @@ class LinkEntry {
 /// there is nothing to hang a dialog on - and popping one for a cable event
 /// would be wrong even if there were. The condition also outlives the
 /// attempt: the port stays in `_UsbCable.autoTried` until something changes,
-/// and the Flipper that just failed is not dialled again before that.
+/// and the Flipper that just failed is not dialled again before that, except
+/// a few times while an install waits for it ([LinkService.usbReturnRetries]).
 /// From the user's side the cable does nothing, forever, with no explanation.
 ///
 /// So the failure is kept rather than only logged, and the device page shows
@@ -855,6 +856,7 @@ class LinkService extends ChangeNotifier {
       await _c.switchToRpcMode();
     } catch (e) {
       if (_cancelledAndSaidSo(key, trace)) return;
+      if (device.isUsb) _retryUsbReturn(device, e);
       rethrow;
     } finally {
       _cancelled.remove(key);
@@ -1016,16 +1018,17 @@ class LinkService extends ChangeNotifier {
   final List<_UsbReturnWait> _usbReturns = [];
 
   /// How long a cable that an install waits for is left alone after a dial of
-  /// it failed, twice as long after each further one, and how many more dials
-  /// it gets.
+  /// it failed, twice as long after each further one.
   ///
   /// The dial comes the moment Android lists the Flipper, which has only just
   /// started, and one that failed was the only one until a replug: the install
-  /// stayed on "Installing..." with the update long done. Counted, because
-  /// each dial can hold Android's main thread for seconds. #884.
+  /// stayed on "Installing..." with the update long done. #884.
   @visibleForTesting
   static Duration usbReturnRetryDelay = const Duration(seconds: 3);
-  @visibleForTesting
+
+  /// How many more dials that cable gets, for the whole wait: a replug does not
+  /// start the count over. Counted, because each one can hold Android's main
+  /// thread for seconds.
   static const int usbReturnRetries = 3;
 
   _UsbReturnWait? _usbReturnOf(FlipperDevice device) {
@@ -1044,7 +1047,7 @@ class LinkService extends ChangeNotifier {
         error is FlipperUsbPermissionDeniedError) {
       LogService.warn(
         '[Link] an install waits for ${device.name}, which is not dialled '
-        'again until it is replugged or connected by hand',
+        'again by itself until it is replugged',
       );
       return;
     }
@@ -1054,9 +1057,9 @@ class LinkService extends ChangeNotifier {
     _armUsbRetry(wait, device, pause);
   }
 
-  /// Put off while the remembered Flipper is dialled over Bluetooth: that link
-  /// ends the wait as well, and a cable that already failed once would call it
-  /// off ([_yieldToCable]).
+  /// Put off while the remembered Flipper is dialled over Bluetooth: if it is
+  /// the one waited for, that link ends the wait as well, and a cable that
+  /// already failed once would call the dial off ([_yieldToCable]).
   void _armUsbRetry(_UsbReturnWait wait, FlipperDevice device, Duration pause) {
     wait.retry?.cancel();
     wait.retry = Timer(pause, () {
@@ -1835,14 +1838,7 @@ class LinkService extends ChangeNotifier {
       name: device.name,
       link: device.link,
       trigger: why,
-      dial: (trace) async {
-        try {
-          await _open(device, key, trace: trace);
-        } catch (e) {
-          _retryUsbReturn(device, e);
-          rethrow;
-        }
-      },
+      dial: (trace) => _open(device, key, trace: trace),
     );
   }
 
