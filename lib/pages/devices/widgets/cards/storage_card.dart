@@ -43,9 +43,9 @@ class StorageSummaryCard extends StatelessWidget {
       barValue: percent != null ? percent / 100 : null,
       barColor: percent != null && percent > 90 ? colors.danger : colors.accent,
       metrics: [
-        (context.l10n.cardStorageUsed, used ?? '0 B'),
-        (context.l10n.cardStorageFree, free ?? '0 B'),
-        ('/int', internal ?? '0 B'),
+        (context.l10n.cardStorageUsed, used ?? SummaryCard.noData),
+        (context.l10n.cardStorageFree, free ?? SummaryCard.noData),
+        ('/int', internal ?? SummaryCard.noData),
       ],
     );
   }
