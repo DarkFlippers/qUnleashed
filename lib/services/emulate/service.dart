@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flipperlib/flipperlib.dart';
 
+import '../../components/archive/ir_buttons.dart';
 import '../../components/archive/models/key.dart';
 import '../../components/archive/parser.dart';
 import '../exists_on_flipper.dart';
@@ -389,6 +390,62 @@ class EmulateService {
     );
   }
 
+  /// Sends [button] of the remote that is open, once. Tells whether the
+  /// Flipper sent it: false, among the rest, when the file no longer has the
+  /// button.
+  ///
+  /// One request where the firmware has it, because a press and a release
+  /// repeat the signal for as long as the link takes between the two, and a
+  /// volume button may go up several steps.
+  Future<bool> sendButton(IrButton button) => _enqueueButton(
+    'infrared button',
+    () => _onDevice(() async {
+      // Null leaves the name to find the button: the firmware goes by a name
+      // whenever it is given one.
+      final index = button.index;
+      // By its place the firmware sends whatever is there now.
+      if (index != null && !await _isStillAt(index, button.name)) return false;
+      final name = index == null ? button.name : null;
+
+      if (await _takesPressRelease()) {
+        await _client.appButtonPressRelease(
+          AppButtonPressReleaseRequest(args: name, index: index),
+        );
+        return true;
+      }
+      await _client.appButtonPress(
+        AppButtonPressRequest(args: name, index: index),
+        timeout: const Duration(seconds: 5),
+      );
+      await _client.appButtonRelease(
+        AppButtonReleaseRequest(),
+        timeout: const Duration(seconds: 5),
+      );
+      return true;
+    }),
+  );
+
+  Future<bool> _isStillAt(int index, String name) async {
+    final bytes = await _client.storageReadChunked(
+      _activeKey!.remotePath,
+      priority: FlipperRequestPriority.foreground,
+    );
+    final buttons = parseIrButtons(bytes);
+    return index < buttons.length && buttons[index].name == name;
+  }
+
+  /// Whether the firmware knows `AppButtonPressReleaseRequest`, which came
+  /// with version 0.25 of the protocol, in December 2024.
+  ///
+  /// Asked rather than tried: older firmware cannot decode a request it does
+  /// not know, and ends the session over it.
+  Future<bool> _takesPressRelease() async {
+    final answer = await _client.protobufVersion();
+    final version = answer.items.firstOrNull;
+    if (version == null) return false;
+    return version.major > 0 || version.minor >= 25;
+  }
+
   /// Runs [body] against the Flipper the emulation is open on.
   ///
   /// Falls back to the active session only when nothing is open, which is the
@@ -440,8 +497,8 @@ class EmulateService {
 
   /// Queues [op] behind whatever button command is already in flight.
   ///
-  /// [what] names it because press and release fail the same way - a five
-  /// second RPC timeout over a link that has gone - and an entry saying only
+  /// [what] names it because they all fail the same way - an RPC timeout over
+  /// a link that has gone - and an entry saying only
   /// "button command" cannot be told apart from its neighbour.
   ///
   /// The predecessor is awaited inside guarded rather than chained ahead of it,

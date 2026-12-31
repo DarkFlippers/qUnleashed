@@ -71,7 +71,11 @@ class HomeWidgetService {
   StreamSubscription<AppStateResponse>? _closedSub;
   Timer? _flashTimer;
 
-  bool get supported => Platform.isAndroid;
+  bool get supported => debugSupported ?? Platform.isAndroid;
+
+  /// Stands in for the platform, which a test cannot change.
+  @visibleForTesting
+  bool? debugSupported;
 
   FlipperClient? _client;
 
@@ -273,25 +277,20 @@ class HomeWidgetService {
       return;
     }
 
-    if (key.holdToSend) {
+    if (key.button != null || key.holdToSend) {
       await _setState(id, WidgetState.sending);
       // The widget has one frame to tell the user what happened, and it used
       // to say "sent" whether or not anything reached the Flipper. A press
       // that timed out on a link that had gone looked exactly like one that
       // worked. #104.
-      final pressed = await service.sendPress();
-      await Future<void>.delayed(_sendHold);
-      final released = await service.sendRelease();
+      final failure = await _send(service, key);
       await service.stop();
-      if (!pressed || !released) {
-        LogService.warn(
-          '[HomeWidget] send did not complete: press=$pressed '
-          'release=$released',
-        );
+      if (failure != null) {
+        LogService.warn('[HomeWidget] send did not complete: $failure');
       }
       await _flash(
         id,
-        pressed && released ? WidgetState.sent : WidgetState.errorFailed,
+        failure == null ? WidgetState.sent : WidgetState.errorFailed,
       );
       return;
     }
@@ -310,6 +309,17 @@ class HomeWidgetService {
             ),
           ),
         );
+  }
+
+  /// Sends what [key] stands for, once. What went wrong, or null.
+  Future<String?> _send(EmulateService service, WidgetKey key) async {
+    if (key.button case final button?) {
+      return await service.sendButton(button) ? null : 'infrared button';
+    }
+    final pressed = await service.sendPress();
+    await Future<void>.delayed(_sendHold);
+    final released = await service.sendRelease();
+    return pressed && released ? null : 'press=$pressed release=$released';
   }
 
   Future<void> _onClosedOnDevice(EmulateService service) async {

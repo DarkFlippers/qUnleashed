@@ -9,14 +9,16 @@ import '../../../components/archive/models/key.dart';
 import '../../../components/cardlist.dart';
 import '../../../components/filelist/empty_view.dart';
 import '../../../components/icon.dart';
+import '../../../components/navigation.dart';
 import '../../../services/home_widget/service.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../theme/theme.dart';
 import '../overview/controller.dart';
+import 'widget_key_prompt.dart';
 
 /// Picks the file a home-screen widget added from the launcher will send.
-/// Lists every archive key the Flipper can be handed over RPC, by category,
-/// straight from the app's own archive.
+/// Lists every archive key a widget can send ([WidgetKey.canSend]), by
+/// category, straight from the app's own archive.
 class HomeWidgetPickerPage extends StatefulWidget {
   const HomeWidgetPickerPage({
     super.key,
@@ -38,17 +40,15 @@ class _HomeWidgetPickerPageState extends State<HomeWidgetPickerPage> {
   void initState() {
     super.initState();
     _ctrl.addListener(_onChanged);
-    // Sub-GHz keys qualify by the protocol inside the file; they join the
-    // list as their metadata gets parsed.
-    for (final cat in ArchiveCategory.values) {
-      if (cat.launch.hasProtocolRules) {
-        unawaited(
-          guarded(
-            '[WidgetPicker] load category meta',
-            () => _ctrl.loadMetaForCategory(cat),
-          ),
-        );
-      }
+    // A Sub-GHz key the Flipper cannot send is told by the protocol inside the
+    // file, and leaves the list as its metadata gets parsed.
+    for (final cat in [ArchiveCategory.subghz, ArchiveCategory.wardriving]) {
+      unawaited(
+        guarded(
+          '[WidgetPicker] load category meta',
+          () => _ctrl.loadMetaForCategory(cat),
+        ),
+      );
     }
   }
 
@@ -64,15 +64,27 @@ class _HomeWidgetPickerPageState extends State<HomeWidgetPickerPage> {
 
   List<ArchiveKey> _keysFor(ArchiveCategory cat) => [
     for (final k in _ctrl.keysFor(cat))
-      if (!k.isDeleted && k.launchMethod == LaunchMethod.rpc) k,
+      if (!k.isDeleted && WidgetKey.canSend(k)) k,
   ];
 
+  /// A key is being read or asked about: a second tap would ask again over it.
+  bool _picking = false;
+
   Future<void> _pick(ArchiveKey key) async {
+    if (_picking) return;
+    _picking = true;
+    final WidgetKey? picked;
+    try {
+      picked = await askForWidgetKey(context, _ctrl, key);
+    } finally {
+      _picking = false;
+    }
+    if (picked == null || !mounted) return;
     final service = HomeWidgetService.instance;
-    await service.configure(widget.widgetId, WidgetKey.fromArchiveKey(key));
+    await service.configure(widget.widgetId, picked);
     // The picker was opened by a tap on the home screen, so that is where
     // picking ends: the page is left behind and the app steps aside.
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) closeOwnRoute(context);
     await service.dismiss();
   }
 

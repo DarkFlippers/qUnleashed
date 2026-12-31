@@ -3,6 +3,7 @@
 - Firmware: **One install at a time on a Flipper, whichever connection it is on** (by @mishamyte | PR #748 | Closes #747)
 - Firmware: **An install over Bluetooth goes on after lost connections, and recommends a USB cable first** (by @mishamyte | PR #757 | Closes #750)
 - Connection: **A Flipper on Bluetooth that is plugged in too can be switched to USB with one tap, also right before a firmware install** (by @mishamyte | PR #779 | Closes #769)
+- Android: **Infrared buttons and all Sub-GHz files the Flipper can send can be put on a home-screen widget** (by @mishamyte | PR #879 | Closes #878)
 ## Other changes
 - Android: **Builds go to Google Play's closed test, and every download of a version has the same version number** (by @mishamyte | PR #743)
 - Android: **Notifications have an icon of their own in the status bar, not a white circle** (by @mishamyte | PR #746 | Closes #745)
@@ -46,3 +47,4 @@
 - Fixed: **On Windows and Linux, the app says "Connection Lost" when the Flipper is lost in the background** (by @mishamyte | PR #862 | Closes #447, #865)
 - Apps: **Opening an app and the busy dialog's Remote control button work also when the Flipper reconnects or the screen turns meanwhile** (by @mishamyte | PR #874 | Fixes #866)
 - Fixed: **On Windows, the setup inside the download is no longer named setup.exe, a name Windows loads DLLs for unsafely** (by @mishamyte | PR #859 | Fixes #863)
+- Fixed: **On Android, a widget added from a file's menu gets that file, instead of asking to choose a key** (by @mishamyte | PR #879)

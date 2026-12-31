@@ -13,22 +13,22 @@ import '../../../../theme/theme.dart';
 import '../../../../components/notification.dart';
 import '../../../../components/save_file.dart';
 import '../../editor/open.dart';
+import '../../home_widget/widget_key_prompt.dart';
 import '../../../../components/archive/models/pin.dart';
 import '../../map/page.dart';
 import '../controller.dart';
 import '../../emulate/page.dart';
 import '../../browser/page.dart';
 import '../../browser/share_remote_file.dart';
-import '../../../../components/archive/category.dart';
 import '../../../../components/archive/models/key.dart';
 import '../../../../services/home_widget/service.dart';
 import '../../../../services/location/scope.dart';
 import '../../../../services/guarded.dart';
-import '../../../../services/logging.dart';
 import '../../../../services/storage/picker_memory.dart';
 import '../../widgets/actions_sheet.dart';
 import '../../../devices/device_scope.dart';
 import '../failure_toast.dart';
+import '../key_bytes.dart';
 
 /// Builds the archive-specific action set for an [ArchiveKey] and presents it
 /// through the shared [ActionsSheet], so the file manager and the category
@@ -147,12 +147,15 @@ class KeyActionsSheet {
     }
     if (!k.isDeleted &&
         HomeWidgetService.instance.supported &&
-        k.launchMethod == LaunchMethod.rpc) {
+        WidgetKey.canSend(k)) {
       actions.add(
         ActionItem(
           icon: Icons.add_to_home_screen,
           label: context.l10n.homeWidgetPin,
-          onTap: () => _pinToHomeScreen(context, k),
+          onTap: () => guarded(
+            '[Archive] pinning a widget',
+            () => _pinToHomeScreen(context, controller, k),
+          ),
         ),
       );
     }
@@ -327,11 +330,12 @@ class KeyActionsSheet {
 
   static Future<void> _pinToHomeScreen(
     BuildContext context,
+    ArchiveController controller,
     ArchiveKey k,
   ) async {
-    final shown = await HomeWidgetService.instance.pin(
-      WidgetKey.fromArchiveKey(k),
-    );
+    final key = await askForWidgetKey(context, controller, k);
+    if (key == null) return;
+    final shown = await HomeWidgetService.instance.pin(key);
     if (shown || !context.mounted) return;
     context.showNotification(
       context.l10n.homeWidgetPinUnsupported,
@@ -339,56 +343,13 @@ class KeyActionsSheet {
     );
   }
 
-  /// The bytes of [k]: its local copy, or the connected Flipper's when there
-  /// is no copy or it cannot be read.
-  ///
-  /// Null bytes come with the reason of the last read that ran, if one did.
-  /// [ArchiveController.lastFailure] is looked at only after `readKeyBytes`,
-  /// which clears it: before that it is an earlier action's, and a stale
-  /// excuse on a fresh message is worse than no excuse at all. #110.
-  static Future<({List<int>? bytes, String? reason})> _readKey(
-    ArchiveController controller,
-    ArchiveKey k,
-  ) async {
-    String? reason;
-    if (k.hasLocalFile) {
-      try {
-        final file = io.File(k.localPath!);
-        if (await file.exists()) {
-          return (bytes: await file.readAsBytes(), reason: null);
-        }
-      } on io.FileSystemException catch (e) {
-        // Logged even when the Flipper's copy is used instead, because nothing
-        // on screen says that this one could not be read.
-        LogService.warn('[Archive] local ${k.remotePath} unreadable: $e');
-        reason = failureReason(e);
-      }
-    }
-    if (!k.onDevice || !controller.isConnected) {
-      return (bytes: null, reason: reason);
-    }
-    final bytes = await controller.readKeyBytes(k);
-    return (bytes: bytes, reason: controller.lastFailure);
-  }
-
   static Future<void> _openInPlotter(
     BuildContext context,
     ArchiveController controller,
     ArchiveKey k,
   ) async {
-    final (:bytes, :reason) = await _readKey(controller, k);
-    if (!context.mounted) return;
-    if (bytes == null) {
-      context.showNotification(
-        withArchiveReason(
-          context,
-          context.l10n.archiveCouldNotRead(k.fileName),
-          reason,
-        ),
-        type: QNotificationType.error,
-      );
-      return;
-    }
+    final bytes = await readKeyOrSay(context, controller, k);
+    if (bytes == null || !context.mounted) return;
     unawaited(
       openRoute(
         context,
@@ -483,7 +444,7 @@ class KeyActionsSheet {
     ArchiveController controller,
     ArchiveKey k,
   ) async {
-    final (:bytes, :reason) = await _readKey(controller, k);
+    final (:bytes, :reason) = await readKeyCopy(controller, k);
     if (!context.mounted) return;
     if (bytes == null) {
       context.showNotification(

@@ -64,12 +64,16 @@ class FakeAppClient with QuietDeviceTitle, FlipperRpcFake {
   /// `FlipperRpcStorageNotExistException` is a file that is not there.
   Object? statThrows;
 
-  /// Raised instead of answering `appButtonPress`, when set. A five-second
+  /// Raised instead of answering `appButtonPress` or
+  /// `appButtonPressRelease`, when set. A five-second
   /// RPC timeout over a link that has gone quiet is the real one.
   Object? pressThrows;
 
   /// Raised instead of answering `appButtonRelease`, when set.
   Object? releaseThrows;
+
+  /// The minor version of the protocol the firmware speaks.
+  int protocolMinor = 25;
 
   /// What a storage read answers with when it does not throw.
   String fileBody = '';
@@ -194,9 +198,26 @@ class FakeAppClient with QuietDeviceTitle, FlipperRpcFake {
       if (statThrows != null) throw statThrows!;
       return [Main(storageStatResponse: StatResponse())];
     }
+    if (request.hasSystemProtobufVersionRequest()) {
+      return [
+        Main(
+          systemProtobufVersionResponse: ProtobufVersionResponse(
+            major: 0,
+            minor: protocolMinor,
+          ),
+        ),
+      ];
+    }
     if (request.hasAppButtonPressRequest()) {
       if (pressThrows != null) throw pressThrows!;
-      calls.add('appButtonPress');
+      final button = request.appButtonPressRequest.args;
+      calls.add('appButtonPress${button.isEmpty ? '' : '($button)'}');
+      return const [];
+    }
+    if (request.hasAppButtonPressReleaseRequest()) {
+      if (pressThrows != null) throw pressThrows!;
+      final r = request.appButtonPressReleaseRequest;
+      calls.add('appButtonPressRelease(${r.args}, ${r.index})');
       return const [];
     }
     if (request.hasAppButtonReleaseRequest()) {
