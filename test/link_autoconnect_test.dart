@@ -57,6 +57,9 @@ class FakeDialClient with LinkFeedFake {
   /// Every dial attempt, in order, as `usb:id` or `ble:id`.
   final dialled = <String>[];
 
+  /// Told of each cable dial as it is made.
+  void Function()? onDial;
+
   /// Raised by the next `connect`, so a failed attempt can be watched. On
   /// the USB side it also emits the sessions it would in production, which
   /// schedules a reconcile - so a case that sets this gets one more pass than
@@ -82,6 +85,7 @@ class FakeDialClient with LinkFeedFake {
   @override
   Future<FlipperDevice> connect(FlipperDevice device) async {
     dialled.add('usb:${device.id}');
+    onDial?.call();
     final park = parkConnect;
     if (park != null) return park.future;
     if (connectThrows != null) {
@@ -1444,6 +1448,89 @@ void main() {
 
       await links.disconnectDevice(usb('A'), id: 'A', link: FlipperLink.usb);
       await settle();
+
+      expect(client.dialled, ['usb:A']);
+    });
+
+    test('waits longer before each further dial', () async {
+      LinkService.usbReturnRetryDelay = const Duration(milliseconds: 400);
+      links = await serviceWith(usbAuto: true);
+      unawaited(links.awaitUsbReturn(usb('A')));
+      final clock = Stopwatch()..start();
+      final at = <Duration>[];
+      client.onDial = () => at.add(clock.elapsed);
+      await comesBack(timedOut);
+
+      while (at.length < 3) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+
+      expect(at[1] - at[0], greaterThan(LinkService.usbReturnRetryDelay));
+      expect(at[2] - at[1], greaterThan(LinkService.usbReturnRetryDelay * 2));
+    });
+
+    // Replugged before the retry was due: that dial's answer is the newer one.
+    test('leaves a permission refused meanwhile refused', () async {
+      LinkService.usbReturnRetryDelay = const Duration(milliseconds: 1500);
+      links = await serviceWith(usbAuto: true);
+      unawaited(links.awaitUsbReturn(usb('A')));
+      await comesBack(timedOut);
+
+      client.connectThrows = FlipperUsbPermissionDeniedError();
+      client.present = [];
+      client.plugged();
+      await settle();
+      client.present = [usb('A')];
+      client.plugged();
+      await settle();
+      expect(client.dialled, ['usb:A', 'usb:A'], reason: 'premise: replugged');
+
+      await Future<void>.delayed(LinkService.usbReturnRetryDelay);
+      await settle(forReconcile: false);
+
+      expect(client.dialled, ['usb:A', 'usb:A']);
+    });
+
+    test('does not call off the remembered dial over Bluetooth', () async {
+      LinkService.usbReturnRetryDelay = const Duration(seconds: 1);
+      client.waitsInRange = 0;
+      links = await serviceWith(usbAuto: true, bleAuto: true);
+      await KnownDevicesStore.instance.remember(ble('b1'));
+      unawaited(links.awaitUsbReturn(usb('A')));
+      await comesBack(timedOut);
+      await settle(forReconcile: false);
+
+      final park = client.parkConnect = Completer<FlipperDevice>();
+      client.waits.last.answer(true);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      client.reportSessions([connecting(ble('b1'))]);
+      await Future<void>.delayed(LinkService.usbReturnRetryDelay);
+      await settle(forReconcile: false);
+
+      expect(client.disconnects, isEmpty);
+      expect(client.dialled, ['usb:A', 'ble:b1']);
+
+      // Put off rather than dropped.
+      client.parkConnect = null;
+      client.connectThrows = null;
+      client.reportSessions([]);
+      park.completeError(StateError('out of range'));
+      await Future<void>.delayed(LinkService.usbReturnRetryDelay);
+      await settle(forReconcile: false);
+      expect(client.dialled, ['usb:A', 'ble:b1', 'usb:A']);
+    });
+
+    test('is not dialled again once the install stopped waiting', () async {
+      LinkService.usbReturnRetryDelay = const Duration(seconds: 1);
+      links = await serviceWith(usbAuto: true);
+      final returned = links.awaitUsbReturn(usb('A', name: 'Flipper Zoe'));
+      await comesBack(timedOut);
+
+      client.reportSessions([connected(ble('b1', name: 'Flipper Zoe'))]);
+      await returned.timeout(const Duration(seconds: 5));
+      client.reportSessions([]);
+      await Future<void>.delayed(LinkService.usbReturnRetryDelay);
+      await settle(forReconcile: false);
 
       expect(client.dialled, ['usb:A']);
     });
