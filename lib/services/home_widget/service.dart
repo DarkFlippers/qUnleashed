@@ -71,7 +71,11 @@ class HomeWidgetService {
   StreamSubscription<AppStateResponse>? _closedSub;
   Timer? _flashTimer;
 
-  bool get supported => Platform.isAndroid;
+  bool get supported => debugSupported ?? Platform.isAndroid;
+
+  /// Stands in for the platform, which a test cannot change.
+  @visibleForTesting
+  bool? debugSupported;
 
   FlipperClient? _client;
 
@@ -270,6 +274,17 @@ class HomeWidgetService {
     if (_cancelledId == id) {
       await service.stop();
       await _setState(id, WidgetState.idle);
+      return;
+    }
+
+    if (key.button case final button?) {
+      await _setState(id, WidgetState.sending);
+      final sent = await service.sendButton(button);
+      await service.stop();
+      if (!sent) {
+        LogService.warn('[HomeWidget] the infrared button was not sent');
+      }
+      await _flash(id, sent ? WidgetState.sent : WidgetState.errorFailed);
       return;
     }
 

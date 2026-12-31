@@ -8681,6 +8681,36 @@
   "@homeWidgetPickEmpty": {
     "description": "Empty state of the widget key picker: the archive holds no file that can be sent over RPC."
   },
+  "homeWidgetPickButton": "Choose a button",
+  "@homeWidgetPickButton": {
+    "description": "Title of the screen where the user picks which button of an infrared remote a home-screen widget will send."
+  },
+  "homeWidgetNoButtons": "This remote has no buttons to send",
+  "@homeWidgetNoButtons": {
+    "description": "Error shown when an infrared file chosen for a home-screen widget holds no buttons the Flipper can send."
+  },
+  "homeWidgetCannotSend": "The Flipper cannot send this protocol",
+  "@homeWidgetCannotSend": {
+    "description": "Error shown when a Sub-GHz file chosen for a home-screen widget is of a protocol the Flipper can only receive."
+  },
+  "homeWidgetRollingTitle": "Rolling code",
+  "@homeWidgetRollingTitle": {
+    "description": "Title of the warning shown before a Sub-GHz file with a rolling code is put on a home-screen widget. Rolling code: a code that changes with every press of the remote."
+  },
+  "homeWidgetRollingBody": "{protocol} uses a new code for every send. Each tap on the widget moves the counter in the file on the Flipper, so an accidental tap counts too, and the original remote may stop working until it is paired again.",
+  "@homeWidgetRollingBody": {
+    "description": "Body of the warning shown before a Sub-GHz file with a rolling code is put on a home-screen widget.",
+    "placeholders": {
+      "protocol": {
+        "type": "String",
+        "example": "KeeLoq"
+      }
+    }
+  },
+  "homeWidgetRollingAdd": "Add anyway",
+  "@homeWidgetRollingAdd": {
+    "description": "Button of the rolling code warning that puts the file on the home-screen widget."
+  },
   "settingsWidgetsTitle": "Widgets",
   "@settingsWidgetsTitle": {
     "description": "Title of the home-screen widget look settings and of its tile on the Settings screen (Android only)."

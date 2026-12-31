@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flipperlib/flipperlib.dart';
 
+import '../../components/archive/ir_buttons.dart';
 import '../../components/archive/models/key.dart';
 import '../../components/archive/parser.dart';
 import '../exists_on_flipper.dart';
@@ -384,6 +385,30 @@ class EmulateService {
           timeout: const Duration(seconds: 5),
         );
         _sceneLoaded = false;
+        return true;
+      }),
+    );
+  }
+
+  /// Sends [button] of the remote that is open, once. Tells whether the
+  /// Flipper sent it: it answers after the signal is out, and refuses a button
+  /// the file no longer has.
+  ///
+  /// One request rather than a press and a release, which would repeat the
+  /// signal for as long as the link takes between the two: a volume button
+  /// would go up several steps. Firmware from before December 2024 has no such
+  /// request and refuses it.
+  Future<bool> sendButton(IrButton button) {
+    final index = button.index;
+    return _enqueueButton(
+      'infrared button',
+      () => _onDevice(() async {
+        await _client.appButtonPressRelease(
+          // A name is what the firmware goes by when it is given both.
+          index == null
+              ? AppButtonPressReleaseRequest(args: button.name)
+              : AppButtonPressReleaseRequest(index: index),
+        );
         return true;
       }),
     );

@@ -64,7 +64,8 @@ class FakeAppClient with QuietDeviceTitle, FlipperRpcFake {
   /// `FlipperRpcStorageNotExistException` is a file that is not there.
   Object? statThrows;
 
-  /// Raised instead of answering `appButtonPress`, when set. A five-second
+  /// Raised instead of answering `appButtonPress` or
+  /// `appButtonPressRelease`, when set. A five-second
   /// RPC timeout over a link that has gone quiet is the real one.
   Object? pressThrows;
 
@@ -197,6 +198,12 @@ class FakeAppClient with QuietDeviceTitle, FlipperRpcFake {
     if (request.hasAppButtonPressRequest()) {
       if (pressThrows != null) throw pressThrows!;
       calls.add('appButtonPress');
+      return const [];
+    }
+    if (request.hasAppButtonPressReleaseRequest()) {
+      if (pressThrows != null) throw pressThrows!;
+      final r = request.appButtonPressReleaseRequest;
+      calls.add('appButtonPressRelease(${r.args}, ${r.index})');
       return const [];
     }
     if (request.hasAppButtonReleaseRequest()) {

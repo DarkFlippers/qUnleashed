@@ -179,7 +179,8 @@ object KeyWidgetRenderer {
         "errorBusy" -> context.getString(R.string.widget_error_busy)
         "errorFile" -> context.getString(R.string.widget_error_file)
         "errorFailed" -> context.getString(R.string.widget_error_failed)
-        else -> key.name
+        // The button first: the caption is cut at its end.
+        else -> key.buttonName?.let { "$it · ${key.name}" } ?: key.name
     }
 
     private fun tapIntent(context: Context, widgetId: Int): PendingIntent {
@@ -215,6 +216,7 @@ object KeyWidgetRenderer {
         "nfc" -> R.drawable.ic_widget_nfc
         "rfid" -> R.drawable.ic_widget_rfid
         "ibutton" -> R.drawable.ic_widget_ibutton
+        "infrared" -> R.drawable.ic_widget_infrared
         "subghz", "wardriving" -> R.drawable.ic_widget_sub
         else -> R.drawable.ic_widget_key
     }
