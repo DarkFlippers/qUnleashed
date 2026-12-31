@@ -391,7 +391,8 @@ class EmulateService {
   }
 
   /// Sends [button] of the remote that is open, once. Tells whether the
-  /// Flipper sent it: false when the file no longer has the button.
+  /// Flipper sent it: false, among the rest, when the file no longer has the
+  /// button.
   ///
   /// One request where the firmware has it, because a press and a release
   /// repeat the signal for as long as the link takes between the two, and a

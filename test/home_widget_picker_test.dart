@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/archive/category.dart';
 import 'package:qunleashed/components/archive/models/key.dart';
-import 'package:qunleashed/pages/archive/home_widget/ir_button_page.dart';
 import 'package:qunleashed/pages/archive/home_widget/picker_page.dart';
 import 'package:qunleashed/pages/archive/overview/controller.dart';
 import 'package:qunleashed/pages/archive/overview/widgets/key_actions_sheet.dart';
@@ -232,15 +231,17 @@ void main() {
     });
   }
 
-  testWidgets('a second tap while the remote is read asks once', (
-    tester,
-  ) async {
-    flipper.bodies['/ext/infrared/TV.ir'] = _remote;
-    await open(tester, [_key('TV', .infrared)]);
-    await tester.tap(find.text('TV'));
-    await choose(tester, 'TV');
+  // A Sub-GHz file, because a second button page is refused by `pushPage` too.
+  testWidgets('a second tap while the file is read asks once', (tester) async {
+    flipper.bodies['/ext/subghz/gate.sub'] = 'Protocol: KeeLoq\n';
+    await open(tester, [_key('gate', .subghz)]);
+    await tester.tap(find.text('gate'));
+    await choose(tester, 'gate');
 
-    expect(find.byType(IrButtonPage, skipOffstage: false), findsOneWidget);
+    expect(
+      find.text(l10nGlobal.homeWidgetRollingBody('KeeLoq')),
+      findsOneWidget,
+    );
     await closeDevice(tester, device);
   });
 
