@@ -241,6 +241,31 @@
     "description": "Explanation under the Sync time on start toggle."
   },
 
+  "deviceGroupInternalStorage": "Internal storage",
+  "@deviceGroupInternalStorage": {
+    "description": "Heading of the group of internal storage toggles on the device settings screen."
+  },
+
+  "deviceInternalStorage": "Analyze internal storage",
+  "@deviceInternalStorage": {
+    "description": "Toggle: read /int usage and show its storage card in the Archive."
+  },
+
+  "deviceInternalStorageSubtitle": "Read /int usage and open it from the Archive. Off hides /int and sends no /int requests.",
+  "@deviceInternalStorageSubtitle": {
+    "description": "Explanation under the Analyze internal storage toggle."
+  },
+
+  "deviceLegacyInternal": "Legacy internal storage",
+  "@deviceLegacyInternal": {
+    "description": "Toggle: treat /int as a separate internal flash storage of firmware before 0.105."
+  },
+
+  "deviceLegacyInternalSubtitle": "Firmware before 0.105 kept /int in internal flash; newer firmware aliases it to /ext/.int on the SD card.",
+  "@deviceLegacyInternalSubtitle": {
+    "description": "Explanation under the Legacy internal storage toggle."
+  },
+
   "settingsNotificationsTitle": "Notifications",
   "@settingsNotificationsTitle": {
     "description": "Title of the notification settings screen, and of its tile on the Settings screen."

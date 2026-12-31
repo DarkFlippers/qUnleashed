@@ -57,6 +57,9 @@ class _SilentFlipper implements FlipperClient {
   /// the SD card figure off this rather than polling for it.
   final mutations = StreamController<void>.broadcast();
 
+  final storageInfoPaths = <String>[];
+  final storageListPaths = <String>[];
+
   @override
   bool get isConnected => connected;
 
@@ -107,6 +110,7 @@ class _SilentFlipper implements FlipperClient {
   List<Main> _framesFor(Main request) {
     if (!answers) throw StateError('no reply');
     if (request.hasStorageInfoRequest()) {
+      storageInfoPaths.add(request.storageInfoRequest.path);
       return [
         Main(
           storageInfoResponse: InfoResponse(
@@ -115,6 +119,10 @@ class _SilentFlipper implements FlipperClient {
           ),
         ),
       ];
+    }
+    if (request.hasStorageListRequest()) {
+      storageListPaths.add(request.storageListRequest.path);
+      return [Main(storageListResponse: ListResponse())];
     }
     if (request.hasPropertyGetRequest()) {
       return [
@@ -199,6 +207,7 @@ void main() {
 
   /// The lines the burst left behind, keyed by the outcome it ran with.
   final logs = <bool, List<String>>{};
+  final clients = <bool, _SilentFlipper>{};
 
   /// Runs the phase-1 burst to the end and hands back what it said.
   ///
@@ -214,6 +223,7 @@ void main() {
     clearKeptLines();
     final base = keptLines.length;
     final client = _SilentFlipper(answers: answers);
+    clients[answers] = client;
     DeviceInfoWatchService.instance.start(client);
     // The burst carries two 300 ms waits and a two-second one, all
     // unconditional, plus the requests between them.
@@ -313,5 +323,36 @@ void main() {
 
   test('a Flipper that answers is not reported at all', () async {
     expect(await silent('[watchInfo]'), isEmpty);
+  });
+
+  test('does not touch /int while internal storage is off', () async {
+    await burst(answers: true);
+    final client = clients[true]!;
+
+    expect(client.storageInfoPaths, isNotEmpty);
+    expect(client.storageInfoPaths, everyElement('/ext/'));
+    expect(client.storageListPaths, isEmpty);
+  });
+
+  test('legacy internal reads /int through storageInfo', () async {
+    SharedPreferences.setMockInitialValues({
+      'device.internal_storage': true,
+      'device.legacy_internal': true,
+      'device.sync_time_on_start': false,
+    });
+    DeviceSettings.instance.reset();
+    final client = _SilentFlipper(answers: true);
+    DeviceInfoWatchService.instance.start(client);
+    await Future<void>.delayed(const Duration(milliseconds: 3200));
+    DeviceInfoWatchService.instance.stop();
+    await client.mutations.close();
+
+    expect(client.storageInfoPaths, contains('/int'));
+    expect(client.storageListPaths, isEmpty);
+    expect(
+      client.patches.any((p) => p['storage.internal.used'] != null),
+      isTrue,
+    );
+    DeviceSettings.instance.reset();
   });
 }

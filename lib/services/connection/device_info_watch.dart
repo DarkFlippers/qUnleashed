@@ -167,32 +167,47 @@ class DeviceInfoWatchService {
     await fetchExtInfo('initial');
     if (!alive()) return;
 
-    // Storage /int — slow (storageDu), fire-and-forget so periodic loop starts.
+    await DeviceSettings.instance.load();
+    if (!alive()) return;
+
+    // Storage /int — slow, fire-and-forget so the periodic loop starts.
     //
-    // The one reading here that stays background. Everything else this service
-    // asks is short, which is what lets it slip between the frames of a long
-    // write instead of sitting behind it; a directory walk is not, and parked
-    // ahead of the queue it would hold up what the screen actually needs.
-    unawaited(
-      guarded('[watchInfo] storage /int', () async {
-        if (!alive()) return;
-        final bytes = await client.storageDu(
-          '/int',
-          priority: FlipperRequestPriority.background,
-        );
-        if (alive()) {
-          emit({
-            'storage.internal.used_bytes': '$bytes',
-            'storage.internal.used': _formatBytes(bytes),
-          });
-        }
-      }),
-    );
+    // Off by default: on modern firmware `/int` is an alias of `/ext/.int`,
+    // so even reading it creates that folder on the SD card.
+    if (DeviceSettings.instance.internalStorage) {
+      unawaited(
+        guarded('[watchInfo] storage /int', () async {
+          if (!alive()) return;
+          if (DeviceSettings.instance.legacyInternal) {
+            // Legacy firmware keeps data in that storage, on `/int`'s own FS.
+            final response = await client.storageInfo(
+              InfoRequest(path: '/int'),
+              priority: FlipperRequestPriority.background,
+            );
+            if (!alive()) return;
+            final data = _storageResponseToMap(
+              response.single,
+              'storage.internal',
+            );
+            if (data.isNotEmpty) emit(data);
+            return;
+          }
+          final bytes = await client.storageDu(
+            '/int',
+            priority: FlipperRequestPriority.background,
+          );
+          if (alive()) {
+            emit({
+              'storage.internal.used_bytes': '$bytes',
+              'storage.internal.used': _formatBytes(bytes),
+            });
+          }
+        }),
+      );
+    }
 
     // The last of the startup commands: the phone's clock goes to the device,
     // so a Flipper that lost its time comes back right after connecting.
-    await DeviceSettings.instance.load();
-    if (!alive()) return;
     if (DeviceSettings.instance.syncTimeOnStart) {
       final now = core.DateTime.now();
       try {

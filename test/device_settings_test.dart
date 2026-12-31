@@ -21,12 +21,16 @@ void main() {
     'device.autoconnect.usb': false,
     'device.autoconnect.ble': false,
     'device.sync_time_on_start': false,
+    'device.internal_storage': true,
+    'device.legacy_internal': true,
   };
 
   Map<String, Object?> snapshot() => {
     'usb': settings.autoConnectUsb,
     'ble': settings.autoConnectBle,
     'sync': settings.syncTimeOnStart,
+    'internal': settings.internalStorage,
+    'legacy': settings.legacyInternal,
   };
 
   late Map<String, Object?> defaults;
@@ -46,6 +50,8 @@ void main() {
     expect(settings.autoConnectUsb, isFalse);
     expect(settings.autoConnectBle, isFalse);
     expect(settings.syncTimeOnStart, isFalse);
+    expect(settings.internalStorage, isTrue);
+    expect(settings.legacyInternal, isTrue);
     expect(keptLines, isEmpty, reason: 'a clean read says nothing');
   });
 
@@ -62,8 +68,14 @@ void main() {
   // `stored` being the exact negation - edit `stored` and that guard goes
   // without a word. No `load()`: `setUp` has already called `reset()`, and
   // loading an empty store is what the case above covers.
-  test('the defaults are USB on, BLE on, clock pushed', () {
-    expect(snapshot(), {'usb': true, 'ble': true, 'sync': true});
+  test('the defaults are USB on, BLE on, clock pushed, internal off', () {
+    expect(snapshot(), {
+      'usb': true,
+      'ble': true,
+      'sync': true,
+      'internal': false,
+      'legacy': false,
+    });
   });
 
   test('a load notifies', () async {
@@ -85,7 +97,9 @@ void main() {
     final reverted = switch (bad) {
       'device.autoconnect.usb' => 'usb',
       'device.autoconnect.ble' => 'ble',
-      _ => 'sync',
+      'device.sync_time_on_start' => 'sync',
+      'device.internal_storage' => 'internal',
+      _ => 'legacy',
     };
 
     test('a wrong-typed $bad costs that key and nothing else', () async {

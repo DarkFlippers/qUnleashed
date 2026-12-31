@@ -176,6 +176,27 @@ class _DeviceSettingsPageState extends State<DeviceSettingsPage> {
                     () => t.onChanged(!t.value),
                 itemBuilder: _tile,
               ),
+              const SizedBox(height: 10),
+              GroupedCardList<_Toggle>(
+                title: context.l10n.deviceGroupInternalStorage,
+                items: [
+                  _Toggle(
+                    title: context.l10n.deviceInternalStorage,
+                    subtitle: context.l10n.deviceInternalStorageSubtitle,
+                    value: _settings.internalStorage,
+                    onChanged: _settings.setInternalStorage,
+                  ),
+                  _Toggle(
+                    title: context.l10n.deviceLegacyInternal,
+                    subtitle: context.l10n.deviceLegacyInternalSubtitle,
+                    value: _settings.legacyInternal,
+                    onChanged: _settings.setLegacyInternal,
+                  ),
+                ],
+                onTap: (t) =>
+                    () => t.onChanged(!t.value),
+                itemBuilder: _tile,
+              ),
             ],
           ),
         );

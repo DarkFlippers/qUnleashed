@@ -4,7 +4,9 @@ import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/archive/browser/widgets/storage_card.dart';
+import 'package:qunleashed/services/connection/device_settings.dart';
 import 'package:qunleashed/theme/theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'quiet_device_title.dart';
 
@@ -46,8 +48,16 @@ class FakeStorageClient with QuietDeviceTitle implements FlipperClient {
 void main() {
   late FakeStorageClient client;
 
-  setUp(() => client = FakeStorageClient());
-  tearDown(() => client.close());
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({'device.internal_storage': true});
+    DeviceSettings.instance.reset();
+    await DeviceSettings.instance.load();
+    client = FakeStorageClient();
+  });
+  tearDown(() async {
+    DeviceSettings.instance.reset();
+    await client.close();
+  });
 
   Future<void> show(
     WidgetTester tester, {
@@ -85,6 +95,20 @@ void main() {
       isTrue,
       reason: 'a USB link that came up before this screen emits nothing',
     );
+  });
+
+  testWidgets('hides the internal card when the toggle is off', (tester) async {
+    SharedPreferences.setMockInitialValues(const {});
+    DeviceSettings.instance.reset();
+    await DeviceSettings.instance.load();
+    client.snapshot = const {'storage.internal.used': '1.2 GiB'};
+
+    await show(tester, enabled: true);
+    await tester.pump();
+
+    expect(shows(tester, '1.2 GiB'), isFalse);
+    expect(find.text('Internal'), findsNothing);
+    expect(find.text('External'), findsOneWidget);
   });
 
   testWidgets('takes what the stream sends after that', (tester) async {

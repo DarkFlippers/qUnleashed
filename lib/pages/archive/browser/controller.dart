@@ -9,6 +9,7 @@ import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../../components/path.dart';
+import '../../../services/connection/device_settings.dart';
 import '../../../services/flipper_activity.dart';
 import '../../../services/progress_throttle.dart';
 import '../../../services/storage/paths.dart';
@@ -1179,13 +1180,18 @@ class FileManagerController extends ChangeNotifier {
   /// null when nothing stops it. A file with its name does not: the user is
   /// asked about that one.
   String? _refusal(RemoteEntry source, String into, {required bool move}) {
-    final from = devicePathKey(source.path);
+    final legacy = DeviceSettings.instance.legacyInternal;
+    final from = devicePathKey(source.path, legacyInternal: legacy);
     // It would be written onto itself, and deleted after that by a move.
-    if (devicePathKey(_join(into, source.name)) == from) {
+    if (devicePathKey(_join(into, source.name), legacyInternal: legacy) ==
+        from) {
       return l10n.fmConflictRenameTaken;
     }
     // The source goes last, and would take the copy inside it along.
-    if (move && '${devicePathKey(into)}/'.startsWith('$from/')) {
+    if (move &&
+        '${devicePathKey(into, legacyInternal: legacy)}/'.startsWith(
+          '$from/',
+        )) {
       return l10n.fmMoveIntoItself;
     }
     return null;

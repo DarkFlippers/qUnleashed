@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import '../../../../components/cardlist.dart';
 import '../../../../components/icon.dart';
 import '../../../../theme/theme.dart';
+import '../../../../services/connection/device_settings.dart';
+import '../../../../services/guarded.dart';
 import '../../../../services/logging.dart';
 
 /// Row of two storage entry cards (Internal `/int` + External `/ext`) shown on
@@ -38,13 +40,22 @@ class StorageUsageCards extends StatefulWidget {
 }
 
 class _StorageUsageCardsState extends State<StorageUsageCards> {
+  final DeviceSettings _settings = DeviceSettings.instance;
   StreamSubscription<Map<String, String>>? _sub;
   Map<String, String> _info = const {};
 
   @override
   void initState() {
     super.initState();
+    _settings.addListener(_onSettingsChanged);
+    unawaited(
+      guarded('[StorageCards] load device settings', () => _settings.load()),
+    );
     if (widget.enabled) _subscribe();
+  }
+
+  void _onSettingsChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -64,6 +75,7 @@ class _StorageUsageCardsState extends State<StorageUsageCards> {
 
   @override
   void dispose() {
+    _settings.removeListener(_onSettingsChanged);
     _sub?.cancel();
     super.dispose();
   }
@@ -103,16 +115,19 @@ class _StorageUsageCardsState extends State<StorageUsageCards> {
     final extPercent = _percent('storage.sdcard');
     final extUsed = _info['storage.sdcard.used'];
     final intUsed = _info['storage.internal.used'];
+    final showInternal = _settings.internalStorage;
 
     final entries = [
-      _StorageEntry(
-        title: l10n.storageInternal,
-        icon: Icons.smartphone,
-        onTap: widget.onOpenInternal,
-        // `/int` capacity isn't exposed, so no fill bar — just used size.
-        percent: null,
-        usageText: intUsed,
-      ),
+      if (showInternal)
+        _StorageEntry(
+          title: l10n.storageInternal,
+          icon: Icons.smartphone,
+          onTap: widget.onOpenInternal,
+          // Modern firmware exposes no `/int` capacity (it is the SD card);
+          // legacy firmware reports real total/free, giving a fill bar.
+          percent: _percent('storage.internal'),
+          usageText: intUsed,
+        ),
       _StorageEntry(
         title: l10n.storageExternal,
         icon: Icons.sd_card,
@@ -124,7 +139,7 @@ class _StorageUsageCardsState extends State<StorageUsageCards> {
 
     return GroupedCardGrid<_StorageEntry>(
       items: entries,
-      crossAxisCount: 2,
+      crossAxisCount: entries.length,
       mainAxisExtent: null,
       wrapItems: false,
       itemBuilder: (context, e) => _StorageCard(

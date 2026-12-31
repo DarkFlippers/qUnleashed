@@ -27,4 +27,17 @@ void main() {
       expect(devicePathKey(a), isNot(devicePathKey(b)));
     });
   }
+
+  // Older firmware keeps `/int` on a storage of its own, so the modern alias
+  // must not merge it with `/ext/.int` there.
+  test('/int is separate from /ext/.int on legacy firmware', () {
+    expect(
+      devicePathKey('/int/a.txt', legacyInternal: true),
+      isNot(devicePathKey('/ext/.int/a.txt', legacyInternal: true)),
+    );
+    expect(
+      devicePathKey('/int/a.txt', legacyInternal: true),
+      devicePathKey('/INT/A.TXT', legacyInternal: true),
+    );
+  });
 }

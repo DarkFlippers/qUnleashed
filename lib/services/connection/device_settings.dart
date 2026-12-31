@@ -7,8 +7,10 @@ import '../logging.dart';
 import '../prefs_reader.dart';
 
 /// How the app behaves around a device link: which transports reconnect on
-/// their own and whether the phone's clock is pushed to the Flipper once the
-/// startup commands are done.
+/// their own, whether the phone's clock is pushed to the Flipper once the
+/// startup commands are done, and whether `/int` is analyzed as a separate
+/// internal storage. `/int` analysis is off by default, and so is treating it
+/// as the original internal flash of firmware before 0.105.
 ///
 /// Both transports are on by default, and a cable wins: a Flipper on the end
 /// of one is the link the user plainly has, so the app forms that intent
@@ -43,12 +45,20 @@ class DeviceSettings extends PrefsBackedSettings {
   static const String _prefAutoConnectUsb = 'device.autoconnect.usb';
   static const String _prefAutoConnectBle = 'device.autoconnect.ble';
   static const String _prefSyncTime = 'device.sync_time_on_start';
+  static const String _prefInternalStorage = 'device.internal_storage';
+  static const String _prefLegacyInternal = 'device.legacy_internal';
 
   /// Both on: see the class doc. Named so [reset] and the fallbacks in
   /// [readFrom] cannot drift from the initialisers below.
   static const bool _defaultAutoConnectUsb = true;
   static const bool _defaultAutoConnectBle = true;
   static const bool _defaultSyncTimeOnStart = true;
+
+  /// Off by default: `/int` is aliased onto the SD card on modern firmware,
+  /// so touching it at all creates `/ext/.int` and walks a folder most users
+  /// never open.
+  static const bool _defaultInternalStorage = false;
+  static const bool _defaultLegacyInternal = false;
 
   /// Whether this platform has a USB transport at all, so the settings screen
   /// can leave the toggle out instead of offering one that does nothing. iOS
@@ -66,19 +76,25 @@ class DeviceSettings extends PrefsBackedSettings {
   bool _autoConnectUsb = _defaultAutoConnectUsb;
   bool _autoConnectBle = _defaultAutoConnectBle;
   bool _syncTimeOnStart = _defaultSyncTimeOnStart;
+  bool _internalStorage = _defaultInternalStorage;
+  bool _legacyInternal = _defaultLegacyInternal;
 
   bool get autoConnectUsb => _autoConnectUsb;
   bool get autoConnectBle => _autoConnectBle;
   bool get syncTimeOnStart => _syncTimeOnStart;
+  bool get internalStorage => _internalStorage;
+  bool get legacyInternal => _legacyInternal;
 
   @override
   void readFrom(PrefsReader reader) {
     _autoConnectUsb = reader.or(_prefAutoConnectUsb, _defaultAutoConnectUsb);
     _autoConnectBle = reader.or(_prefAutoConnectBle, _defaultAutoConnectBle);
     _syncTimeOnStart = reader.or(_prefSyncTime, _defaultSyncTimeOnStart);
+    _internalStorage = reader.or(_prefInternalStorage, _defaultInternalStorage);
+    _legacyInternal = reader.or(_prefLegacyInternal, _defaultLegacyInternal);
 
-    // The setting reverted to its default and the three toggles this
-    // store holds say nothing about it.
+    // The setting reverted to its default and the toggles this store holds
+    // say nothing about it.
     reader.report('[DeviceSettings]');
   }
 
@@ -98,6 +114,8 @@ class DeviceSettings extends PrefsBackedSettings {
     _autoConnectUsb = _defaultAutoConnectUsb;
     _autoConnectBle = _defaultAutoConnectBle;
     _syncTimeOnStart = _defaultSyncTimeOnStart;
+    _internalStorage = _defaultInternalStorage;
+    _legacyInternal = _defaultLegacyInternal;
   }
 
   Future<void> setAutoConnectUsb(bool value) async {
@@ -127,6 +145,26 @@ class DeviceSettings extends PrefsBackedSettings {
     await persistSetting(
       _prefSyncTime,
       (prefs) => prefs.setBool(_prefSyncTime, value),
+    );
+  }
+
+  Future<void> setInternalStorage(bool value) async {
+    if (_internalStorage == value) return;
+    _internalStorage = value;
+    notifyListeners();
+    await persistSetting(
+      _prefInternalStorage,
+      (prefs) => prefs.setBool(_prefInternalStorage, value),
+    );
+  }
+
+  Future<void> setLegacyInternal(bool value) async {
+    if (_legacyInternal == value) return;
+    _legacyInternal = value;
+    notifyListeners();
+    await persistSetting(
+      _prefLegacyInternal,
+      (prefs) => prefs.setBool(_prefLegacyInternal, value),
     );
   }
 }
