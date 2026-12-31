@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,6 +23,15 @@ class _Archive extends ArchiveController {
   _Archive(this.keys, {required super.client});
 
   final List<ArchiveKey> keys;
+
+  /// Holds every read until it completes.
+  Completer<void>? gate;
+
+  @override
+  Future<List<int>?> readKeyBytes(ArchiveKey k) async {
+    await gate?.future;
+    return super.readKeyBytes(k);
+  }
 
   @override
   List<ArchiveKey> keysFor(ArchiveCategory cat) => [
@@ -69,8 +80,12 @@ void main() {
     });
   });
 
-  Future<void> open(WidgetTester tester, List<ArchiveKey> keys) async {
-    final archive = _Archive(keys, client: flipper);
+  Future<void> open(
+    WidgetTester tester,
+    List<ArchiveKey> keys, {
+    Completer<void>? gate,
+  }) async {
+    final archive = _Archive(keys, client: flipper)..gate = gate;
     addTearDown(archive.dispose);
     await tester.pumpWidget(
       wrapWithDevice(
@@ -234,9 +249,13 @@ void main() {
   // A Sub-GHz file, because a second button page is refused by `pushPage` too.
   testWidgets('a second tap while the file is read asks once', (tester) async {
     flipper.bodies['/ext/subghz/gate.sub'] = 'Protocol: KeeLoq\n';
-    await open(tester, [_key('gate', .subghz)]);
-    await tester.tap(find.text('gate'));
+    final gate = Completer<void>();
+    await open(tester, [_key('gate', .subghz)], gate: gate);
     await choose(tester, 'gate');
+    await choose(tester, 'gate');
+    gate.complete();
+    await settle(tester);
+    await tester.pumpAndSettle();
 
     expect(
       find.text(l10nGlobal.homeWidgetRollingBody('KeeLoq')),
