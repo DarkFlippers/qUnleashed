@@ -8689,9 +8689,9 @@
   "@homeWidgetNoButtons": {
     "description": "Error shown when an infrared file chosen for a home-screen widget holds no buttons the Flipper can send."
   },
-  "homeWidgetCannotSend": "The Flipper cannot send this protocol",
+  "homeWidgetCannotSend": "The Flipper cannot send this file",
   "@homeWidgetCannotSend": {
-    "description": "Error shown when a Sub-GHz file chosen for a home-screen widget is of a protocol the Flipper can only receive."
+    "description": "Error shown when a Sub-GHz file chosen for a home-screen widget is of a protocol the Flipper can only receive, or names no protocol."
   },
   "homeWidgetRollingTitle": "Rolling code",
   "@homeWidgetRollingTitle": {

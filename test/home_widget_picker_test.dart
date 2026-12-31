@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/archive/category.dart';
 import 'package:qunleashed/components/archive/models/key.dart';
+import 'package:qunleashed/pages/archive/home_widget/ir_button_page.dart';
 import 'package:qunleashed/pages/archive/home_widget/picker_page.dart';
 import 'package:qunleashed/pages/archive/overview/controller.dart';
 import 'package:qunleashed/pages/archive/overview/widgets/key_actions_sheet.dart';
@@ -214,6 +215,32 @@ void main() {
       findsOneWidget,
     );
     await choose(tester, l10nGlobal.commonCancel);
+    await closeDevice(tester, device);
+  });
+
+  for (final cat in [ArchiveCategory.subghz, ArchiveCategory.wardriving]) {
+    testWidgets('a fixed code in ${cat.name} not read yet is taken', (
+      tester,
+    ) async {
+      final key = _key('gate', cat);
+      flipper.bodies[key.remotePath] = 'Protocol: Princeton\n';
+      await open(tester, [key]);
+      await choose(tester, 'gate');
+
+      expect(stored.single['remotePath'], key.remotePath);
+      await closeDevice(tester, device);
+    });
+  }
+
+  testWidgets('a second tap while the remote is read asks once', (
+    tester,
+  ) async {
+    flipper.bodies['/ext/infrared/TV.ir'] = _remote;
+    await open(tester, [_key('TV', .infrared)]);
+    await tester.tap(find.text('TV'));
+    await choose(tester, 'TV');
+
+    expect(find.byType(IrButtonPage, skipOffstage: false), findsOneWidget);
     await closeDevice(tester, device);
   });
 

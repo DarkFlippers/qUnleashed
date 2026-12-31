@@ -12,14 +12,14 @@ class WidgetKey {
     required this.remotePath,
     required this.holdToSend,
     this.button,
-  });
+  }) : assert((category == ArchiveCategory.infrared) == (button != null));
 
   final String name;
   final ArchiveCategory category;
   final String remotePath;
   final bool holdToSend;
 
-  /// The button of an infrared remote a tap sends; null for every other file.
+  /// The button a tap sends: every infrared remote has one, and no other file.
   final IrButton? button;
 
   /// Whether a widget can send [key]: whether its app takes the file over RPC.
@@ -62,13 +62,13 @@ class WidgetKey {
     if (cat == null) return null;
     final buttonName = map['buttonName'];
     final buttonIndex = map['buttonIndex'];
-    final button = buttonName is String
+    final button = cat == ArchiveCategory.infrared && buttonName is String
         ? IrButton(
             name: buttonName,
             index: buttonIndex is int ? buttonIndex : null,
           )
         : null;
-    // The Flipper would take a press that names no button for the first one.
+    // Nothing says what to send, and the widget would only say it emulates.
     if (cat == ArchiveCategory.infrared && button == null) return null;
     return WidgetKey(
       name: name,

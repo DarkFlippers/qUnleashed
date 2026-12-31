@@ -80,10 +80,16 @@ void main() {
       ]);
     });
 
-    // The Flipper would send the first button.
     test('of a remote without a button is refused', () {
-      final stored = WidgetKey.fromArchiveKey(_key(.infrared)).toMap();
-      expect(WidgetKey.fromMap(stored), isNull);
+      expect(
+        WidgetKey.fromMap({
+          'name': 'TV',
+          'category': 'infrared',
+          'remotePath': '/ext/infrared/TV.ir',
+          'holdToSend': false,
+        }),
+        isNull,
+      );
     });
   });
 

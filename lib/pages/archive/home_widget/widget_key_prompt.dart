@@ -17,8 +17,8 @@ import 'ir_button_page.dart';
 /// What a widget needs to send [key], with everything only the user can say:
 /// which button of a remote, and that a rolling code may be moved by a tap.
 ///
-/// Null when the user backed out, or when [key] turned out to be nothing a
-/// widget can send, which they are told here.
+/// Null when the user backed out, or when [key] could not be read or turned out
+/// to be nothing a widget can send, which they are told here.
 Future<WidgetKey?> askForWidgetKey(
   BuildContext context,
   ArchiveController controller,

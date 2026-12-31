@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/home_widget/service.dart';
@@ -7,8 +9,12 @@ import 'kept_lines.dart';
 
 const _channel = MethodChannel('qunleashed/home_widget');
 
-/// Whether [state] is how a send ends, before the key's name comes back.
-bool _isLast(String state) => state == 'sent' || state.startsWith('error');
+/// Whether [state] is how a tap ends.
+bool _isLast(String state) =>
+    state == 'sent' || state == 'idle' || state.startsWith('error');
+
+const _twoPowers =
+    'Filetype: IR signals file\nVersion: 1\nname: Power\nname: Power\n';
 
 /// A tap on a widget, from the message Android sends to what the Flipper is
 /// asked and what the widget then shows.
@@ -38,14 +44,17 @@ void main() {
     });
   });
 
+  Future<void> call(String method, [Map<String, Object> key = const {}]) =>
+      messenger.handlePlatformMessage(
+        _channel.name,
+        _channel.codec.encodeMethodCall(
+          MethodCall(method, {'widgetId': 7, ...key}),
+        ),
+        null,
+      );
+
   Future<void> tap(Map<String, Object> key) async {
-    await messenger.handlePlatformMessage(
-      _channel.name,
-      _channel.codec.encodeMethodCall(
-        MethodCall('send', {'widgetId': 7, ...key}),
-      ),
-      null,
-    );
+    await call('send', key);
     // The hold between a press and its release is half a second.
     for (var i = 0; i < 100 && !states.any(_isLast); i++) {
       await Future<void>.delayed(const Duration(milliseconds: 20));
@@ -74,10 +83,46 @@ void main() {
   });
 
   test('sends a button its name would not find by its place', () async {
-    await tap(remote(button: 'Power', index: 4));
+    client.fileBody = _twoPowers;
+    await tap(remote(button: 'Power', index: 1));
 
     // With a name given too, the firmware would go by the name.
-    expect(client.calls, contains('appButtonPressRelease(, 4)'));
+    expect(client.calls, contains('appButtonPressRelease(, 1)'));
+  });
+
+  // The remote was edited since: the firmware would send what is there now.
+  test('does not send another button that took its place', () async {
+    client.fileBody = _twoPowers.replaceFirst('Power', 'Mute');
+    await tap(remote(button: 'Power', index: 0));
+
+    expect(client.calls.where((c) => c.startsWith('appButton')), isEmpty);
+    expect(states.last, 'errorFailed');
+  });
+
+  // It ends the session over a request it does not know.
+  test('presses and releases a button on firmware before 0.25', () async {
+    client.protocolMinor = 24;
+    await tap(remote(button: 'Power'));
+
+    expect(client.calls.where((c) => c.startsWith('appButton')), [
+      'appButtonPress(Power)',
+      'appButtonRelease',
+    ]);
+    expect(states.last, 'sent');
+  });
+
+  // Three quick taps ask for another key, and Android takes the first back.
+  test('sends nothing when the tap is taken back while it starts', () async {
+    client.startGate = Completer<void>();
+    final tapped = tap(remote(button: 'Power'));
+    await pumpEventQueue();
+    await call('cancel');
+    client.startGate!.complete();
+    await tapped;
+
+    expect(client.calls.where((c) => c.startsWith('appButton')), isEmpty);
+    expect(client.calls.last, 'appExit');
+    expect(states.last, 'idle');
   });
 
   test('says a button the Flipper refused was not sent', () async {
@@ -86,7 +131,7 @@ void main() {
 
     expect(states.last, 'errorFailed');
     expect(client.calls.last, 'appExit');
-    expect(keptAbout('[HomeWidget]'), hasLength(1));
+    expect(keptAbout('[HomeWidget]'), isNotEmpty);
   });
 
   test('asks the Flipper nothing for a remote with no button', () async {

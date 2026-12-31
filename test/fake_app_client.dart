@@ -72,6 +72,9 @@ class FakeAppClient with QuietDeviceTitle, FlipperRpcFake {
   /// Raised instead of answering `appButtonRelease`, when set.
   Object? releaseThrows;
 
+  /// The minor version of the protocol the firmware speaks.
+  int protocolMinor = 25;
+
   /// What a storage read answers with when it does not throw.
   String fileBody = '';
 
@@ -195,9 +198,20 @@ class FakeAppClient with QuietDeviceTitle, FlipperRpcFake {
       if (statThrows != null) throw statThrows!;
       return [Main(storageStatResponse: StatResponse())];
     }
+    if (request.hasSystemProtobufVersionRequest()) {
+      return [
+        Main(
+          systemProtobufVersionResponse: ProtobufVersionResponse(
+            major: 0,
+            minor: protocolMinor,
+          ),
+        ),
+      ];
+    }
     if (request.hasAppButtonPressRequest()) {
       if (pressThrows != null) throw pressThrows!;
-      calls.add('appButtonPress');
+      final button = request.appButtonPressRequest.args;
+      calls.add('appButtonPress${button.isEmpty ? '' : '($button)'}');
       return const [];
     }
     if (request.hasAppButtonPressReleaseRequest()) {

@@ -3,7 +3,9 @@
 ///
 /// Mirrors the protocols of `SubGhzProtocolTypeDynamic` in the firmware's
 /// `lib/subghz/protocols/`, by the name a file's `Protocol:` gives, without
-/// the ones in [_receiveOnly]. `subghz_txrx_tx_stop` is what saves them.
+/// the ones in [_receiveOnly]. `subghz_txrx_tx_stop` is what saves them. Nero
+/// Radio is not here: two of its formats roll, but the firmware registers it as
+/// static and does not save them.
 const _rollingCode = {
   'Alutech AT-4N',
   'BelKorn',
