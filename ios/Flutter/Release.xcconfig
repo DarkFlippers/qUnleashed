@@ -1,2 +1,9 @@
 #include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"
 #include "Generated.xcconfig"
+
+// What a signed build may do: receive notifications. Not in Debug.xcconfig,
+// because a free Apple ID cannot sign an app with notifications, and
+// `flutter run` has to work with one. ADR 0021. The file says `development`,
+// which is for a build signed on somebody's own Mac: signing for the App Store
+// turns it into `production`.
+CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements

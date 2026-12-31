@@ -25,15 +25,18 @@ void main() {
   /// Answers the launcher channel. [fails] is a platform that cannot open a
   /// browser at all - no handler, no default app, a locked-down device.
   /// [opens] false is one that says so by answering false instead, as Windows
-  /// does when no program is registered for the link.
-  void launcher({required bool fails, bool opens = true}) {
+  /// does when no program is registered for the link. Returns the calls it gets.
+  List<MethodCall> launcher({required bool fails, bool opens = true}) {
+    final calls = <MethodCall>[];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_channel, (call) async {
+          calls.add(call);
           if (fails) {
             throw PlatformException(code: 'no browser');
           }
           return opens;
         });
+    return calls;
   }
 
   setUp(() {
@@ -125,6 +128,21 @@ void main() {
 
     await tap(tester, TargetPlatform.android);
 
+    expect(keptAbout('[OpenUrl]'), isEmpty);
+  });
+
+  // What the iOS notification about a new version carries. The in-app view takes
+  // only web addresses, so this one goes to the system, which opens the App
+  // Store.
+  testWidgets('an App Store link goes to the system on iOS', (tester) async {
+    final opened = launcher(fails: false);
+
+    const link = 'itms-apps://apps.apple.com/app/id1';
+    await tap(tester, TargetPlatform.iOS, url: link);
+
+    final launched = opened.singleWhere((call) => call.method == 'launch');
+    expect(launched.arguments, containsPair('url', link));
+    expect(launched.arguments, containsPair('useSafariVC', false));
     expect(keptAbout('[OpenUrl]'), isEmpty);
   });
 
