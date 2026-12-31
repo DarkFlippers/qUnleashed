@@ -3714,6 +3714,32 @@
   "@paintProjectName": {
     "description": "Title of the dialog asking for a project name."
   },
+  "paintReplaceTitle": "Замінити проєкт?",
+  "@paintReplaceTitle": {
+    "description": "Title of the question shown in Pixel Draw when a drawing is saved under the name of another project."
+  },
+  "paintReplaceMessage": "Проєкт із назвою «{name}» уже існує. Збереження замінить його кадри цим малюнком.",
+  "@paintReplaceMessage": {
+    "description": "Body of the question before Pixel Draw saves over another project. Its button says Replace.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "paintExportReplaceTitle": "Замінити «{name}»?",
+  "@paintExportReplaceTitle": {
+    "description": "Title of the question shown before a Pixel Draw export writes over something. {name} is a file such as drawing.png, or the folder of an animation.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "paintExportReplaceMessage": "У вибраній теці вже є файл або тека з такою назвою. Експорт замінить цей файл або теку.",
+  "@paintExportReplaceMessage": {
+    "description": "Body of the question shown before a Pixel Draw export writes over something. What gets replaced is the file or folder with this name, not the folder that was chosen. Its button says Replace."
+  },
   "paintProjectNameHint": "Моя анімація",
   "@paintProjectNameHint": {
     "description": "Placeholder inside the project name field."
@@ -3785,6 +3811,14 @@
         "type": "int"
       }
     }
+  },
+  "paintDolphinIncomplete": "Деякі кадри не вдалося імпортувати",
+  "@paintDolphinIncomplete": {
+    "description": "Toast shown when an animation was imported into the editor without some of its frames, because they are missing or damaged. The others are there."
+  },
+  "paintProjectIncomplete": "Деякі кадри не вдалося відкрити, тому ця анімація залишиться без змін. Ваші зміни збережено як нову чернетку.",
+  "@paintProjectIncomplete": {
+    "description": "Toast shown when a saved animation was opened in the editor without some of its frames, because they are missing or damaged. What is drawn is then not saved over it."
   },
   "paintImportDolphinFailed": "Не вдалося імпортувати дельфіна: {error}",
   "@paintImportDolphinFailed": {
@@ -5780,6 +5814,18 @@
       }
     }
   },
+  "fmPickUnreadable": "{count, plural, one{Не вдалося прочитати {names}, тому цей файл не вивантажено.} few{Не вдалося прочитати {count} файли, тому їх не вивантажено: {names}} many{Не вдалося прочитати {count} файлів, тому їх не вивантажено: {names}} other{Не вдалося прочитати {count} файлу, тому їх не вивантажено: {names}}}",
+  "@fmPickUnreadable": {
+    "description": "Shown on Android after the user chose files to upload in the system's file picker, when some of them could not be read - a file in a cloud app while there is no internet, for example. Alone when none could be read; otherwise as a second line under the result of uploading the rest. {names} is one file name, or up to three separated by commas, with an ellipsis after them when there are more.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "names": {
+        "type": "String"
+      }
+    }
+  },
   "fmDragFiles": "{count, plural, one{{count} файл} few{{count} файли} many{{count} файлів} other{{count} файла}}",
   "@fmDragFiles": {
     "description": "Label under the icons while several selected files are dragged out of the app.",
@@ -7172,6 +7218,15 @@
   "@paintImportUpToDate": {
     "description": "Shown after an import that transferred nothing because every file matched by md5."
   },
+  "paintImportUnread": "{count, plural, one{Не вдалося прочитати {count} теку на Flipper, тому її не імпортовано.} few{Не вдалося прочитати {count} теки на Flipper, тому їх не імпортовано.} many{Не вдалося прочитати {count} тек на Flipper, тому їх не імпортовано.} other{Не вдалося прочитати {count} теки на Flipper, тому їх не імпортовано.}}",
+  "@paintImportUnread": {
+    "description": "Toast shown after an import of animations from the Flipper when some or all of its folders could not be read. The rest, if any, was imported or was here already.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "mapGroupStyle": "Стиль {provider}",
   "@mapGroupStyle": {
     "description": "Header of the base-map style strip when only one theme applies.",
@@ -7574,6 +7629,69 @@
         "type": "int"
       }
     }
+  },
+  "seedHopsMissing": "Натискань у файлі: {listed}, вдалося прочитати: {read}. Якщо seed не знайдеться, зробіть захват пульта знову.",
+  "@seedHopsMissing": {
+    "description": "Warning on a capture whose file is damaged, shown before the search. TRANSLATORS: {listed} and {read} are any numbers, so word it to fit all of them, as in 'hops listed: 10, hops read: 7'.",
+    "placeholders": {
+      "listed": {
+        "type": "int"
+      },
+      "read": {
+        "type": "int"
+      }
+    }
+  },
+  "seedFileDamaged": "Схоже, цей файл пошкоджено. Якщо seed не знайдеться, зробіть захват пульта знову.",
+  "@seedFileDamaged": {
+    "description": "Warning on a capture whose file has a line that cannot be read, or lines that contradict each other. The search can still be started."
+  },
+  "seedRepeatedHops": "{count, plural, one{Пропущено {count} повторне натискання. Для пошуку воно не потрібне.} few{Пропущено {count} повторні натискання. Для пошуку вони не потрібні.} many{Пропущено {count} повторних натискань. Для пошуку вони не потрібні.} other{Пропущено {count} повторного натискання. Для пошуку вони не потрібні.}}",
+  "@seedRepeatedHops": {
+    "description": "Remark on a capture whose file has the same hop twice in a row. Nothing is wrong: it says why the page counts fewer hops than the file.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "seedNotACapture": "Цей файл створено не застосунком Seed Capturer.",
+  "@seedNotACapture": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'. Seed Capturer is the name of an app on the Flipper."
+  },
+  "seedNewerFile": "Цей файл створено новішою версією застосунку Seed Capturer. Оновіть qUnleashed, щоб його прочитати.",
+  "@seedNewerFile": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'. Seed Capturer is the name of an app on the Flipper."
+  },
+  "seedUnknownRemote": "qUnleashed не може відновити seed для пульта такого типу: {remote}. Можливо, це зможе новіша версія.",
+  "@seedUnknownRemote": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'. TRANSLATORS: {remote} is the remote's brand as the file names it, and is not translated. Nice is a brand of gate openers. A protocol can follow it, as in 'Genius, KeeLoq'.",
+    "placeholders": {
+      "remote": {
+        "type": "String",
+        "example": "Nice"
+      }
+    }
+  },
+  "seedTwoRemotes": "У цьому файлі два різні пульти. Робіть захват лише одного пульта за раз.",
+  "@seedTwoRemotes": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'."
+  },
+  "seedTooFewHops": "Для пошуку потрібно щонайменше різних натискань: {needed}, а в цьому файлі: {count}. Зробіть захват пульта знову, натиснувши його кнопку кілька разів.",
+  "@seedTooFewHops": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'. TRANSLATORS: {needed} is currently 2, and {count} is 0 or 1.",
+    "placeholders": {
+      "needed": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "seedUnusableFile": "Цей файл пошкоджено. Зробіть захват пульта знову.",
+  "@seedUnusableFile": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'."
   },
   "seedLoading": "Читання захвату…",
   "@seedLoading": {

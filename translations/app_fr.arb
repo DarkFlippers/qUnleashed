@@ -3714,6 +3714,32 @@
   "@paintProjectName": {
     "description": "Title of the dialog asking for a project name."
   },
+  "paintReplaceTitle": "Remplacer le projet ?",
+  "@paintReplaceTitle": {
+    "description": "Title of the question shown in Pixel Draw when a drawing is saved under the name of another project."
+  },
+  "paintReplaceMessage": "Un projet nommé « {name} » existe déjà. L’enregistrement remplace ses images par ce dessin.",
+  "@paintReplaceMessage": {
+    "description": "Body of the question before Pixel Draw saves over another project. Its button says Replace.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "paintExportReplaceTitle": "Remplacer « {name} » ?",
+  "@paintExportReplaceTitle": {
+    "description": "Title of the question shown before a Pixel Draw export writes over something. {name} is a file such as drawing.png, or the folder of an animation.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "paintExportReplaceMessage": "Le dossier choisi contient déjà un fichier ou un dossier de ce nom. L’export remplace ce fichier ou ce dossier.",
+  "@paintExportReplaceMessage": {
+    "description": "Body of the question shown before a Pixel Draw export writes over something. What gets replaced is the file or folder with this name, not the folder that was chosen. Its button says Replace."
+  },
   "paintProjectNameHint": "Mon animation",
   "@paintProjectNameHint": {
     "description": "Placeholder inside the project name field."
@@ -3785,6 +3811,14 @@
         "type": "int"
       }
     }
+  },
+  "paintDolphinIncomplete": "Certaines images n’ont pas pu être importées",
+  "@paintDolphinIncomplete": {
+    "description": "Toast shown when an animation was imported into the editor without some of its frames, because they are missing or damaged. The others are there."
+  },
+  "paintProjectIncomplete": "Certaines images n’ont pas pu être ouvertes, cette animation reste donc telle quelle. Vos modifications sont enregistrées dans un nouveau brouillon.",
+  "@paintProjectIncomplete": {
+    "description": "Toast shown when a saved animation was opened in the editor without some of its frames, because they are missing or damaged. What is drawn is then not saved over it."
   },
   "paintImportDolphinFailed": "Échec de l’import du dauphin : {error}",
   "@paintImportDolphinFailed": {
@@ -5780,6 +5814,18 @@
       }
     }
   },
+  "fmPickUnreadable": "{count, plural, one{{names} n’a pas pu être lu ; ce fichier n’a donc pas été envoyé.} other{{count} fichiers n’ont pas pu être lus ; ils n’ont donc pas été envoyés : {names}}}",
+  "@fmPickUnreadable": {
+    "description": "Shown on Android after the user chose files to upload in the system's file picker, when some of them could not be read - a file in a cloud app while there is no internet, for example. Alone when none could be read; otherwise as a second line under the result of uploading the rest. {names} is one file name, or up to three separated by commas, with an ellipsis after them when there are more.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "names": {
+        "type": "String"
+      }
+    }
+  },
   "fmDragFiles": "{count, plural, one{1 fichier} other{{count} fichiers}}",
   "@fmDragFiles": {
     "description": "Label under the icons while several selected files are dragged out of the app.",
@@ -7172,6 +7218,15 @@
   "@paintImportUpToDate": {
     "description": "Shown after an import that transferred nothing because every file matched by md5."
   },
+  "paintImportUnread": "{count, plural, one{Un dossier du Flipper n’a pas pu être lu ; il n’a donc pas été importé.} other{{count} dossiers du Flipper n’ont pas pu être lus ; ils n’ont donc pas été importés.}}",
+  "@paintImportUnread": {
+    "description": "Toast shown after an import of animations from the Flipper when some or all of its folders could not be read. The rest, if any, was imported or was here already.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "mapGroupStyle": "Style {provider}",
   "@mapGroupStyle": {
     "description": "Header of the base-map style strip when only one theme applies.",
@@ -7574,6 +7629,69 @@
         "type": "int"
       }
     }
+  },
+  "seedHopsMissing": "Appuis indiqués dans le fichier : {listed}, appuis lus : {read}. Si aucun seed n’est trouvé, capturez à nouveau la télécommande.",
+  "@seedHopsMissing": {
+    "description": "Warning on a capture whose file is damaged, shown before the search. TRANSLATORS: {listed} and {read} are any numbers, so word it to fit all of them, as in 'hops listed: 10, hops read: 7'.",
+    "placeholders": {
+      "listed": {
+        "type": "int"
+      },
+      "read": {
+        "type": "int"
+      }
+    }
+  },
+  "seedFileDamaged": "Ce fichier semble endommagé. Si aucun seed n’est trouvé, capturez à nouveau la télécommande.",
+  "@seedFileDamaged": {
+    "description": "Warning on a capture whose file has a line that cannot be read, or lines that contradict each other. The search can still be started."
+  },
+  "seedRepeatedHops": "{count, plural, one{{count} appui répété a été ignoré. La recherche n’en a pas besoin.} other{{count} appuis répétés ont été ignorés. La recherche n’en a pas besoin.}}",
+  "@seedRepeatedHops": {
+    "description": "Remark on a capture whose file has the same hop twice in a row. Nothing is wrong: it says why the page counts fewer hops than the file.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "seedNotACapture": "Ce fichier n’a pas été créé par l’application Seed Capturer.",
+  "@seedNotACapture": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'. Seed Capturer is the name of an app on the Flipper."
+  },
+  "seedNewerFile": "Ce fichier provient d’une version plus récente de l’application Seed Capturer. Mettez à jour qUnleashed pour le lire.",
+  "@seedNewerFile": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'. Seed Capturer is the name of an app on the Flipper."
+  },
+  "seedUnknownRemote": "qUnleashed ne peut pas récupérer le seed de ce type de télécommande : {remote}. Une version plus récente le pourra peut-être.",
+  "@seedUnknownRemote": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'. TRANSLATORS: {remote} is the remote's brand as the file names it, and is not translated. Nice is a brand of gate openers. A protocol can follow it, as in 'Genius, KeeLoq'.",
+    "placeholders": {
+      "remote": {
+        "type": "String",
+        "example": "Nice"
+      }
+    }
+  },
+  "seedTwoRemotes": "Ce fichier contient deux télécommandes différentes. Capturez une seule télécommande à la fois.",
+  "@seedTwoRemotes": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'."
+  },
+  "seedTooFewHops": "Appuis différents nécessaires à une recherche : au moins {needed}, présents dans ce fichier : {count}. Capturez à nouveau la télécommande en appuyant dessus plusieurs fois.",
+  "@seedTooFewHops": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'. TRANSLATORS: {needed} is currently 2, and {count} is 0 or 1.",
+    "placeholders": {
+      "needed": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "seedUnusableFile": "Ce fichier est endommagé. Capturez à nouveau la télécommande.",
+  "@seedUnusableFile": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'."
   },
   "seedLoading": "Lecture de la capture…",
   "@seedLoading": {
