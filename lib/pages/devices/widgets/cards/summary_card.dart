@@ -66,9 +66,15 @@ class SummaryCard extends StatelessWidget {
     this.barColor,
   });
 
+  /// What a card shows for a figure the Flipper has not given: a zero would
+  /// read as its answer.
+  static const noData = '—';
+
   final String title;
   final IconData icon;
   final List<(String, String)> metrics;
+
+  /// The percentage, or null while it is not known.
   final double? mainValue;
   final double? barValue;
   final Color? barColor;
@@ -76,8 +82,10 @@ class SummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final value = mainValue?.isFinite == true ? mainValue! : 0.0;
-    final progress = barValue?.isFinite == true ? barValue! : value / 100;
+    final value = mainValue?.isFinite == true ? mainValue : null;
+    final progress = barValue?.isFinite == true
+        ? barValue!
+        : (value ?? 0) / 100;
 
     return DashboardCard(
       title: title,
@@ -88,7 +96,7 @@ class SummaryCard extends StatelessWidget {
           Row(
             children: [
               Text(
-                value.round().toString(),
+                value?.round().toString() ?? noData,
                 style: TextStyle(
                   color: colors.textPrimary,
                   fontSize: 32,
@@ -96,19 +104,24 @@ class SummaryCard extends StatelessWidget {
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
-              Text(
-                '%',
-                style: TextStyle(
-                  color: colors.textSecondary,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w600,
+              if (value != null)
+                Text(
+                  '%',
+                  style: TextStyle(
+                    color: colors.textSecondary,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
               const SizedBox(width: 12),
               Expanded(
-                child: _MetricBar(
-                  value: progress.clamp(0.0, 1.0),
-                  color: barColor ?? colors.accent,
+                // An empty bar is announced as a progress of 0.
+                child: ExcludeSemantics(
+                  excluding: value == null,
+                  child: _MetricBar(
+                    value: progress.clamp(0.0, 1.0),
+                    color: barColor ?? colors.accent,
+                  ),
                 ),
               ),
             ],
