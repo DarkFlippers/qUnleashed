@@ -1371,6 +1371,117 @@ void main() {
     );
   });
 
+  // The dial comes as soon as the Flipper is listed, and a failed one was the
+  // only one until a replug, so the install said "Installing..." for good.
+  group('a Flipper an install waits for, whose cable will not open', () {
+    const pause = Duration(milliseconds: 50);
+    final shipped = LinkService.usbReturnRetryDelay;
+    setUp(() => LinkService.usbReturnRetryDelay = pause);
+    tearDown(() => LinkService.usbReturnRetryDelay = shipped);
+
+    final timedOut = PlatformException(
+      code: 'UsbSerialPortAdapter',
+      message: 'setPortParameters failed: controlTransfer failed',
+    );
+
+    /// The Flipper left to install and is listed again; its dial fails with
+    /// [error].
+    Future<void> comesBack(Object error) async {
+      client.connectThrows = error;
+      client.present = [usb('A')];
+      client.plugged();
+      await settle();
+      expect(client.dialled, ['usb:A'], reason: 'premise: dialled once');
+    }
+
+    test('is dialled again, and the install ends once it opens', () async {
+      links = await serviceWith(usbAuto: true);
+      final returned = links.awaitUsbReturn(usb('A'));
+      await comesBack(timedOut);
+
+      client.connectThrows = null;
+      await settle();
+      expect(client.dialled, ['usb:A', 'usb:A']);
+
+      client.reportSessions([connected(usb('A'))]);
+      await returned.timeout(const Duration(seconds: 5));
+    });
+
+    test('is dialled a limited number of times', () async {
+      links = await serviceWith(usbAuto: true);
+      unawaited(links.awaitUsbReturn(usb('A')));
+      await comesBack(timedOut);
+
+      for (var i = 0; i < LinkService.usbReturnRetries + 2; i++) {
+        await settle(forReconcile: false);
+      }
+
+      expect(client.dialled, hasLength(1 + LinkService.usbReturnRetries));
+    });
+
+    for (final (what, error) in <(String, Object)>[
+      (
+        'the user refused the permission',
+        StateError('USB permission denied or port unavailable'),
+      ),
+      (
+        'the user refused the permission to usb_serial',
+        PlatformException(
+          code: 'UsbSerialPortAdapter',
+          message: 'Failed to acquire permissions.',
+        ),
+      ),
+      (
+        'nobody answered the permission dialog',
+        FlipperUsbOpenUnansweredError('A', const Duration(seconds: 90)),
+      ),
+    ]) {
+      test('is not dialled again when $what', () async {
+        links = await serviceWith(usbAuto: true);
+        unawaited(links.awaitUsbReturn(usb('A')));
+        await comesBack(error);
+
+        await settle(forReconcile: false);
+
+        expect(client.dialled, ['usb:A']);
+      });
+    }
+
+    test('is not dialled again once the user disconnected it', () async {
+      links = await serviceWith(usbAuto: true);
+      unawaited(links.awaitUsbReturn(usb('A')));
+      await comesBack(timedOut);
+
+      await links.disconnectDevice(
+        usb('A'),
+        id: 'A',
+        link: FlipperLink.usb,
+      );
+      await settle();
+
+      expect(client.dialled, ['usb:A']);
+    });
+
+    test('is dialled once when no install waits for it', () async {
+      links = await serviceWith(usbAuto: true);
+      await comesBack(timedOut);
+
+      await settle(forReconcile: false);
+
+      expect(client.dialled, ['usb:A']);
+    });
+
+    test('is dialled once when the install waits for another one', () async {
+      links = await serviceWith(usbAuto: true);
+      unawaited(links.awaitUsbReturn(usb('B')));
+      await comesBack(timedOut);
+
+      await settle(forReconcile: false);
+
+      expect(client.dialled, ['usb:A']);
+    });
+  });
+
   group('the remembered Flipper', () {
     test('is dialled by the canonical id, under the remembered name', () async {
       // The whole chain #444 is about, in one case: an upper-case id as a

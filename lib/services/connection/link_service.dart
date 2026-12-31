@@ -997,17 +997,50 @@ class LinkService extends ChangeNotifier {
       }
       bluetoothLeft = !overBluetooth;
     });
-    _awaitingUsbReturn++;
+    final wait = _UsbReturnWait(key);
+    _usbReturns.add(wait);
     try {
       await result.future;
     } finally {
-      _awaitingUsbReturn--;
+      _usbReturns.remove(wait);
+      wait.retry?.cancel();
       await sub.cancel();
     }
   }
 
-  /// How many installs wait in [awaitUsbReturn].
-  int _awaitingUsbReturn = 0;
+  /// The installs that wait in [awaitUsbReturn].
+  final List<_UsbReturnWait> _usbReturns = [];
+
+  /// How long a cable that an install waits for is left alone after a dial of
+  /// it failed, and how many more dials it gets.
+  ///
+  /// The dial comes the moment Android lists the Flipper, which has only just
+  /// started, and one that failed was the only one until a replug: the install
+  /// stayed on "Installing..." with the update long done. Counted, because
+  /// each dial can hold Android's main thread for seconds. #884.
+  @visibleForTesting
+  static Duration usbReturnRetryDelay = const Duration(seconds: 3);
+  @visibleForTesting
+  static const int usbReturnRetries = 5;
+
+  /// Has [device] dialled again in a while, if an install waits for it and
+  /// [error] is not an answer the user gave, or did not give, to the USB
+  /// permission dialog: another dial would raise the dialog again.
+  void _retryUsbReturn(FlipperDevice device, Object error) {
+    if (error is FlipperUsbOpenUnansweredError ||
+        isUsbPermissionRefusal(error)) {
+      return;
+    }
+    final key = _cableKey(device);
+    final wait = _usbReturns.where((w) => w.cable == key).firstOrNull;
+    if (wait == null || wait.retriesLeft == 0) return;
+    wait.retriesLeft--;
+    wait.retry?.cancel();
+    wait.retry = Timer(usbReturnRetryDelay, () {
+      _usbCables[key]?.autoTried.remove(device.id);
+      _scheduleReconcile();
+    });
+  }
 
   /// Keeps the CLI of [channel] held across the link: when its Flipper
   /// returns after the link went away, or another one is plugged in, it is
@@ -1572,7 +1605,7 @@ class LinkService extends ChangeNotifier {
     final id = _yieldableBle();
     if (id == null || _suspended) return;
     if (_rememberedDial != id &&
-        _awaitingUsbReturn == 0 &&
+        _usbReturns.isEmpty &&
         _c.activity.running.isNotEmpty) {
       return;
     }
@@ -1729,6 +1762,7 @@ class LinkService extends ChangeNotifier {
     required FlipperLink link,
     required String trigger,
     required Future<void> Function(TraceScope trace) dial,
+    void Function(Object error)? onFailed,
   }) async {
     LogService.info('[Link] auto-connecting to $name ($trigger)');
     try {
@@ -1743,6 +1777,7 @@ class LinkService extends ChangeNotifier {
     } catch (e, st) {
       LogService.warn('[Link] auto-connect to $name failed: $e');
       _recordAutoFailure(key, name, e, st);
+      onFailed?.call(e);
       return false;
     }
   }
@@ -1776,6 +1811,7 @@ class LinkService extends ChangeNotifier {
       link: device.link,
       trigger: why,
       dial: (trace) => _open(device, key, trace: trace),
+      onFailed: (error) => _retryUsbReturn(device, error),
     );
   }
 
@@ -1822,6 +1858,9 @@ class LinkService extends ChangeNotifier {
   void dispose() {
     _stopWaiting();
     _usbTimer?.cancel();
+    for (final wait in _usbReturns) {
+      wait.retry?.cancel();
+    }
     _usbSub?.cancel();
     _sessionsSub?.cancel();
     _connectionSub?.cancel();
@@ -1832,6 +1871,28 @@ class LinkService extends ChangeNotifier {
     _releasedCtrl.close();
     super.dispose();
   }
+}
+
+/// One install waiting in [LinkService.awaitUsbReturn].
+class _UsbReturnWait {
+  _UsbReturnWait(this.cable);
+
+  /// The [LinkService._cableKey] of the Flipper it waits for.
+  final String cable;
+
+  int retriesLeft = LinkService.usbReturnRetries;
+  Timer? retry;
+}
+
+/// Whether [error] is the user refusing a cable the USB permission.
+///
+/// Read off the two sentences flipperlib and usb_serial have for it, because
+/// neither has a type.
+@visibleForTesting
+bool isUsbPermissionRefusal(Object error) {
+  final text = error.toString();
+  return text.contains('USB permission denied') ||
+      text.contains('Failed to acquire permissions.');
 }
 
 class _CliHold {
