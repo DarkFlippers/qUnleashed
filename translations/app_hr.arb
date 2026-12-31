@@ -7252,6 +7252,36 @@
   "@homeWidgetPickEmpty": {
     "description": "Empty state of the widget key picker: the archive holds no file that can be sent over RPC."
   },
+  "homeWidgetPickButton": "Odabir tipke",
+  "@homeWidgetPickButton": {
+    "description": "Title of the screen where the user picks which button of an infrared remote a home-screen widget will send."
+  },
+  "homeWidgetNoButtons": "Ovaj daljinski nema tipki koje se mogu poslati",
+  "@homeWidgetNoButtons": {
+    "description": "Error shown when an infrared file chosen for a home-screen widget holds no buttons the Flipper can send."
+  },
+  "homeWidgetCannotSend": "Flipper ne može poslati ovu datoteku",
+  "@homeWidgetCannotSend": {
+    "description": "Error shown when a Sub-GHz file chosen for a home-screen widget is of a protocol the Flipper can only receive, or names no protocol."
+  },
+  "homeWidgetRollingTitle": "Promjenjivi kod",
+  "@homeWidgetRollingTitle": {
+    "description": "Title of the warning shown before a Sub-GHz file with a rolling code is put on a home-screen widget. Rolling code: a code that changes with every press of the remote."
+  },
+  "homeWidgetRollingBody": "{protocol} koristi novi kod pri svakom slanju. Svaki dodir widgeta mijenja brojač u datoteci na Flipperu, pa se računa i slučajan dodir, a originalni daljinski može prestati raditi dok se ponovno ne upari.",
+  "@homeWidgetRollingBody": {
+    "description": "Body of the warning shown before a Sub-GHz file with a rolling code is put on a home-screen widget.",
+    "placeholders": {
+      "protocol": {
+        "type": "String",
+        "example": "KeeLoq"
+      }
+    }
+  },
+  "homeWidgetRollingAdd": "Ipak dodaj",
+  "@homeWidgetRollingAdd": {
+    "description": "Button of the rolling code warning that puts the file on the home-screen widget."
+  },
   "settingsWidgetsTitle": "Widgeti",
   "@settingsWidgetsTitle": {
     "description": "Title of the home-screen widget look settings and of its tile on the Settings screen (Android only)."
