@@ -95,7 +95,8 @@ class LinkEntry {
 /// there is nothing to hang a dialog on - and popping one for a cable event
 /// would be wrong even if there were. The condition also outlives the
 /// attempt: the port stays in `_UsbCable.autoTried` until something changes,
-/// and the Flipper that just failed is not dialled again before that.
+/// and the Flipper that just failed is not dialled again before that, except
+/// a few times while an install waits for it ([LinkService.usbReturnRetries]).
 /// From the user's side the cable does nothing, forever, with no explanation.
 ///
 /// So the failure is kept rather than only logged, and the device page shows
@@ -516,7 +517,8 @@ class LinkService extends ChangeNotifier {
   AutoConnectFailure? get autoConnectFailure => _autoFailure;
 
   /// Puts the hint away. The condition may well still hold; the user has read
-  /// it. A cable is not dialled again until something changes it, and the
+  /// it. A cable is not dialled again until something changes it, or a few
+  /// times more while an install waits for it ([usbReturnRetries]), and the
   /// remembered Flipper is tried no more than [_maxRefusedDials] times in a
   /// row, so the hint is not raised again behind their back for long.
   void dismissAutoConnectFailure() {
@@ -845,12 +847,16 @@ class LinkService extends ChangeNotifier {
     String key, {
     required TraceScope trace,
   }) async {
+    // This dial takes the place of the one waiting to be made, which would
+    // otherwise come on top of its answer.
+    if (device.isUsb) _usbReturnOf(device)?.retry?.cancel();
     _setActivity(key, LinkActivity.connecting);
     try {
       await _c.connect(device);
       await _c.switchToRpcMode();
     } catch (e) {
       if (_cancelledAndSaidSo(key, trace)) return;
+      if (device.isUsb) _retryUsbReturn(device, e);
       rethrow;
     } finally {
       _cancelled.remove(key);
@@ -997,17 +1003,74 @@ class LinkService extends ChangeNotifier {
       }
       bluetoothLeft = !overBluetooth;
     });
-    _awaitingUsbReturn++;
+    final wait = _UsbReturnWait(key);
+    _usbReturns.add(wait);
     try {
       await result.future;
     } finally {
-      _awaitingUsbReturn--;
+      _usbReturns.remove(wait);
+      wait.retry?.cancel();
       await sub.cancel();
     }
   }
 
-  /// How many installs wait in [awaitUsbReturn].
-  int _awaitingUsbReturn = 0;
+  /// The installs that wait in [awaitUsbReturn].
+  final List<_UsbReturnWait> _usbReturns = [];
+
+  /// How long a cable that an install waits for is left alone after a dial of
+  /// it failed, twice as long after each further one.
+  ///
+  /// The dial comes the moment Android lists the Flipper, which has only just
+  /// started, and one that failed was the only one until a replug: the install
+  /// stayed on "Installing..." with the update long done. #884.
+  @visibleForTesting
+  static Duration usbReturnRetryDelay = const Duration(seconds: 3);
+
+  /// How many more dials that cable gets, for the whole wait: a replug does not
+  /// start the count over. Counted, because each one can hold Android's main
+  /// thread for seconds.
+  static const int usbReturnRetries = 3;
+
+  _UsbReturnWait? _usbReturnOf(FlipperDevice device) {
+    final key = _cableKey(device);
+    return _usbReturns.where((w) => w.cable == key).firstOrNull;
+  }
+
+  /// Has [device] dialled again in a while, if an install waits for it and
+  /// [error] is not an answer the user gave, or did not give, to the USB
+  /// permission dialog: another dial would raise the dialog again.
+  void _retryUsbReturn(FlipperDevice device, Object error) {
+    final wait = _usbReturnOf(device);
+    if (wait == null) return;
+    if (wait.retriesLeft == 0 ||
+        error is FlipperUsbOpenUnansweredError ||
+        error is FlipperUsbPermissionDeniedError) {
+      LogService.warn(
+        '[Link] an install waits for ${device.name}, which is not dialled '
+        'again by itself until it is replugged',
+      );
+      return;
+    }
+    final pause =
+        usbReturnRetryDelay * (1 << (usbReturnRetries - wait.retriesLeft));
+    wait.retriesLeft--;
+    _armUsbRetry(wait, device, pause);
+  }
+
+  /// Put off while the remembered Flipper is dialled over Bluetooth: if it is
+  /// the one waited for, that link ends the wait as well, and a cable that
+  /// already failed once would call the dial off ([_yieldToCable]).
+  void _armUsbRetry(_UsbReturnWait wait, FlipperDevice device, Duration pause) {
+    wait.retry?.cancel();
+    wait.retry = Timer(pause, () {
+      if (_rememberedDial != null) {
+        _armUsbRetry(wait, device, pause);
+        return;
+      }
+      _askAgain(device);
+      _scheduleReconcile();
+    });
+  }
 
   /// Keeps the CLI of [channel] held across the link: when its Flipper
   /// returns after the link went away, or another one is plugged in, it is
@@ -1572,7 +1635,7 @@ class LinkService extends ChangeNotifier {
     final id = _yieldableBle();
     if (id == null || _suspended) return;
     if (_rememberedDial != id &&
-        _awaitingUsbReturn == 0 &&
+        _usbReturns.isEmpty &&
         _c.activity.running.isNotEmpty) {
       return;
     }
@@ -1822,6 +1885,9 @@ class LinkService extends ChangeNotifier {
   void dispose() {
     _stopWaiting();
     _usbTimer?.cancel();
+    for (final wait in _usbReturns) {
+      wait.retry?.cancel();
+    }
     _usbSub?.cancel();
     _sessionsSub?.cancel();
     _connectionSub?.cancel();
@@ -1832,6 +1898,17 @@ class LinkService extends ChangeNotifier {
     _releasedCtrl.close();
     super.dispose();
   }
+}
+
+/// One install waiting in [LinkService.awaitUsbReturn].
+class _UsbReturnWait {
+  _UsbReturnWait(this.cable);
+
+  /// The [LinkService._cableKey] of the Flipper it waits for.
+  final String cable;
+
+  int retriesLeft = LinkService.usbReturnRetries;
+  Timer? retry;
 }
 
 class _CliHold {
