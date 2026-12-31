@@ -582,6 +582,96 @@ Settings → Diagnostics is on. The console says `[Telemetry] not reporting:` an
 the reason — which is how to tell "I forgot the define" from "nobody has
 answered" from "the SDK is broken".
 
+## The macOS signature
+
+macOS refuses to open a downloaded app that Apple has not checked. So the DMG
+is signed with a Developer ID certificate and sent to Apple, which looks for
+malicious software in it. Apple calls this notarization. Nobody reviews the app,
+and it has nothing to do with the App Store.
+
+**Until the setup below is done the DMG is unsigned**, and its `readme.txt` says
+how to open it from Terminal. After that every dev build and release is signed,
+and the readme only says to drag the app.
+
+- **Apple usually answers in a few minutes. The build waits 15, and is then
+  published without the answer**, with a warning on the run. A Mac asks Apple
+  itself when the app is first opened, so the same DMG starts to work once Apple
+  has accepted it. The first builds of a new account are reported to take a day
+  or more. A DMG that Apple refuses after that time never opens, and only a later
+  build that gets its answer in time says why.
+- **When Apple refuses a build, or cannot be reached three times in a row,
+  `build-macos` fails, and nothing is published on any platform.** The log has
+  the reasons. When it says that an agreement is missing or has expired, the
+  Account Holder accepts the new one on
+  [developer.apple.com](https://developer.apple.com/account). Then choose
+  **Re-run all jobs** for a release, so that every platform gets the same number.
+- To release without a signature in the meantime, delete the secret
+  `MACOS_CERTIFICATE_P12_BASE64`. Every run then says that the DMG is not signed.
+- **The certificate is valid for one year, and Apple does not promise a
+  reminder**, so put the date in a calendar. After it `codesign` finds no identity
+  and the build fails as above. Before that day, repeat steps 1 to 3 below and
+  replace the two `MACOS_CERTIFICATE_` secrets: the old and the new certificate
+  can exist side by side. Apps signed with the old one still open.
+
+### Setting it up, once
+
+It needs a paid Apple Developer account, and its Account Holder. It does not need
+a Mac. The commands are for a terminal with OpenSSL 3 or newer, such as Git Bash
+on Windows. Run them all in one new folder outside the repository.
+
+**1. A request for the certificate:**
+
+```bash
+openssl genrsa -out key.pem 2048
+MSYS_NO_PATHCONV=1 openssl req -new -key key.pem -out request.csr -subj "/CN=qUnleashed"
+```
+
+**2. The certificate**, on
+[developer.apple.com](https://developer.apple.com/account/resources/certificates/list):
+Certificates → + → **Developer ID Application** → **G2 Sub-CA** → upload
+`request.csr`. Put the downloaded file into the same folder as
+`developerID_application.cer`.
+
+**3. One file of both**, which asks for a new password twice:
+
+```bash
+openssl x509 -inform der -in developerID_application.cer -out certificate.pem
+openssl pkcs12 -export -legacy -inkey key.pem -in certificate.pem -out certificate.p12
+base64 -w0 certificate.p12 > certificate.txt
+```
+
+macOS cannot read the file without `-legacy`.
+
+**4. The key for sending builds to Apple**, in
+[App Store Connect](https://appstoreconnect.apple.com): Users and Access →
+Integrations → App Store Connect API. On a new account the Account Holder has to
+press **Request Access** there first. Then Team Keys → +. Access: **Developer**.
+The `.p8` file can be downloaded once. The Key ID is beside the key, the Issuer
+ID above the list.
+
+This key is for nothing else. One that uploads to TestFlight needs the Admin
+role, and the job that uses this one also runs the build scripts of every plugin.
+
+**5. GitHub**: Settings → Secrets and variables → Actions.
+
+| Name | Kind | Value |
+|---|---|---|
+| `MACOS_NOTARY_KEY_P8` | secret | the whole text of the `.p8` file from step 4 |
+| `MACOS_NOTARY_KEY_ID` | variable | the Key ID from step 4 |
+| `APP_STORE_CONNECT_ISSUER_ID` | variable | the Issuer ID from step 4. It is the same for every key of the account. |
+| `MACOS_CERTIFICATE_PASSWORD` | secret | the password from step 3 |
+| `MACOS_CERTIFICATE_P12_BASE64` | secret | the text of `certificate.txt`. **Add it last**: it is what turns the signature on. |
+
+Then keep `certificate.p12` and its password somewhere safe and delete the rest
+of the folder. Apple allows five of these certificates at a time, and whoever has
+the file can sign in the owner's name.
+
+**6. Try it, before a push to `main` does.** Actions → "Android, iOS, Linux,
+macOS, and Windows builds" → Run workflow, with the version in `pubspec.yaml` as
+the tag. It signs the DMG and sends it to Apple, and publishes nothing. Download
+`release-assets-macos` from the run on a Mac with a browser, and open the app
+from the DMG in it.
+
 ## The Linux runtime floor
 
 A Flutter Linux app links against the host's GTK and GLib and ships neither, so
@@ -793,6 +883,7 @@ Honest list, so nobody waits for something that is not coming.
 | `.github/scripts/open_next_cycle.sh` | The pubspec bump and changelog reset the release-day pull request carries. Its tests are beside it. |
 | `.github/scripts/cycle_milestone.sh` | The cycle's milestone: created on a dev build, closed on a release. Its tests are beside it. |
 | `.github/scripts/check_linux_abi.sh` | The Linux runtime floor, checked after every Linux build. `--print-floor` states it. It also holds the checks `build/linux.sh` calls on the debug information Sentry gets and on the stripped copy it packages. Its tests are beside it. |
+| `.github/scripts/macos_sign.py` | The signature of the DMG and Apple's check of it, called by `build/macos.sh`. Its tests are beside it. |
 | `.github/scripts/build/linux_package.sh` | The Linux downloads: a .deb, an .rpm, an Arch package and an AppImage per architecture, built from the stripped bundle with a pinned nfpm and AppImage runtime. It opens each package again, compares the bundle inside with the one built and runs `check_linux_abi.sh` over it. `linux_package_test.sh` is its test; [ADR 0019](adr/0019-linux-packages.md) is the decision. |
 | `linux/packaging/` | What the packages add around the bundle: the `.desktop` file that gives the window its icon, the AppStream metainfo, the udev rule for the USB serial port and DFU mode, the nfpm config and the AppImage's `AppRun`. |
 | `.github/scripts/check_release_assets.sh` | The files a release publishes, by name, all but `SHA256SUMS`. The publish job stops when one is missing or when `dist/` holds another, and publishes all of `dist/` once it passes - so a download that is added, renamed or dropped changes this list. Its tests are beside it. |
