@@ -1012,7 +1012,8 @@ class LinkService extends ChangeNotifier {
   final List<_UsbReturnWait> _usbReturns = [];
 
   /// How long a cable that an install waits for is left alone after a dial of
-  /// it failed, and how many more dials it gets.
+  /// it failed, twice as long after each further one, and how many more dials
+  /// it gets.
   ///
   /// The dial comes the moment Android lists the Flipper, which has only just
   /// started, and one that failed was the only one until a replug: the install
@@ -1021,23 +1022,25 @@ class LinkService extends ChangeNotifier {
   @visibleForTesting
   static Duration usbReturnRetryDelay = const Duration(seconds: 3);
   @visibleForTesting
-  static const int usbReturnRetries = 5;
+  static const int usbReturnRetries = 3;
 
   /// Has [device] dialled again in a while, if an install waits for it and
   /// [error] is not an answer the user gave, or did not give, to the USB
   /// permission dialog: another dial would raise the dialog again.
   void _retryUsbReturn(FlipperDevice device, Object error) {
     if (error is FlipperUsbOpenUnansweredError ||
-        isUsbPermissionRefusal(error)) {
+        error is FlipperUsbPermissionDeniedError) {
       return;
     }
     final key = _cableKey(device);
     final wait = _usbReturns.where((w) => w.cable == key).firstOrNull;
     if (wait == null || wait.retriesLeft == 0) return;
+    final pause =
+        usbReturnRetryDelay * (1 << (usbReturnRetries - wait.retriesLeft));
     wait.retriesLeft--;
     wait.retry?.cancel();
-    wait.retry = Timer(usbReturnRetryDelay, () {
-      _usbCables[key]?.autoTried.remove(device.id);
+    wait.retry = Timer(pause, () {
+      _askAgain(device);
       _scheduleReconcile();
     });
   }
@@ -1762,7 +1765,6 @@ class LinkService extends ChangeNotifier {
     required FlipperLink link,
     required String trigger,
     required Future<void> Function(TraceScope trace) dial,
-    void Function(Object error)? onFailed,
   }) async {
     LogService.info('[Link] auto-connecting to $name ($trigger)');
     try {
@@ -1777,7 +1779,6 @@ class LinkService extends ChangeNotifier {
     } catch (e, st) {
       LogService.warn('[Link] auto-connect to $name failed: $e');
       _recordAutoFailure(key, name, e, st);
-      onFailed?.call(e);
       return false;
     }
   }
@@ -1810,8 +1811,14 @@ class LinkService extends ChangeNotifier {
       name: device.name,
       link: device.link,
       trigger: why,
-      dial: (trace) => _open(device, key, trace: trace),
-      onFailed: (error) => _retryUsbReturn(device, error),
+      dial: (trace) async {
+        try {
+          await _open(device, key, trace: trace);
+        } catch (e) {
+          _retryUsbReturn(device, e);
+          rethrow;
+        }
+      },
     );
   }
 
@@ -1882,17 +1889,6 @@ class _UsbReturnWait {
 
   int retriesLeft = LinkService.usbReturnRetries;
   Timer? retry;
-}
-
-/// Whether [error] is the user refusing a cable the USB permission.
-///
-/// Read off the two sentences flipperlib and usb_serial have for it, because
-/// neither has a type.
-@visibleForTesting
-bool isUsbPermissionRefusal(Object error) {
-  final text = error.toString();
-  return text.contains('USB permission denied') ||
-      text.contains('Failed to acquire permissions.');
 }
 
 class _CliHold {

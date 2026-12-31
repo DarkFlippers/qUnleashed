@@ -1420,17 +1420,7 @@ void main() {
     });
 
     for (final (what, error) in <(String, Object)>[
-      (
-        'the user refused the permission',
-        StateError('USB permission denied or port unavailable'),
-      ),
-      (
-        'the user refused the permission to usb_serial',
-        PlatformException(
-          code: 'UsbSerialPortAdapter',
-          message: 'Failed to acquire permissions.',
-        ),
-      ),
+      ('the user refused the permission', FlipperUsbPermissionDeniedError()),
       (
         'nobody answered the permission dialog',
         FlipperUsbOpenUnansweredError('A', const Duration(seconds: 90)),
@@ -1452,11 +1442,7 @@ void main() {
       unawaited(links.awaitUsbReturn(usb('A')));
       await comesBack(timedOut);
 
-      await links.disconnectDevice(
-        usb('A'),
-        id: 'A',
-        link: FlipperLink.usb,
-      );
+      await links.disconnectDevice(usb('A'), id: 'A', link: FlipperLink.usb);
       await settle();
 
       expect(client.dialled, ['usb:A']);
