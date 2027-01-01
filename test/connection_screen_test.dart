@@ -38,7 +38,7 @@ void main() {
     await pumpPage(tester);
 
     final l10n = l10nGlobal;
-    expect(find.text(l10n.settingsProxyTitle), findsNWidgets(2));
+    expect(find.text(l10n.settingsProxyTitle), findsOneWidget);
     expect(find.text(l10n.proxySwitchSubtitle), findsOneWidget);
     expect(switchValue(tester, l10n.proxySwitchTitle), isTrue);
   });
