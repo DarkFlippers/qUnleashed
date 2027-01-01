@@ -68,13 +68,13 @@ class PushService {
 
   /// Whether FCM topic subscriptions can work here at all.
   ///
-  /// Narrower than [isSupported], which gates Firebase init and the local
-  /// notification centre - `ConnectionNotificationService` depends on those
-  /// running on macOS, so macOS cannot simply drop out of it. What macOS
-  /// cannot do is receive a remote push: APNS registers nothing without an
-  /// `aps-environment` entitlement and `macos/Runner/*.entitlements` carries
-  /// none, so `getAPNSToken()` stays null for the life of every process and a
-  /// topic call can only throw. 7 of the first 19 reports on Sentry
+  /// Narrower than [isSupported], which gates all of [start]. On macOS that
+  /// still asks for the notification permission and records the answer, which
+  /// `ConnectionNotificationService` reads.
+  /// What macOS cannot do is receive a remote push: APNS registers nothing
+  /// without an `aps-environment` entitlement and `macos/Runner/*.entitlements`
+  /// carries none, so `getAPNSToken()` stays null for the life of every process
+  /// and a topic call can only throw. 7 of the first 19 reports on Sentry
   /// QUNLEASHED-2 were macOS.
   ///
   /// Settings reads this too, so the page says push is unavailable on this
@@ -176,8 +176,8 @@ class PushService {
 
       FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
-      await NotificationCenter.instance.initialize(
-        onNotificationTap: (payload) => _dispatch(PushIntent.decode(payload)),
+      await NotificationCenter.instance.handleTaps(
+        (payload) => _dispatch(PushIntent.decode(payload)),
       );
       await _ensureAndroidChannel();
 

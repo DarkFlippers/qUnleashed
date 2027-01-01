@@ -9,12 +9,12 @@ import 'package:qunleashed/services/notifications/notification_center.dart';
 
 void main() {
   testWidgets(
-    'the notification center comes up on Linux, whose plugin has no launch '
-    'details',
+    'the notification center comes up and takes a tap handler on Linux, whose '
+    'plugin has no launch details',
     (tester) async {
       FlutterLocalNotificationsPlatform.instance = _LikeLinux();
 
-      await NotificationCenter.instance.initialize();
+      await NotificationCenter.instance.handleTaps((_) {});
 
       expect(NotificationCenter.instance.isReady, isTrue);
     },

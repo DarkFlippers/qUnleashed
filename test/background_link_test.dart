@@ -902,7 +902,7 @@ void main() {
       guardedFailureSink = (what, verb, error, stack) => failures.add(what);
       addTearDown(() => guardedFailureSink = null);
       AndroidFlutterLocalNotificationsPlugin.registerWith();
-      await NotificationCenter.instance.initialize(requestPermissions: false);
+      await NotificationCenter.instance.initialize();
 
       if (windowFocused != null) {
         messenger.setMockMethodCallHandler(
