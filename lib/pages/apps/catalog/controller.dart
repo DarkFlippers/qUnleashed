@@ -6,14 +6,17 @@ import '../../../services/guarded.dart';
 import '../../../services/assembler/controller.dart';
 import '../data/apps_backend.dart';
 import '../data/catalog_api.dart';
+import '../data/catalog_context.dart' show aliasFromFapPath;
 import '../data/catalog_mode.dart';
 import '../data/categories.dart';
 import '../data/catalog_state.dart';
 import '../data/catalog_feed.dart';
+import '../data/device_source.dart';
 import '../data/install_engine.dart';
 import '../data/manifest_registry.dart';
 import '../data/models/card.dart';
 import '../data/models/category.dart';
+import '../data/models/manifest.dart';
 import '../data/sort.dart';
 import '../icons/icon_resolver.dart';
 
@@ -23,7 +26,8 @@ export '../data/install_engine.dart'
     show AppAction, AppActionType, AppActionStage;
 
 class AppsCatalogController extends ChangeNotifier {
-  AppsCatalogController({this.pageSize = 48}) {
+  AppsCatalogController({this.pageSize = 48, AppsBackend? backend})
+    : _backend = backend ?? AppsBackend.instance {
     _backend.manifests.addListener(notifyListeners);
     _backend.engine.addListener(notifyListeners);
     _backend.mode.addListener(_onModeChanged);
@@ -32,12 +36,13 @@ class AppsCatalogController extends ChangeNotifier {
     AssemblerController.instance.addListener(notifyListeners);
   }
 
-  final AppsBackend _backend = AppsBackend.instance;
+  final AppsBackend _backend;
   final int pageSize;
 
   AppsCatalogApi get api => _backend.api;
   InstallEngine get engine => _backend.engine;
   ManifestRegistry get manifests => _backend.manifests;
+  DeviceSource get device => _backend.device;
 
   late final CatalogFeed _catalogFeed = CatalogFeed(api);
 
@@ -70,11 +75,25 @@ class AppsCatalogController extends ChangeNotifier {
   Object? _lastError;
   Object? get lastError => _lastError;
 
+  AppManifest? _manifestOf(AppCard app) => app.id.isNotEmpty
+      ? manifests.byUid(app.id)
+      : manifests.byAlias(app.alias);
+
+  String _installedAliasOf(AppCard app) =>
+      aliasFromFapPath(_manifestOf(app)?.path ?? '');
+
+  /// The version of [app] on the Flipper, or null when it is not known. It is
+  /// in the local copy of the app's file, which [readInstalledVersion] reads,
+  /// and there may be no copy.
+  String? installedVersionOf(AppCard app) =>
+      device.infoFor(_installedAliasOf(app))?.manifest?.version;
+
+  Future<void> readInstalledVersion(AppCard app) =>
+      device.readInfo(_installedAliasOf(app));
+
   CatalogAppState stateFor(AppCard app) => catalogAppState(
     card: app,
-    manifest: app.id.isNotEmpty
-        ? manifests.byUid(app.id)
-        : manifests.byAlias(app.alias),
+    manifest: _manifestOf(app),
     targetSdk: _backend.targetSdk,
     ignoreSdkMismatch: _backend.ignoreSdkMismatch,
   );
