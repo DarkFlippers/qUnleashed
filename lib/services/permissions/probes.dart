@@ -107,7 +107,8 @@ Future<PermissionOutcome> _pushNotifications() async {
   // nobody has asked for, so its status now says `denied` for both, which
   // lands in `unknown` below. Where Firebase came up, `PushService.start`
   // records the refusal from Firebase's own answer; where it did not, push
-  // cannot run anyway.
+  // cannot run anyway, and Android shows none of the app's other
+  // notifications without the permission.
   if (status.isPermanentlyDenied) return PermissionOutcome.denied;
   // Plain `denied` is deliberately *not* a refusal here, and treating it as
   // one would have shipped a notice at a user who refused nothing:

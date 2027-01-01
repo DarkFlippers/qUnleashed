@@ -1,6 +1,6 @@
-// A notification that started the app: the center hands it to the tap handler
-// push passes. Linux is the one place the center does not ask, and
-// `notification_center_linux_test.dart` says why.
+// A notification that started the app: the center hands it to push's tap
+// handler, whoever brought the center up. #872. Linux is the one place the
+// center does not ask, and `notification_center_linux_test.dart` says why.
 //
 // A file of its own: `NotificationCenter` is a singleton for the life of the
 // process, and this case needs one that nothing has brought up.
@@ -35,10 +35,10 @@ void main() {
     AndroidFlutterLocalNotificationsPlugin.registerWith();
     final taps = <String?>[];
 
-    await NotificationCenter.instance.initialize(
-      requestPermissions: false,
-      onNotificationTap: taps.add,
-    );
+    // The connection notifier gets there first, with no handler to give.
+    await NotificationCenter.instance.initialize();
+    expect(taps, isEmpty);
+    await NotificationCenter.instance.handleTaps(taps.add);
 
     expect(taps, ['firmware']);
   });

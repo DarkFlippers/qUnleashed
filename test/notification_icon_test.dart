@@ -59,7 +59,7 @@ void main() {
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     AndroidFlutterLocalNotificationsPlugin.registerWith();
 
-    await NotificationCenter.instance.initialize(requestPermissions: false);
+    await NotificationCenter.instance.initialize();
 
     final initialize = calls.singleWhere((c) => c.method == 'initialize');
     expect(

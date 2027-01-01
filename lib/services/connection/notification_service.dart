@@ -9,7 +9,6 @@ import 'package:window_manager/window_manager.dart';
 import '../guarded.dart';
 import '../localization/l10n.dart';
 import '../notifications/notification_center.dart';
-import '../notifications/push_service.dart';
 import '../permissions/center.dart';
 import '../permissions/permission.dart';
 import 'link_service.dart';
@@ -29,27 +28,18 @@ class ConnectionNotificationService
     with WidgetsBindingObserver, WindowListener {
   static final ConnectionNotificationService instance =
       ConnectionNotificationService._();
-  ConnectionNotificationService._({
-    bool? isDesktop,
-    bool? isIOS,
-    bool? pushRuns,
-  }) : _isDesktop =
-           isDesktop ??
-           (Platform.isMacOS || Platform.isWindows || Platform.isLinux),
-       _isIOS = isIOS ?? Platform.isIOS,
-       _pushRuns = pushRuns ?? PushService.isSupported;
+  ConnectionNotificationService._({bool? isDesktop, bool? isIOS})
+    : _isDesktop =
+          isDesktop ??
+          (Platform.isMacOS || Platform.isWindows || Platform.isLinux),
+      _isIOS = isIOS ?? Platform.isIOS;
 
-  /// A service of its own, on a phone unless [isDesktop], where push runs: it
-  /// leaves [NotificationCenter] alone, so a test brings it up itself.
+  /// A service of its own, on a phone unless [isDesktop].
   @visibleForTesting
   factory ConnectionNotificationService.forTest({
     bool isIOS = false,
     bool isDesktop = false,
-  }) => ConnectionNotificationService._(
-    isDesktop: isDesktop,
-    isIOS: isIOS,
-    pushRuns: true,
-  );
+  }) => ConnectionNotificationService._(isDesktop: isDesktop, isIOS: isIOS);
 
   static const int _notificationId = 2001;
   static const _channelId = 'connection_errors';
@@ -96,8 +86,6 @@ class ConnectionNotificationService
   final bool _isDesktop;
   final bool _isIOS;
 
-  final bool _pushRuns;
-
   /// The notification permission, read at post time and not cached here.
   ///
   /// `PermissionCenter` is the one store for this, and reading it rather than
@@ -134,15 +122,10 @@ class ConnectionNotificationService
     _device = client.connectedDevice;
     _sub = client.connectionStream.listen(_onState);
 
-    // Where push runs, `PushService.start` brings the center up, and it has to
-    // be the one: it passes the tap handler, and the center keeps the settings
-    // of its first caller only. It gets there only once Firebase is up, so
-    // where Firebase fails, as on a checkout without secrets, nothing brings
-    // the center up and nothing is posted. Where push does not run, on Windows
-    // and Linux, this does. #865. A throw here reaches bootstrap's `guarded`.
-    if (!_pushRuns) {
-      await NotificationCenter.instance.initialize();
-    }
+    // Not left to push, which does not run on Windows and Linux (#865) and
+    // gets to the center only once Firebase is up (#872). A throw here reaches
+    // bootstrap's `guarded`.
+    await NotificationCenter.instance.initialize();
   }
 
   void stop() {
