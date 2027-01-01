@@ -280,7 +280,7 @@ class _AssemblerSettingsPageState extends State<AssemblerSettingsPage> {
     final deployed = status?.sdkDeployed ?? false;
     final running = _ctrl.job == AssemblerJob.sdk;
     final strings = context.l10n;
-    final channel = _channelTitle(strings, _ctrl.channel).toLowerCase();
+    final channel = strings.midSentence(_channelTitle(strings, _ctrl.channel));
     return _action(
       context,
       label: running

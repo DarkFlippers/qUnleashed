@@ -195,7 +195,7 @@ class _Field extends StatelessWidget {
       crossAxisAlignment: align,
       children: [
         Text(
-          label.toUpperCase(),
+          context.l10n.capitals(label),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           textAlign: isEnd ? TextAlign.end : TextAlign.start,
@@ -237,7 +237,7 @@ class _Metric extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Text(
-          label.toUpperCase(),
+          context.l10n.capitals(label),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           textAlign: TextAlign.center,

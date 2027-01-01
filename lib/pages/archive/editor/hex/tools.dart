@@ -347,7 +347,7 @@ class HexStatusBar extends StatelessWidget {
       child: Row(
         children: [
           Text(
-            label.toUpperCase(),
+            l10n.capitals(label),
             style: TextStyle(
               color: colors.textMuted,
               fontSize: 10,

@@ -107,7 +107,7 @@ class _HexInspectorState extends State<HexInspector> {
               ],
               const SizedBox(height: 14),
               Text(
-                l10n.hexSelection.toUpperCase(),
+                l10n.capitals(l10n.hexSelection),
                 style: TextStyle(
                   color: colors.textMuted,
                   fontSize: 10,

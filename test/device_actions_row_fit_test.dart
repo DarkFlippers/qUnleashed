@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/devices/widgets/cards/device_actions_row.dart';
-import 'package:qunleashed/services/localization/l10n.dart';
+import 'package:qunleashed/services/localization/gen/l10n_generated.dart';
+import 'package:qunleashed/services/localization/l10n.dart' show l10n;
 
 import 'pump_fresh.dart';
 
@@ -43,11 +44,13 @@ void main() {
     WidgetTester tester,
     double width, {
     double textScale = 1,
+    Locale? locale,
   }) async {
     await pumpFresh(
       tester,
       window: Size(width, 400),
       textScale: textScale,
+      locale: locale,
       home: Scaffold(
         // A list, as on the device page: the row gets no height from its
         // parent, so the buttons' heights are their own.
@@ -177,6 +180,42 @@ void main() {
           );
         }
       }
+    }
+  });
+
+  // #740: every label inside its button, and a stacked one whole.
+  group('every locale', () {
+    for (final locale in L10n.supportedLocales) {
+      testWidgets('in ${locale.languageCode}', (tester) async {
+        final l = lookupL10n(locale);
+        for (final width in const <double>[292, 384, 530, 900]) {
+          for (final scale in const [1.0, 1.3, 2.0]) {
+            final where = 'a row $width wide at a text scale of $scale';
+            expect(
+              await render(tester, width, textScale: scale, locale: locale),
+              isNull,
+              reason: where,
+            );
+            for (final label in [
+              l.deviceActionRemote,
+              l.deviceActionPlayAlert,
+              l.deviceActionReboot,
+            ]) {
+              final button = buttonOf(tester, label);
+              final text = tester.getRect(find.text(label));
+              expect(text.top, greaterThanOrEqualTo(button.top), reason: where);
+              expect(
+                text.bottom,
+                lessThanOrEqualTo(button.bottom),
+                reason: where,
+              );
+              if (width < 530) {
+                expect(exceeded(tester, label), isFalse, reason: where);
+              }
+            }
+          }
+        }
+      });
     }
   });
 }

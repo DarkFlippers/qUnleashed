@@ -199,7 +199,7 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
       child: Column(
         children: [
           ProgressButton(
-            text: state.label.toUpperCase(),
+            text: context.l10n.capitals(state.label),
             color: borderColor,
             progressColor: fillColor,
             progress: isIndeterminate ? null : progress?.value,

@@ -1,6 +1,9 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../../../services/localization/l10n.dart';
+import '../../../components/filelist/columns.dart' show headerLabelWidth;
 import '../../../components/format.dart';
 import '../../../theme/theme.dart';
 import 'controller.dart';
@@ -61,9 +64,7 @@ double _requiredWidth(FileCol col, List<RemoteEntry> entries) {
     final w = (fileColumnValue(col, e).length + 1) * 7.2;
     if (w > contentW) contentW = w;
   }
-  final labelW = col.label.length * 6.6 + 20;
-  final needed = (contentW > labelW ? contentW : labelW) + 8;
-  return needed < col.width ? needed : col.width;
+  return max(headerLabelWidth(col.label), min(contentW + 8, col.width));
 }
 
 List<SizedFileCol> layoutFileColumns(

@@ -236,7 +236,7 @@ class _HeroPill extends StatelessWidget {
           Icon(icon, size: 12, color: colors.onAccent),
           const SizedBox(width: 5),
           Text(
-            label.toUpperCase(),
+            context.l10n.capitals(label),
             style: TextStyle(
               color: colors.onAccent,
               fontSize: 10,

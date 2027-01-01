@@ -46,8 +46,10 @@
 // - it also brackets with 100 and 2000 - chosen so the two files' middle cases
 // line up.
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/devices/widgets/page_card.dart';
+import 'package:qunleashed/services/localization/gen/l10n_generated.dart';
 import 'package:qunleashed/theme/theme.dart';
 
 import 'pump_fresh.dart';
@@ -255,6 +257,51 @@ void main() {
     });
   });
 
+  // #740: the titles and the chip's words the app has, in every language.
+  group('every locale', () {
+    for (final locale in L10n.supportedLocales) {
+      testWidgets('in ${locale.languageCode}', (tester) async {
+        final l = lookupL10n(locale);
+        for (final (title, chip) in [
+          (l.fmAutoConnectFailedTitle('MyFlipper42'), null),
+          (l.firmwareUpdateTitle, l.firmwareWhatsNew),
+          (l.deviceFirmwareTab, null),
+          (l.deviceRawData, null),
+        ]) {
+          for (final width in _widths) {
+            for (final scale in _scales) {
+              final where = '"$title" at $width and a scaler of $scale';
+              expect(
+                await render(
+                  tester,
+                  width: width,
+                  scale: scale,
+                  title: title,
+                  trailing: chip == null ? const _PinnedStandIn() : null,
+                  trailingValue: chip == null ? null : _ValueStandIn(chip),
+                ),
+                isNull,
+                reason: where,
+              );
+              expect(
+                tester
+                    .renderObject<RenderParagraph>(find.text(title))
+                    .didExceedMaxLines,
+                isFalse,
+                reason: where,
+              );
+              expect(
+                trailingRect(tester).right,
+                lessThanOrEqualTo(width - _margin - _pad + 0.5),
+                reason: where,
+              );
+            }
+          }
+        }
+      });
+    }
+  });
+
   test('a header takes one trailing slot, not both', () {
     expect(
       () => FlipperPageCard(
@@ -296,7 +343,9 @@ class _PinnedStandIn extends StatelessWidget {
 /// real chip is pinned in `firmware_card_fit_test.dart`; dropping the
 /// `Flexible` there is one of that file's mutations.
 class _ValueStandIn extends StatelessWidget {
-  const _ValueStandIn();
+  const _ValueStandIn([this.label = "What's new"]);
+
+  final String label;
 
   @override
   Widget build(BuildContext context) {
@@ -315,7 +364,7 @@ class _ValueStandIn extends StatelessWidget {
           const SizedBox(width: 4),
           Flexible(
             child: Text(
-              "What's new",
+              label,
               style: TextStyle(fontSize: 12, color: colors.textSecondary),
             ),
           ),

@@ -12,3 +12,4 @@
 - Files: **On Linux, a Flipper file opens in the app from the file manager, and starting the app again brings up the open window** (by @mishamyte | PR #898 | Closes #777)
 - Files: **On Windows, a Flipper file opens in the app from Explorer** (by @mishamyte | PR #899 | Closes #775)
 - Files: **On macOS and iOS, a Flipper file opens in the app from Finder, Files and the share sheet** (by @mishamyte | PR #900 | Closes #776, #778)
+- Languages: **Table titles are no longer cut off in Croatian and Russian, and the app is ready for Turkish and Chinese** (by @mishamyte | PR #901)
