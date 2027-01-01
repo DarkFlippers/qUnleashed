@@ -297,9 +297,11 @@ the right to the file while `IncomingFileChannel.kt` copies it, and
 `lib/services/incoming_file/` takes it from there (#737). The same channel
 copies the documents picked for an upload (#354).
 
-**iOS** (`ios/Runner/`): `AppDelegate.swift`, `SceneDelegate.swift`, and
+**iOS** (`ios/Runner/`): `AppDelegate.swift`, `SceneDelegate.swift`,
 `FolderPicker.swift`, the folder picker behind
-`lib/components/folder_pick.dart` (#707).
+`lib/components/folder_pick.dart` (#707), and `IncomingFiles.swift`, which
+copies what Files and the share sheet pass for `lib/services/incoming_file/`
+(#778).
 
 **Native C/C++**: `lib/modules/cpp/` — `CMakeLists.txt`,
 `qunleashed_export.h`, `faaccrack/`, `hardnested/`, `mfkey32/`, `ulcbrute/`,
@@ -315,14 +317,15 @@ instruction set with the winner picked at runtime on every x86 platform rather
 than only on Windows.
 
 Desktop: `linux/`, `macos/`, `windows/` and `web/` directories exist. A file
-opened from outside the app is to be an `OriginalFile` on the first three
+opened from outside the app is an `OriginalFile` on the first three
 (`lib/services/incoming_file/`): the user's own file, which Save writes to and
 nothing deletes (#774). Linux passes them (#777): the app is one process there,
 a second start hands its files to the first (`linux/runner/my_application.cc`),
 and `linux/runner/incoming_file.cc` holds them until Dart asks. Windows does too
 (#775): a start with a file gives it to the open window
 (`windows/runner/file_handover.cpp`), a start without one still opens a second,
-and `incoming_files.cpp` holds them. macOS passes none yet.
+and `incoming_files.cpp` holds them. On macOS `macos/Runner/IncomingFiles.swift`
+does, and the system never starts a second copy (#776).
 
 ## 11. Tests
 

@@ -15,5 +15,8 @@ import UIKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "FolderPicker") {
       FolderPicker.register(with: registrar)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "IncomingFiles") {
+      IncomingFiles.register(with: registrar)
+    }
   }
 }

@@ -8,14 +8,14 @@ import '../../components/picked_file.dart' show readPickedFile;
 import '../guarded.dart';
 import '../logging.dart';
 
-/// Files another app opened or shared with this one: the Dart half of
-/// `IncomingFileChannel.kt`, which copies each into the app's cache, and of the
-/// Linux runner's `incoming_file.cc` and the Windows runner's
-/// `incoming_files.cpp`, which say where each one is. On Android the same
-/// channel copies the documents the user picks for an upload, see [copyPicked].
+/// Files another app opened or shared with this one. This is the Dart half.
 ///
-/// Android, Linux and Windows only. `main.dart` builds one there and nowhere
-/// else.
+/// On a phone the other half copies each into the app's own storage:
+/// `IncomingFileChannel.kt` on Android, `IncomingFiles.swift` on iOS. On a
+/// computer it says where each one is: `incoming_file.cc` in the Linux runner,
+/// `incoming_files.cpp` in the Windows one, `IncomingFiles.swift` in the macOS
+/// one. On Android the same channel copies the documents the user picks for an
+/// upload, see [copyPicked].
 class IncomingFiles extends ChangeNotifier {
   /// Tells its listeners about each file that arrives. One that was there
   /// before the first of them, as on a cold start, waits for [take].
@@ -107,7 +107,7 @@ class CopiedFile extends OpenableFile {
   const CopiedFile({required super.name, required super.path});
 
   /// Deletes the copy and the folder it is alone in. When that fails, the
-  /// Android side does it the next time the app is started.
+  /// platform's side does it the next time the app is started.
   @override
   Future<void> release() => guarded('[IncomingFile] deleting a copy', () async {
     final copy = io.File(path);

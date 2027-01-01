@@ -17,32 +17,9 @@ void main() {
   String body(String signature) => swift.function(signature).text;
 
   test('the Xcode project builds the picker', () {
-    final project = readSource('ios/Runner.xcodeproj/project.pbxproj');
-    // Without all of these the iOS build fails, and the first one to run is
-    // the dev build after the merge.
-    final build = RegExp(
-      r'([0-9A-F]{24}) /\* FolderPicker\.swift in Sources \*/ = \{'
-      r'isa = PBXBuildFile; fileRef = ([0-9A-F]{24}) ',
-    ).firstMatch(project)!;
-    final [id!, ref!] = build.groups([1, 2]);
-    expect(
-      project,
-      contains('$ref /* FolderPicker.swift */ = {isa = PBXFileReference;'),
-    );
-
-    /// The list called [name] that has `AppDelegate.swift` in it.
-    String listed(String isa, String name) =>
-        RegExp('isa = $isa;.*?$name = \\((.*?)\\);', dotAll: true)
-            .allMatches(project)
-            .map((list) => list.group(1)!)
-            .singleWhere((list) => list.contains('AppDelegate.swift'));
-    expect(
-      listed('PBXGroup', 'children'),
-      contains('$ref /* FolderPicker.swift */,'),
-    );
-    expect(
-      listed('PBXSourcesBuildPhase', 'files'),
-      contains('$id /* FolderPicker.swift in Sources */,'),
+    expectXcodeBuilds(
+      'FolderPicker.swift',
+      project: 'ios/Runner.xcodeproj/project.pbxproj',
     );
   });
 
