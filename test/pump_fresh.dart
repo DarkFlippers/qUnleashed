@@ -9,9 +9,8 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/localization/controller.dart';
-import 'package:qunleashed/services/localization/gen/l10n_generated.dart';
+import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'view_size.dart';
 
@@ -44,8 +43,9 @@ final Map<TargetPlatform, ThemeData> _fitThemes = {};
 ///
 /// Localized, at [locale] or the binding's: `context.l10n` falls back to the
 /// global locale without a scope, so a locale sweep with no delegates runs in
-/// English every time. A widget that takes its strings as arguments never
-/// reads the delegates.
+/// English every time, unless [speak] has set it. [locale] does not reach what
+/// reads the global `l10n`, which needs [speak] as well. A widget that takes its
+/// strings as arguments never reads the delegates.
 ///
 /// The scaler goes in `MaterialApp.builder`, above every route. A harness that
 /// needs that slot for something else - `firmware_card_fit_test.dart`, whose
@@ -77,9 +77,10 @@ Future<void> pumpFresh(
 }
 
 /// Runs the app in [locale] until the test ends, for what reads the global
-/// `l10n` and for a tree with no delegates.
+/// `l10n` and for a tree with no delegates. It writes to the preferences, which
+/// the caller has to have mocked.
 Future<void> speak(Locale locale) async {
-  SharedPreferences.setMockInitialValues({});
   addTearDown(() => QLocaleController.instance.setLocale(null));
   await QLocaleController.instance.setLocale(locale);
+  expect(l10nGlobal.localeName, locale.languageCode);
 }

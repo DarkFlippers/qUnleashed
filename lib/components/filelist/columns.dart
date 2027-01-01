@@ -212,12 +212,14 @@ String columnValue(ArchiveCol col, ArchiveKey k) {
 /// A column is never narrower, whatever it would take at most for its content.
 /// A cap picked for the English cut the last letter off the Croatian
 /// "Izmijenjeno" and the Russian "Сигналы". #740.
-double headerLabelWidth(String label) =>
-    label.runes.fold(28, (width, letter) => width + _letterWidth(letter));
+double headerLabelWidth(String label) => l10n
+    .capitals(label)
+    .runes
+    .fold(28, (width, letter) => width + _letterWidth(letter));
 
 /// Korean and Chinese characters fill a square of the font size, and a capital
-/// of any other language takes about two thirds of it.
-double _letterWidth(int letter) => letter >= 0x2E80 ? 10.6 : 6.6;
+/// of any other language takes about two thirds of it, a Cyrillic one more.
+double _letterWidth(int letter) => letter >= 0x2E80 ? 10.6 : 7.2;
 
 double _requiredWidth(ArchiveCol col, List<ArchiveKey> keys) {
   final mono = col.sortKey == 'uid' || col.sortKey == 'data';

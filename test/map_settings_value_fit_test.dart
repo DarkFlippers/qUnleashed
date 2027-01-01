@@ -33,6 +33,7 @@ void main() {
   for (final locale in L10n.supportedLocales) {
     testWidgets('a long tile URL is drawn whole, wherever it is shown, '
         'in ${locale.languageCode}', (tester) async {
+      await speak(locale);
       await pumpFresh(
         tester,
         window: const Size(360, 2000),
@@ -41,6 +42,11 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+
+      // One text the page reads for itself, and one from the global `l10n`.
+      final l = lookupL10n(locale);
+      expect(find.text(l.mapGroupColors), findsWidgets);
+      expect(find.text(l.mapAppearanceLight), findsWidgets);
 
       final shown = find.text(url);
       // Under the custom provider, and as the template's row. Two, so that the

@@ -41,7 +41,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/devices/controllers/device.dart';
 import 'package:qunleashed/pages/devices/widgets/firmware_card.dart';
 import 'package:qunleashed/services/connection/link_service.dart';
-import 'package:qunleashed/services/localization/l10n.dart';
+import 'package:qunleashed/services/localization/gen/l10n_generated.dart';
 
 import 'firmware_fixture.dart';
 import 'pump_fresh.dart';
@@ -180,16 +180,6 @@ void main() {
   double carouselHeight(WidgetTester tester) =>
       tester.getSize(find.byType(PageView)).height;
 
-  group('the card fits', () {
-    for (final scale in _scales) {
-      for (final width in _widths) {
-        testWidgets('at $width and a scaler of $scale', (tester) async {
-          expect(await render(tester, width: width, scale: scale), isNull);
-        });
-      }
-    }
-  });
-
   group('the card fits in every locale', () {
     for (final locale in L10n.supportedLocales) {
       testWidgets('in ${locale.languageCode}', (tester) async {
@@ -203,7 +193,10 @@ void main() {
             );
           }
         }
-        expect(find.text(l10n.firmwareUpdateTitle), findsOneWidget);
+        expect(
+          find.text(lookupL10n(locale).firmwareUpdateTitle),
+          findsOneWidget,
+        );
       });
     }
   });

@@ -183,8 +183,7 @@ void main() {
     }
   });
 
-  // #740: a stacked label whole and inside its button, a horizontal one on its
-  // line, whatever the language makes of the three.
+  // #740: every label inside its button, and a stacked one whole.
   group('every locale', () {
     for (final locale in L10n.supportedLocales) {
       testWidgets('in ${locale.languageCode}', (tester) async {

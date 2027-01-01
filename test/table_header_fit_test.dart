@@ -9,6 +9,7 @@ import 'package:qunleashed/pages/archive/browser/columns.dart';
 import 'package:qunleashed/pages/archive/browser/widgets/file_table.dart';
 import 'package:qunleashed/services/localization/gen/l10n_generated.dart';
 import 'package:qunleashed/theme/theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'pump_fresh.dart';
 
@@ -21,10 +22,9 @@ import 'pump_fresh.dart';
 /// column silently. Nothing in `test/` had ever built that widget, which is why
 /// it went unseen from the day the column was added.
 ///
-/// A label is a translated string and a column width is a number somebody
-/// picked, so no arithmetic keeps the two in step for 30 locales. The header
-/// ellipsizes instead, and this file is what says it does: every column set in
-/// `lib/` at every width a window can be.
+/// The header ellipsizes now, and a column is as wide as `headerLabelWidth` says
+/// its label needs in the language it is in. This file holds both: every column
+/// set in `lib/` at every width a window can be, in every language.
 void main() {
   // The colours of the theme the header is rendered in.
   final colors = fitTheme.extension<QAppColors>()!;
@@ -57,12 +57,6 @@ void main() {
   const widths = [320.0, 360.0, 461.0, 600.0, 900.0, 1200.0, 1600.0];
 
   group('the apps table header', () {
-    for (final width in widths) {
-      testWidgets('fits at $width', (tester) async {
-        expect(await render(tester, appsTableColumns(width), width), isNull);
-      });
-    }
-
     // The active column carries a sort arrow on top of its label, so it is the
     // one with the least room. Each of them gets a turn.
     for (final key in const ['name', 'folder', 'version', 'size']) {
@@ -105,28 +99,8 @@ void main() {
     }
   });
 
-  // These size themselves from the label and the content, so they were never
-  // the ones overflowing - kept so the shared header cannot be changed for one
-  // caller and broken for the other.
-  group('the archive table headers', () {
-    for (final category in ArchiveCategory.values) {
-      testWidgets('fit for $category', (tester) async {
-        for (final width in widths) {
-          expect(
-            await render(
-              tester,
-              visibleColumns(category, width, const []),
-              width,
-            ),
-            isNull,
-            reason: '$category at $width',
-          );
-        }
-      });
-    }
-  });
-
-  // #740. The labels are translated, and the widths were picked for English.
+  // #740. The labels are translated, and the widths were picked for English:
+  // they cut the last letter off "Izmijenjeno" and "Сигналы".
   group('every locale', () {
     final tables = <String, List<SizedColumn> Function(double)>{
       'apps': appsTableColumns,
@@ -135,25 +109,33 @@ void main() {
         category.name: (width) => visibleColumns(category, width, const []),
     };
 
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    /// That a column [width] wide has room for [label] beside the sort arrow.
+    ///
+    /// By what a letter takes in Roboto: this font's would be half as wide
+    /// again. The first column takes what the others leave, so it is not asked.
+    void expectRoom(String label, double width, String where) {
+      final korean = RegExp('[가-힣]').allMatches(label).length;
+      expect(
+        width,
+        greaterThanOrEqualTo(
+          korean * 10.6 + (label.length - korean) * 6.6 + 20,
+        ),
+        reason: '"$label" in $where',
+      );
+    }
+
     for (final locale in L10n.supportedLocales) {
       testWidgets('in ${locale.languageCode}', (tester) async {
         await speak(locale);
         for (final MapEntry(key: table, value: columns) in tables.entries) {
           for (final width in widths) {
             final cols = columns(width);
-            expect(
-              await render(tester, cols, width),
-              isNull,
-              reason: '$table at $width',
-            );
-            // By a real face's letter, not this font's, which is half as wide
-            // again. The first column takes what the others leave.
+            final where = '$table at $width';
+            expect(await render(tester, cols, width), isNull, reason: where);
             for (final c in cols.skip(1)) {
-              expect(
-                c.width,
-                greaterThanOrEqualTo(c.col.label.length * 6.6 + 20),
-                reason: '"${c.col.label}" in $table at $width',
-              );
+              expectRoom(c.col.label, c.width, where);
             }
           }
         }
@@ -162,26 +144,44 @@ void main() {
       testWidgets('the file manager in ${locale.languageCode}', (tester) async {
         await speak(locale);
         for (final width in widths) {
-          for (final scale in const [1.0, 2.0]) {
-            final cols = layoutFileColumns(fileColumns(), width, const []);
-            await pumpFresh(
-              tester,
-              window: Size(width, 400),
-              textScale: scale,
-              home: Scaffold(
-                body: FileColumnHeader(
-                  cols: cols,
-                  sortKey: 'name',
-                  sortAsc: true,
-                  onSort: (_) {},
+          final cols = layoutFileColumns(fileColumns(), width, const []);
+          for (final c in cols) {
+            if (c.width case final room?) {
+              expectRoom(c.col.label, room, 'the files at $width');
+            }
+          }
+          for (final sorted in cols) {
+            for (final scale in const [1.0, 2.0]) {
+              await pumpFresh(
+                tester,
+                window: Size(width, 400),
+                textScale: scale,
+                home: Scaffold(
+                  body: FileColumnHeader(
+                    cols: cols,
+                    sortKey: sorted.col.sortKey!,
+                    sortAsc: true,
+                    onSort: (_) {},
+                  ),
                 ),
-              ),
-            );
-            expect(tester.takeException(), isNull, reason: '$width at $scale');
+              );
+              expect(
+                tester.takeException(),
+                isNull,
+                reason: '$width at $scale, by ${sorted.col.label}',
+              );
+            }
           }
         }
       });
     }
+  });
+
+  // Measured in Roboto Bold, with the arrow and the padding.
+  test('the widest labels measured have room', () {
+    expect(headerLabelWidth('Izmijenjeno'), greaterThan(91));
+    expect(headerLabelWidth('Протоколы'), greaterThan(88));
+    expect(headerLabelWidth('Сигналы'), greaterThan(73));
   });
 
   // No translation is Chinese yet, and its characters are wider than a letter.

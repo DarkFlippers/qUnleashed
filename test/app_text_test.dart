@@ -5,13 +5,13 @@ import 'dart:io';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qunleashed/services/localization/controller.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/telemetry/app_text.dart';
 import 'package:qunleashed/services/telemetry/app_text.g.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../tool/app_text.dart';
+import 'pump_fresh.dart';
 import 'ratchet.dart';
 
 /// What the code calls [shown]: the last word of every expression it can come
@@ -91,10 +91,8 @@ void main() {
     for (final locale in L10n.supportedLocales) {
       test('${locale.languageCode} shows its own', () async {
         SharedPreferences.setMockInitialValues({});
-        await QLocaleController.instance.setLocale(locale);
-        addTearDown(() => QLocaleController.instance.setLocale(null));
+        await speak(locale);
         final l = l10n;
-        expect(l.localeName, locale.languageCode);
         final own = AppText();
 
         final shown = [
@@ -106,7 +104,7 @@ void main() {
             ...pairedTexts(l, n, n + 1),
             ...pairedTexts(l, n + 1, n),
           ],
-          l.settingsTitle.toUpperCase(),
+          l.capitals(l.settingsTitle),
           '${l.settingsTitle} · ${l.navApps}',
           'Flibler',
         ];
@@ -141,12 +139,11 @@ void main() {
 
     test('and the language it changes to', () async {
       SharedPreferences.setMockInitialValues({});
-      addTearDown(() => QLocaleController.instance.setLocale(null));
       final own = AppText();
-      await QLocaleController.instance.setLocale(const Locale('en'));
+      await speak(const Locale('en'));
       final english = l10n.settingsTitle;
       expect(own.contains(english), isTrue);
-      await QLocaleController.instance.setLocale(const Locale('uk'));
+      await speak(const Locale('uk'));
       expect(own.contains(l10n.settingsTitle), isTrue);
       expect(own.contains(english), isFalse);
     });

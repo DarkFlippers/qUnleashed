@@ -42,6 +42,16 @@ void main() {
     );
   });
 
+  test('the Flipper\'s storage is no Turkish word', () {
+    expect(capitalsIn('tr', '/int'), '/INT');
+  });
+
+  test('within a sentence, a German noun keeps its capital', () {
+    expect(midSentenceIn('de', 'Entwicklung'), 'Entwicklung');
+    expect(midSentenceIn('en', 'Development'), 'development');
+    expect(midSentenceIn('tr', 'Işık İzni'), 'ışık izni');
+  });
+
   test('every language the app has is as toUpperCase has it', () {
     for (final locale in L10n.supportedLocales) {
       if (locale == const Locale('tr')) continue;
