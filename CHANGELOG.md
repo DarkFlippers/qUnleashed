@@ -5,3 +5,4 @@
 - Device: **The battery and storage cards show a dash, not 0, for a figure that is not there yet** (by @mishamyte | PR #888 | Closes #887)
 - Firmware: **An install shows a percentage, and its bar is for the whole firmware and not for each file** (by @mishamyte | PR #891 | Closes #889)
 - Apps: **An app with an update shows the installed version beside the new one** (by @mishamyte | PR #892 | Closes #890)
+- Fixed: **Turning the phone, or resizing the window past square, no longer resets the Device, Apps and Tools pages** (by @mishamyte | PR #893 | Closes #875)

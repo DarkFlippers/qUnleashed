@@ -49,9 +49,8 @@ Future<void> launchApp(
 }) async {
   // Taken before the wait, and nothing after it looks anything up from
   // [context]: what was tapped can be replaced while the Flipper answers or
-  // while the busy dialog is up - a reconnect reloads the catalog's cards, and
-  // the screen turning between tall and wide recreates every tab page - and a
-  // lookup from it then throws, or `mounted` says no and the answer is
+  // while the busy dialog is up - a reconnect reloads the catalog's cards - and
+  // a lookup from it then throws, or `mounted` says no and the answer is
   // dropped. The navigator is the app's only one, the root, which is where
   // [context] would have found it; `Navigator.of` answers a navigator's own
   // context with itself, and its overlay is the root one. Before the key, too,

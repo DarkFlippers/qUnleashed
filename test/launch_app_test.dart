@@ -53,8 +53,7 @@ void main() {
   );
 
   /// An Open button whose element is replaced each time the card it answers
-  /// changes, as a reconnect reloading the catalog or the screen turning does
-  /// to a card.
+  /// changes, as a reconnect reloading the catalog does to a card.
   Future<ValueNotifier<int>> pumpCard(
     WidgetTester tester, {
     required String target,
