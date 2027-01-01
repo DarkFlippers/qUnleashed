@@ -108,7 +108,7 @@ class QUnleashedApp extends StatefulWidget {
   final SnowSettings? snow;
 
   /// Files other apps open or share with this one, on their way to
-  /// [AppShell]. Null everywhere but on Android.
+  /// [AppShell]. Null in a test that opens none.
   final IncomingFiles? incomingFiles;
 
   /// The mirror-servers switch `_initCore` built, on its way to the Mirror

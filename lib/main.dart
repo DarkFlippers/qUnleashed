@@ -397,9 +397,10 @@ Future<void> _runApp(AppCore core) async {
   // to. Here and not in `_initCore`: `widgetMain()` answers no GPS request
   // and draws no map. Nothing opens until one of them listens. #649.
   final positions = PositionFeed();
-  // Android only: files other apps open or share with this one. Here and not in
-  // `_initCore`: there is no screen in `widgetMain()` to open one on.
-  final incomingFiles = Platform.isAndroid ? IncomingFiles() : null;
+  // Files other apps open or share with this one. Here and not in `_initCore`:
+  // there is no screen in `widgetMain()` to open one on, nor in the Windows
+  // setup window before "Just run".
+  final incomingFiles = IncomingFiles();
   // Linux only: Windows and macOS put the window back in their runners,
   // before Dart runs. Bounded for the reason `LinuxWindowSize.restore` gives.
   final windowSize = Platform.isLinux ? LinuxWindowSize() : null;

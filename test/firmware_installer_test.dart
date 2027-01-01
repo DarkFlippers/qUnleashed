@@ -1291,6 +1291,43 @@ void main() {
     });
   });
 
+  // It was of the file going up, so the bar started over with every one. #889.
+  test('the progress of the upload is of the whole build', () async {
+    const kept = 'held', manifest = 'manifest';
+    final image = 'i' * 3000;
+    final total = kept.length + image.length + manifest.length;
+    client.remote['/ext/update/f7-update-1.0/a.bin'] = kept;
+    // Longer than the progress is held back for.
+    client.writeTakes = const Duration(milliseconds: 200);
+
+    await flash(
+      archiveOf({'a.bin': kept, 'b.bin': image, 'update.fuf': manifest}),
+    );
+
+    final sent = states.whereType<UpdateUploading>().toList();
+    double first(int file) =>
+        sent.firstWhere((s) => s.fileIndex == file).progress;
+    expect(sent.map((s) => s.fileIndex).toSet(), {2, 3});
+    expect(first(2), kept.length / total, reason: 'one was there already');
+    expect(first(3), (kept.length + image.length) / total);
+    expect(sent.last.progress, 1);
+    expect(
+      sent.where((s) => s.fileIndex == 2).map((s) => s.progress),
+      contains(allOf(greaterThan(first(2)), lessThan(first(3)))),
+      reason: 'it moves while a file goes up',
+    );
+    // The check before each file is drawn on the same bar.
+    final bar = [
+      for (final state in states)
+        if (state case UpdateVerifying(:final progress))
+          progress
+        else if (state case UpdateUploading(:final progress))
+          progress,
+    ];
+    expect(bar.first, 0);
+    expect(bar, [...bar]..sort());
+  });
+
   // The app's own update closes the app, so it asks first while a firmware is
   // going on (#549). Read at every state the install publishes - each one is
   // from inside it - because a count read only once it has ended is empty with

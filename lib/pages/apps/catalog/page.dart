@@ -103,8 +103,15 @@ class _AppsCatalogPageState extends State<AppsCatalogPage>
 }
 
 class CatalogView extends StatefulWidget {
-  const CatalogView({super.key, this.onOpenManager, this.active = true});
+  const CatalogView({
+    super.key,
+    this.onOpenManager,
+    this.active = true,
+    this.controller,
+  });
 
+  /// The view's own from here on, which disposes it. Null builds the app's.
+  final AppsCatalogController? controller;
   final VoidCallback? onOpenManager;
   final bool active;
 
@@ -113,7 +120,8 @@ class CatalogView extends StatefulWidget {
 }
 
 class _CatalogViewState extends State<CatalogView> {
-  final AppsCatalogController _ctrl = AppsCatalogController();
+  late final AppsCatalogController _ctrl =
+      widget.controller ?? AppsCatalogController();
   final ScrollController _scroll = ScrollController();
   final TextEditingController _searchCtrl = TextEditingController();
   bool _searchOpen = false;
@@ -128,12 +136,21 @@ class _CatalogViewState extends State<CatalogView> {
     });
   }
 
+  bool get _nearEnd =>
+      _scroll.hasClients && _scroll.position.extentAfter <= 500;
+
   void _onScroll() {
-    if (!_scroll.hasClients) return;
-    final pos = _scroll.position;
-    if (pos.pixels >= pos.maxScrollExtent - 500) {
+    if (_nearEnd) _ctrl.loadMore();
+  }
+
+  /// A turn to two columns halves the list, and can leave it at its end with no
+  /// scroll to say so. A list with no apps is left to [_onScroll]: the first
+  /// page is the controller's to ask for, and a drag asks again if it failed.
+  bool _onMetrics(ScrollMetricsNotification notification) {
+    if (notification.depth == 0 && _nearEnd && _ctrl.apps.isNotEmpty) {
       _ctrl.loadMore();
     }
+    return false;
   }
 
   void _openAssembler() {
@@ -244,22 +261,25 @@ class _CatalogViewState extends State<CatalogView> {
         await _ctrl.loadCategories();
         await _ctrl.refresh();
       }),
-      child: CustomScrollView(
-        controller: _scroll,
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          SliverToBoxAdapter(child: _buildHeader(context)),
-          if (_ctrl.categoriesLoading && _ctrl.categories.isEmpty)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: Center(
-                child: CircularProgressIndicator(color: colors.accent),
-              ),
-            )
-          else
-            _buildAppsGrid(context),
-          SliverToBoxAdapter(child: _buildFooter(context)),
-        ],
+      child: NotificationListener<ScrollMetricsNotification>(
+        onNotification: _onMetrics,
+        child: CustomScrollView(
+          controller: _scroll,
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverToBoxAdapter(child: _buildHeader(context)),
+            if (_ctrl.categoriesLoading && _ctrl.categories.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: CircularProgressIndicator(color: colors.accent),
+                ),
+              )
+            else
+              _buildAppsGrid(context),
+            SliverToBoxAdapter(child: _buildFooter(context)),
+          ],
+        ),
       ),
     );
   }

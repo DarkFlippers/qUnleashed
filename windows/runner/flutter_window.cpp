@@ -1,7 +1,9 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <utility>
 
+#include "file_handover.h"
 #include "flutter/generated_plugin_registrant.h"
 
 namespace {
@@ -17,8 +19,12 @@ bool HasResizableFrame(HWND hwnd) {
 }  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project,
-                             bool start_maximized)
-    : project_(project), start_maximized_(start_maximized) {}
+                             bool start_maximized,
+                             std::vector<std::wstring> files, bool is_app)
+    : project_(project),
+      start_maximized_(start_maximized),
+      start_files_(std::move(files)),
+      is_app_(is_app) {}
 
 FlutterWindow::~FlutterWindow() {}
 
@@ -38,6 +44,13 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  incoming_files_.emplace(flutter_controller_->engine()->messenger(),
+                          [this]() {
+                            // "Just run" has made the setup window the app's.
+                            if (!closing_) AcceptFiles(GetHandle());
+                          });
+  incoming_files_->Add(start_files_);
+  if (is_app_) AcceptFiles(GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -73,6 +86,7 @@ void FlutterWindow::ShowFirst() {
 }
 
 void FlutterWindow::OnDestroy() {
+  incoming_files_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -85,9 +99,27 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
   // Before Flutter and its plugins see the message: window_manager answers
-  // WM_EXITSIZEMOVE itself, and it goes no further.
+  // WM_EXITSIZEMOVE and WM_CLOSE itself, and they go no further.
   if (placement_) {
     placement_->OnMessage(hwnd, message);
+  }
+  if (message == WM_CLOSE) {
+    // Dart can take seconds to close the link (lib/app/shutdown.dart), and
+    // nothing takes the close back. A file opened in that time gets a window of
+    // its own.
+    closing_ = true;
+    StopAcceptingFiles(hwnd);
+  }
+  if (message == WM_COPYDATA && incoming_files_) {
+    if (const auto files = FilesFromMessage(hwnd, lparam)) {
+      incoming_files_->Add(*files);
+      // One with no frame yet comes up by itself.
+      if (IsWindowVisible(hwnd)) {
+        if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+        SetForegroundWindow(hwnd);
+      }
+      return TRUE;
+    }
   }
 
   // Give Flutter, including plugins, an opportunity to handle window messages.

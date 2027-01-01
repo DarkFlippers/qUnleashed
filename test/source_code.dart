@@ -36,6 +36,57 @@ String codeOnly(String source, {bool pascal = false}) {
       .replaceAll(blocks, '');
 }
 
+/// Fails the test unless the Xcode [project] lists the Runner's [file] in all
+/// four places a build needs. No pull request builds it: without one of them, the
+/// dev build after the merge is the first to fail.
+void expectXcodeBuilds(String file, {required String project}) {
+  final text = readSource(project);
+  final name = RegExp.escape(file);
+  final build = RegExp(
+    '([0-9A-F]{24}) /\\* $name in Sources \\*/ = \\{'
+    'isa = PBXBuildFile; fileRef = ([0-9A-F]{24}) ',
+  ).firstMatch(text)!;
+  final [id!, ref!] = build.groups([1, 2]);
+  expect(text, contains('$ref /* $file */ = {isa = PBXFileReference;'));
+
+  /// The list called [name] that has `AppDelegate.swift` in it.
+  String listed(String isa, String name) =>
+      RegExp('isa = $isa;.*?$name = \\((.*?)\\);', dotAll: true)
+          .allMatches(text)
+          .map((list) => list.group(1)!)
+          .singleWhere((list) => list.contains('AppDelegate.swift'));
+  expect(listed('PBXGroup', 'children'), contains('$ref /* $file */,'));
+  expect(
+    listed('PBXSourcesBuildPhase', 'files'),
+    contains('$id /* $file in Sources */,'),
+  );
+}
+
+/// Every meaningful element of a plist, in document order.
+///
+/// Keys, strings, booleans and the shape of the arrays and dicts around
+/// them. Comments are stripped first, so wrapping a declaration in `<!-- -->`
+/// reads as the deletion it is rather than leaving the token list unchanged.
+///
+/// Enough of a reader for these files and no more. A plist parser would mean
+/// a new direct dependency: `xml` is in `pubspec.lock` transitively and in
+/// no `pubspec.yaml`, so adding it is a lockfile change under
+/// `--enforce-lockfile`, for tests alone.
+List<String> tokensOf(String path) {
+  final text = File(path)
+      .readAsStringSync()
+      .replaceAll(RegExp(r'<!--.*?-->', dotAll: true), '');
+  return RegExp(
+    r'<(key|string)>(.*?)</\1>|<(dict|array)>|</(dict|array)>|'
+    r'<(true|false|array|dict)/>',
+  ).allMatches(text).map((m) {
+    if (m.group(1) != null) return '${m.group(1)}:${m.group(2)}';
+    if (m.group(3) != null) return '${m.group(3)}[';
+    if (m.group(4) != null) return '${m.group(4)}]';
+    return '${m.group(5)}/';
+  }).toList();
+}
+
 /// The code of a source file, or of one function in it, that names the file
 /// in every failure.
 class SourceCode {

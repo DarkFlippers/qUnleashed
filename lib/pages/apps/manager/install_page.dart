@@ -23,6 +23,7 @@ import '../data/catalog_mode.dart';
 import '../data/catalog_state.dart';
 import '../data/install_engine.dart';
 import '../data/models/card.dart';
+import '../data/version_step.dart';
 import 'widgets/app_action.dart';
 import 'widgets/apps_table.dart';
 
@@ -150,6 +151,9 @@ class _AtpInstallPageState extends State<AtpInstallPage> {
     targetSdk: _backend.targetSdk,
   );
 
+  String? _installedVersion(AtpEntry entry) =>
+      _backend.device.infoFor(entry.appId)?.manifest?.version;
+
   /// What installing this entry would do to the app already on the device: the
   /// pack can carry a newer build, the same one, or an older one — the last is
   /// still installable, it just walks the version back.
@@ -157,9 +161,7 @@ class _AtpInstallPageState extends State<AtpInstallPage> {
     if (_backend.manifests.byAlias(entry.appId) == null) {
       return PackAction.install;
     }
-    final installed = parseApi(
-      _backend.device.infoFor(entry.appId)?.manifest?.version,
-    );
+    final installed = parseApi(_installedVersion(entry));
     final pack = parseApi(entry.version);
     if (installed != null && pack != null) {
       final cmp = compareApi(pack, installed);
@@ -465,6 +467,7 @@ class _AtpInstallPageState extends State<AtpInstallPage> {
         cols: cols,
         header: header,
         packAction: _actionFor(entry),
+        installed: _installedVersion(entry),
         action: _engine.actions[entry.appId],
         onTap: () => unawaited(
           guarded('[AppsInstall] open actions', () => _showActions(entry)),
@@ -509,6 +512,7 @@ class _EntryRow extends StatelessWidget {
     required this.cols,
     required this.header,
     required this.packAction,
+    required this.installed,
     required this.action,
     required this.onTap,
   });
@@ -517,6 +521,9 @@ class _EntryRow extends StatelessWidget {
   final List<SizedColumn> cols;
   final Color header;
   final PackAction packAction;
+
+  /// The version on the Flipper, or null when it is not known.
+  final String? installed;
   final AppAction? action;
   final VoidCallback onTap;
 
@@ -533,42 +540,39 @@ class _EntryRow extends StatelessWidget {
 
   Widget _cell(BuildContext context, ArchiveCol col) {
     final colors = context.appColors;
+    // Of a version that installing would change.
+    final highlight = switch (packAction) {
+      PackAction.update => colors.success,
+      PackAction.downgrade => colors.danger,
+      _ => null,
+    };
+    final version = highlight == null
+        ? entry.version
+        : versionStep(installed, entry.version);
     switch (col.sortKey) {
       case 'size':
         return AppsSizeCell(bytes: entry.size);
       case 'version':
         return Align(
           alignment: Alignment.centerRight,
-          child: Text(
-            entry.version,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: switch (packAction) {
-                PackAction.update => colors.success,
-                PackAction.downgrade => colors.danger,
-                _ => colors.textSecondary,
-              },
-              fontSize: 12,
-              fontWeight:
-                  packAction == PackAction.update ||
-                      packAction == PackAction.downgrade
-                  ? FontWeight.w700
-                  : FontWeight.w400,
-            ),
-          ),
+          child: AppsVersionText(version, highlight: highlight),
         );
       case 'folder':
         return AppsFolderCell(folder: entry.folder);
       default:
+        final state = packAction == PackAction.install
+            ? entry.appId
+            : context.l10n.appIdInstalled(entry.appId);
         return AppsNameCell(
           header: header,
           icon: (foreground) =>
               _EntryIcon(appId: entry.appId, size: 16, color: foreground),
           title: entry.displayName,
-          subtitle: packAction == PackAction.install
-              ? entry.appId
-              : context.l10n.appIdInstalled(entry.appId),
+          subtitle: subtitleWithVersion(
+            cols,
+            state,
+            change: highlight == null ? null : version,
+          ),
         );
     }
   }

@@ -1,6 +1,7 @@
 # 0019. Linux ships as a .deb, an .rpm, an Arch package and an AppImage
 
-Status: Accepted (2026-12-10), amended 2026-12-30. Implemented: `.github/scripts/build/linux_package.sh`
+Status: Accepted (2026-12-10), amended 2026-12-30 and
+2027-01-01. Implemented: `.github/scripts/build/linux_package.sh`
 builds all four from the bundle `build/linux.sh` stages, and
 `linux/packaging/` holds what they add around it.
 
@@ -124,6 +125,15 @@ would run the paragraph on after it.
 `DarkFlippers <noreply@q.unleashedflip.com>`. A .deb requires a name and an
 address, and the Arch package names the same one as its packager. GitHub has
 no noreply address for an organisation, and there is no mailbox yet.
+
+### 7. The packages register the Flipper's file types (2027-01-01, #777)
+
+The `.deb`, the `.rpm` and the Arch package install a MIME definition, and the
+`.desktop` file names its types. `*.sub` is a subtitle too, so its weight is 40,
+below the subtitles' 50, and a `.sub` is a Flipper file only by its first line.
+Scripts (`.js`) and BadUSB (`.txt`) are left out. No script of ours refreshes
+the caches: the distributions do, through triggers and hooks. The AppImage
+registers nothing by itself.
 
 ## Rejected alternatives (and why)
 

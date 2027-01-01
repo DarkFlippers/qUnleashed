@@ -142,7 +142,8 @@ void main() {
     );
     expect(
       File('lib/main.dart').readAsStringSync(),
-      contains('Platform.isAndroid ? IncomingFiles() : null'),
+      // On every platform: each has a side of its own.
+      contains('final incomingFiles = IncomingFiles();'),
     );
     expect(
       File('${_kotlin}IncomingFileChannel.kt').readAsStringSync(),

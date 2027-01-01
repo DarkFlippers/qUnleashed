@@ -8,6 +8,8 @@ import 'package:qunleashed/app/nav_bar.dart';
 import 'package:qunleashed/app/rail_settings.dart';
 import 'package:qunleashed/pages/archive/overview/controller.dart';
 import 'package:qunleashed/pages/archive/overview/page.dart';
+import 'package:qunleashed/pages/devices/page.dart';
+import 'package:qunleashed/pages/tools/overview/page.dart';
 import 'package:qunleashed/pages/devices/controllers/device.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/permissions/center.dart';
@@ -533,6 +535,49 @@ void main() {
           'the notice moved a different DiagnosticsSettings - the one the '
           'shell read is not the one the app and Telemetry hold',
     );
+
+    await closeDevice(tester, device);
+  });
+
+  // A page built again starts over: #875. The element is the witness here and
+  // not the widget, which a flip is free to replace. Apps is in the same stack,
+  // and is left out because it asks the catalog's server.
+  testWidgets('a layout flip keeps the state of the pages both layouts have', (
+    tester,
+  ) async {
+    const tall = Size(360, 700), wide = Size(1200, 400);
+    final (device, _) = await pumpApp(tester, tall);
+
+    scaffoldIn(tester).onTabSelected(FlipperRootTab.tools);
+    await tester.pumpAndSettle();
+    final tools = find.descendant(
+      of: find.byType(ToolsPage),
+      matching: find.byType(Scrollable),
+    );
+    await tester.drag(tools.first, const Offset(0, -120));
+    await tester.pumpAndSettle();
+    double scrolled() =>
+        tester.state<ScrollableState>(tools.first).position.pixels;
+    final before = scrolled();
+    expect(before, greaterThan(0));
+
+    List<Element> pages() => [
+      for (final type in [DeviceTab, ToolsPage])
+        tester.element(find.byType(type, skipOffstage: false)),
+    ];
+    final mounted = pages();
+
+    for (final size in [wide, tall]) {
+      sizeView(tester, size);
+      await tester.pumpAndSettle();
+      expect(
+        find.byType(FlipperRailButton),
+        size == wide ? findsWidgets : findsNothing,
+        reason: 'the layout did change',
+      );
+      expect(pages(), mounted);
+      expect(scrolled(), before);
+    }
 
     await closeDevice(tester, device);
   });

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'native_sources.dart';
+import 'source_code.dart';
 import 'source_files.dart';
 
 /// The iOS privacy manifest, and the three things that keep it true.
@@ -60,32 +61,6 @@ void main() {
   const podResource = 'PrivacyInfo.xcprivacy';
   const hardnestedManifest = '$hardnestedApple/$podResource';
   const hardnestedPodspec = '$hardnestedApple/qunleashed_hardnested.podspec';
-
-  /// Every meaningful element of a plist, in document order.
-  ///
-  /// Keys, strings, booleans and the shape of the arrays and dicts around
-  /// them - which together are the whole of a `.xcprivacy`. Comments are
-  /// stripped first, so wrapping a declaration in `<!-- -->` reads as the
-  /// deletion it is rather than leaving the token list unchanged.
-  ///
-  /// Enough of a reader for these files and no more. A plist parser would mean
-  /// a new direct dependency: `xml` is in `pubspec.lock` transitively and in
-  /// no `pubspec.yaml`, so adding it is a lockfile change under
-  /// `--enforce-lockfile`, in a test about a `.plist`.
-  List<String> tokensOf(String path) {
-    final text = File(path)
-        .readAsStringSync()
-        .replaceAll(RegExp(r'<!--.*?-->', dotAll: true), '');
-    return RegExp(
-      r'<(key|string)>(.*?)</\1>|<(dict|array)>|</(dict|array)>|'
-      r'<(true|false|array|dict)/>',
-    ).allMatches(text).map((m) {
-      if (m.group(1) != null) return '${m.group(1)}:${m.group(2)}';
-      if (m.group(3) != null) return '${m.group(3)}[';
-      if (m.group(4) != null) return '${m.group(4)}]';
-      return '${m.group(5)}/';
-    }).toList();
-  }
 
   /// Whether [manifest] declares [category] **with at least one reason**.
   ///

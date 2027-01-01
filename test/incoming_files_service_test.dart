@@ -28,6 +28,15 @@ void main() {
     expect(phone.waiting, isEmpty);
   });
 
+  // What the runners say on a computer.
+  test('a file that stays where it is is handed out as the original', () async {
+    FakePhone().waiting.add({'path': '/home/me/Gate.sub'});
+    final file = await IncomingFiles().take();
+    expect(file, isA<OriginalFile>());
+    expect(file!.name, 'Gate.sub');
+    expect((file as OriginalFile).path, '/home/me/Gate.sub');
+  });
+
   test('one that is too large says how much is taken', () async {
     FakePhone().waiting.add({
       'name': 'big.sub',

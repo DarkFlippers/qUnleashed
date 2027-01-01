@@ -27,6 +27,9 @@ typedef _DeviceFap = ({
   int size,
 });
 
+/// The copy of an app's `.fap` kept on this device.
+typedef _LocalCopy = ({int size, String folder, String path, int stamp});
+
 class DeviceSource extends ChangeNotifier {
   DeviceSource({
     required this.client,
@@ -58,8 +61,7 @@ class DeviceSource extends ChangeNotifier {
   Future<io.Directory> _backupDir(String deviceName) =>
       (backupDirectory ?? appsBackupDirectory)(deviceName);
 
-  final Map<String, ({int size, String folder, String path, int stamp})>
-  _local = {};
+  final Map<String, _LocalCopy> _local = {};
 
   /// Aliases whose `.fap` the last complete device walk found.
   ///
@@ -257,7 +259,7 @@ class DeviceSource extends ChangeNotifier {
 
   Future<void> _readLocalMirror() async {
     final token = client.deviceToken;
-    final map = <String, ({int size, String folder, String path, int stamp})>{};
+    final map = <String, _LocalCopy>{};
     var unstatted = 0;
     try {
       final name = await _deviceName();
@@ -311,6 +313,17 @@ class DeviceSource extends ChangeNotifier {
   /// its parsed manifest, sections and assets around for the manager UI.
   Future<void> _parseLocalFaps() => _serial(_parsePendingFaps);
 
+  /// Reads the local copy of [alias] alone, unless it was read already, for
+  /// [infoFor] to answer: a page about one app does not need [prime].
+  Future<void> readInfo(String alias) => _serial(() async {
+    if (_parsed.containsKey(alias)) return;
+    final token = client.deviceToken;
+    if (!_local.containsKey(alias)) await _readLocalMirror();
+    final copy = _local[alias];
+    if (copy == null || token.isStale) return;
+    if (await _parseCopy(alias, copy, token)) notifyListeners();
+  });
+
   Future<void> _parsePendingFaps() async {
     final token = client.deviceToken;
     var changed = false;
@@ -322,21 +335,8 @@ class DeviceSource extends ChangeNotifier {
     for (final alias in _local.keys.toList()) {
       final entry = _local[alias];
       if (entry == null) continue;
-      final stamp = Object.hash(entry.size, entry.stamp);
-      if (_parsed.containsKey(alias) && _parsedStamp[alias] == stamp) continue;
-      FapInfo? info;
-      try {
-        info = FapInfo.parse(await io.File(entry.path).readAsBytes());
-      } catch (e) {
-        // One per app in the parse loop, and fap_facts renders an explicit
-        // "not a valid application file" for the null this leaves.
-        LogService.info('[DeviceSource] parse "$alias" failed: $e');
-        info = null;
-      }
+      if (await _parseCopy(alias, entry, token)) changed = true;
       if (token.isStale) return;
-      _parsed[alias] = info;
-      _parsedStamp[alias] = stamp;
-      changed = true;
     }
 
     for (final alias in _parsed.keys.toList()) {
@@ -347,6 +347,31 @@ class DeviceSource extends ChangeNotifier {
     }
 
     if (changed) notifyListeners();
+  }
+
+  /// Whether [copy] was read: not when it is what was read before, or when the
+  /// Flipper of [token] is gone by then.
+  Future<bool> _parseCopy(
+    String alias,
+    _LocalCopy copy,
+    DeviceToken token,
+  ) async {
+    final stamp = Object.hash(copy.size, copy.stamp);
+    if (_parsed.containsKey(alias) && _parsedStamp[alias] == stamp) {
+      return false;
+    }
+    FapInfo? info;
+    try {
+      info = FapInfo.parse(await io.File(copy.path).readAsBytes());
+    } catch (e) {
+      // One per app in the parse loop, and fap_facts renders an explicit
+      // "not a valid application file" for the null this leaves.
+      LogService.info('[DeviceSource] parse "$alias" failed: $e');
+    }
+    if (token.isStale) return false;
+    _parsed[alias] = info;
+    _parsedStamp[alias] = stamp;
+    return true;
   }
 
   /// Walks the device and mirrors what it finds, as one background task.

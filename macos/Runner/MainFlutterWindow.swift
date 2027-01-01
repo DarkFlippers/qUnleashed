@@ -24,6 +24,7 @@ class MainFlutterWindow: NSWindow {
     _ = self.setFrameAutosaveName(MainFlutterWindow.frameName)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    IncomingFiles.register(with: flutterViewController.registrar(forPlugin: "IncomingFiles"))
 
     super.awakeFromNib()
   }

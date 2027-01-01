@@ -13,7 +13,9 @@ import '../page_card.dart';
 /// dialog on, and a modal popping on a cable event would be wrong even if
 /// there were. It is also not a passing failure: the port stays in
 /// `_UsbCable.autoTried` until something changes, and nothing dials it again
-/// before that. A toast would fade while the condition did not.
+/// before that, except a few times while an install waits for it
+/// ([LinkService.usbReturnRetries]). A toast would fade while the condition did
+/// not.
 ///
 /// So this stays until the situation does, and it says the same sentence the
 /// picker's dialog would have said - [describeConnectError] is shared with it,

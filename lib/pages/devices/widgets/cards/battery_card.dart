@@ -45,10 +45,18 @@ class BatterySummaryCard extends StatelessWidget {
       metrics: [
         (
           context.l10n.cardBatteryVoltage,
-          '${((voltage ?? 0) * 0.001).toStringAsFixed(3)} V',
+          voltage == null
+              ? SummaryCard.noData
+              : '${(voltage * 0.001).toStringAsFixed(3)} V',
         ),
-        (context.l10n.cardBatteryCurrent, '${(current ?? 0).round()} mA'),
-        (context.l10n.cardBatteryTemp, '${(temp ?? 0).toStringAsFixed(1)} C'),
+        (
+          context.l10n.cardBatteryCurrent,
+          current == null ? SummaryCard.noData : '${current.round()} mA',
+        ),
+        (
+          context.l10n.cardBatteryTemp,
+          temp == null ? SummaryCard.noData : '${temp.toStringAsFixed(1)} C',
+        ),
       ],
     );
   }
