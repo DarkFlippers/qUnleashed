@@ -131,6 +131,30 @@ void main() {
     expect(find.byType(InstallFilePage), findsNothing);
   }
 
+  // A second editor would have the text from before a save in the first.
+  testWidgets('opened again, also through a link, it stays in one editor', (
+    tester,
+  ) async {
+    final file = put(
+      'Gate.sub',
+      'Filetype: Flipper SubGhz Key File\n'.codeUnits,
+    );
+    final link = io.Link('${folder.path}/Link.sub')..createSync(file.path);
+    await open(tester, file, until: find.byType(CodeEditor));
+    final pages = find.byType(IncomingFilePage, skipOffstage: false);
+    final context = tester.element(find.byType(IncomingFilePage));
+
+    openIncomingFile(context, OriginalFile(link.path), card).ignore();
+    await shows(tester, find.text(l10nGlobal.incomingAlreadyOpen));
+    expect(pages, findsOneWidget);
+
+    await leave(tester);
+    await tester.tap(find.text('open'));
+    await shows(tester, find.byType(CodeEditor));
+    await leave(tester);
+    await closeDevice(tester, device);
+  }, skip: io.Platform.isWindows); // Making a link needs a right there.
+
   testWidgets('saved, uploaded and closed, it is the only file that changed', (
     tester,
   ) async {

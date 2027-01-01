@@ -317,7 +317,10 @@ than only on Windows.
 Desktop: `linux/`, `macos/`, `windows/` and `web/` directories exist. A file
 opened from outside the app is to be an `OriginalFile` on the first three
 (`lib/services/incoming_file/`): the user's own file, which Save writes to and
-nothing deletes (#774). No runner passes one yet.
+nothing deletes (#774). Linux passes them (#777): the app is one process there,
+a second start hands its files to the first (`linux/runner/my_application.cc`),
+and `linux/runner/incoming_file.cc` holds them until Dart asks. Windows and
+macOS pass none yet.
 
 ## 11. Tests
 

@@ -108,6 +108,11 @@ contents:
   - src: ${QU_PKG_SOURCE}/linux/packaging/com.darkflippers.qunleashed.metainfo.xml
     dst: /usr/share/metainfo/com.darkflippers.qunleashed.metainfo.xml
     file_info: {mode: 0644}
+  # The caches of these two folders are refreshed by the distribution, through
+  # dpkg and rpm triggers and pacman hooks, so no script here does it.
+  - src: ${QU_PKG_SOURCE}/linux/packaging/com.darkflippers.qunleashed.mime.xml
+    dst: /usr/share/mime/packages/com.darkflippers.qunleashed.xml
+    file_info: {mode: 0644}
   - src: ${QU_PKG_SOURCE}/linux/app_icon.png
     dst: /usr/share/icons/hicolor/512x512/apps/com.darkflippers.qunleashed.png
     file_info: {mode: 0644}

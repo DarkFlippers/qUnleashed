@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The types of the files a Flipper keeps, for the packages to install in
+  /usr/share/mime/packages. The .desktop file says the app opens them, and
+  test/linux_file_types_test.dart holds the two together. Scripts (.js) and
+  BadUSB (.txt) are not here: to everyone else those are something else.
+-->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-flipper-nfc">
+    <comment>Flipper NFC card</comment>
+    <sub-class-of type="text/plain"/>
+    <glob pattern="*.nfc"/>
+  </mime-type>
+  <mime-type type="application/x-flipper-rfid">
+    <comment>Flipper RFID key</comment>
+    <sub-class-of type="text/plain"/>
+    <glob pattern="*.rfid"/>
+  </mime-type>
+  <mime-type type="application/x-flipper-t5577">
+    <comment>Flipper T5577 dump</comment>
+    <sub-class-of type="text/plain"/>
+    <glob pattern="*.t5577"/>
+  </mime-type>
+  <mime-type type="application/x-flipper-ibutton">
+    <comment>Flipper iButton key</comment>
+    <sub-class-of type="text/plain"/>
+    <glob pattern="*.ibtn"/>
+  </mime-type>
+  <mime-type type="application/x-flipper-infrared">
+    <comment>Flipper infrared signals</comment>
+    <sub-class-of type="text/plain"/>
+    <glob pattern="*.ir"/>
+  </mime-type>
+  <!--
+    Three kinds of subtitles are *.sub too, with the usual weight of 50. Below
+    it, the name alone never makes a file ours: the first line has to say so.
+  -->
+  <mime-type type="application/x-flipper-subghz">
+    <comment>Flipper Sub-GHz signal</comment>
+    <sub-class-of type="text/plain"/>
+    <magic priority="60">
+      <match type="string" value="Filetype: Flipper SubGhz" offset="0"/>
+    </magic>
+    <glob pattern="*.sub" weight="40"/>
+  </mime-type>
+  <mime-type type="application/x-flipper-app">
+    <comment>Flipper app</comment>
+    <glob pattern="*.fap"/>
+  </mime-type>
+</mime-info>
