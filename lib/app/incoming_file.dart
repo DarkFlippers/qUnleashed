@@ -58,10 +58,7 @@ Future<void> _open(
   String? original;
   try {
     bytes = await file.read();
-    if (file is OriginalFile) {
-      // A link leads to the same file.
-      original = await io.File(file.path).resolveSymbolicLinks();
-    }
+    if (file is OriginalFile) original = await _identify(file.path);
     content = identifyIncoming(file.name, bytes);
   } on PickedFileTooLarge catch (e) {
     if (!context.mounted) return;
@@ -131,6 +128,20 @@ Future<void> _open(
         name: file.name,
         reason: context.l10n.incomingUnsupported(incomingExtensions.join(', ')),
       );
+  }
+}
+
+/// One name for a file however it is reached, such as through a link.
+Future<String> _identify(String path) async {
+  try {
+    return await io.File(path).resolveSymbolicLinks();
+  } on io.FileSystemException catch (e) {
+    // Windows cannot say on some virtual drives, where the file opens all the
+    // same.
+    LogService.caught(
+      '[IncomingFile] could not resolve a path: ${e.runtimeType}',
+    );
+    return path;
   }
 }
 

@@ -19,8 +19,8 @@ class FlutterWindow : public Win32Window {
   // Creates a new FlutterWindow hosting a Flutter view running |project|,
   // which comes up maximized when it is first shown if |start_maximized| -
   // for a window the last run left maximized - and ShowFirst keeps it. |files|
-  // are what the app was started with, for Dart to open. |is_app| is false for
-  // the setup, update and uninstall windows, which take no files.
+  // are what the app was started with, for Dart to open. |is_app| is false when
+  // this may be another window, and it then takes files once Dart asks for one.
   FlutterWindow(const flutter::DartProject& project, bool start_maximized,
                 std::vector<std::wstring> files, bool is_app);
   virtual ~FlutterWindow();
@@ -50,7 +50,7 @@ class FlutterWindow : public Win32Window {
   const bool is_app_;
   bool closing_ = false;
 
-  // Below the controller, whose messenger it uses, so it goes first.
+  // Uses the controller's messenger, so OnDestroy ends it first.
   std::optional<IncomingFiles> incoming_files_;
 
   // Keeps the window's placement, in a run ShowFirst decides keeps it.

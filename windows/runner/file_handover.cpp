@@ -1,6 +1,10 @@
 #include "file_handover.h"
 
-#include <shellapi.h>
+#include <stdlib.h>
+
+#include <filesystem>
+#include <system_error>
+#include <utility>
 
 namespace {
 
@@ -15,13 +19,6 @@ constexpr ULONG_PTR kFilesMessage = 0x71554631;
 // which is when the other can neither answer nor give up its turn.
 constexpr DWORD kPatienceMs = 10000;
 
-std::wstring AbsolutePath(const wchar_t* path) {
-  const DWORD size = GetFullPathNameW(path, 0, nullptr, nullptr);
-  std::wstring absolute(size, L'\0');
-  absolute.resize(GetFullPathNameW(path, size, absolute.data(), nullptr));
-  return absolute;
-}
-
 BOOL CALLBACK FindAcceptingWindow(HWND window, LPARAM found) {
   if (GetPropW(window, kAcceptsFiles) == nullptr) return TRUE;
   *reinterpret_cast<HWND*>(found) = window;
@@ -32,34 +29,26 @@ BOOL CALLBACK FindAcceptingWindow(HWND window, LPARAM found) {
 
 std::optional<std::vector<std::wstring>> FilesFromCommandLine() {
   std::vector<std::wstring> files;
-  int count = 0;
-  wchar_t** arguments = CommandLineToArgvW(GetCommandLineW(), &count);
-  if (arguments == nullptr) return files;
-  for (int i = 1; i < count; i++) {
-    if (arguments[i][0] == L'-') {
-      LocalFree(arguments);
-      return std::nullopt;
-    }
-    std::wstring file = AbsolutePath(arguments[i]);
-    if (!file.empty()) files.push_back(std::move(file));
+  for (int i = 1; i < __argc; i++) {
+    if (__wargv[i][0] == L'-') return std::nullopt;
+    std::error_code error;
+    std::wstring file = std::filesystem::absolute(__wargv[i], error).wstring();
+    if (!error && !file.empty()) files.push_back(std::move(file));
   }
-  LocalFree(arguments);
   return files;
 }
 
 bool OpensSetup() {
-  std::wstring path(MAX_PATH, L'\0');
-  DWORD length;
-  while ((length = GetModuleFileNameW(nullptr, path.data(),
-                                      static_cast<DWORD>(path.size()))) ==
-         path.size()) {
-    path.resize(path.size() * 2);
-  }
-  path.resize(length);
-  path.resize(path.rfind(L'\\') + 1);
+  // The longest path Windows has.
+  std::wstring executable(32768, L'\0');
+  executable.resize(GetModuleFileNameW(nullptr, executable.data(),
+                                       static_cast<DWORD>(executable.size())));
   // `WindowsSetupController.setupFileName`.
-  path += L"qunleashed_setup.exe";
-  return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES;
+  std::error_code error;
+  return std::filesystem::exists(
+      std::filesystem::path(executable).replace_filename(
+          L"qunleashed_setup.exe"),
+      error);
 }
 
 OpeningTurn::OpeningTurn()

@@ -197,12 +197,14 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\PushNotifications
 #emit FileType("js", "Flipper script")
 
 ; Only where nothing else has the extension.
-Root: HKCU; Subkey: "Software\Classes\.nfc"; ValueType: string; ValueData: "qUnleashed.nfc"; Check: HasNoDefault('.nfc')
-Root: HKCU; Subkey: "Software\Classes\.rfid"; ValueType: string; ValueData: "qUnleashed.rfid"; Check: HasNoDefault('.rfid')
-Root: HKCU; Subkey: "Software\Classes\.t5577"; ValueType: string; ValueData: "qUnleashed.t5577"; Check: HasNoDefault('.t5577')
-Root: HKCU; Subkey: "Software\Classes\.ibtn"; ValueType: string; ValueData: "qUnleashed.ibtn"; Check: HasNoDefault('.ibtn')
-Root: HKCU; Subkey: "Software\Classes\.ir"; ValueType: string; ValueData: "qUnleashed.ir"; Check: HasNoDefault('.ir')
-Root: HKCU; Subkey: "Software\Classes\.fap"; ValueType: string; ValueData: "qUnleashed.fap"; Check: HasNoDefault('.fap')
+#define DefaultType(str Ext) \
+  'Root: HKCU; Subkey: "Software\Classes\.' + Ext + '"; ValueType: string; ValueData: "qUnleashed.' + Ext + '"; Check: HasNoDefault(''.' + Ext + ''')'
+#emit DefaultType("nfc")
+#emit DefaultType("rfid")
+#emit DefaultType("t5577")
+#emit DefaultType("ibtn")
+#emit DefaultType("ir")
+#emit DefaultType("fap")
 
 [Run]
 ; The checkbox at the end of an interactive install. The app's own update

@@ -322,7 +322,9 @@ internal static class Launcher
 
             try
             {
-                int code = RunAndWait(Path.Combine(workDir, AppExe), workDir, args);
+                // The app gets another working directory than this process has.
+                string[] absolute = Array.ConvertAll(args, arg => File.Exists(arg) ? Path.GetFullPath(arg) : arg);
+                int code = RunAndWait(Path.Combine(workDir, AppExe), workDir, absolute);
                 if (code != 0)
                 {
                     ThrowIfMissing(workDir, files, failure);

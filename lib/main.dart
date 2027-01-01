@@ -386,7 +386,7 @@ Future<void> _runApp(AppCore core) async {
   // to. Here and not in `_initCore`: `widgetMain()` answers no GPS request
   // and draws no map. Nothing opens until one of them listens. #649.
   final positions = PositionFeed();
-  // Not on iOS and macOS yet: files other apps open or share with this one.
+  // Files other apps open or share with this one; not on iOS and macOS yet.
   // Here and not in `_initCore`: there is no screen in `widgetMain()` to open
   // one on, nor in the Windows setup window before "Just run".
   final incomingFiles =

@@ -11,7 +11,8 @@
 // there is one. Explorer starts the app once for each file the user opens.
 
 // The files on this process's command line, as absolute paths. Null when there
-// is a switch on it: that start is for the update or uninstall window.
+// is a switch on it: that start is for the update or uninstall window, or for
+// a notification the user clicked.
 std::optional<std::vector<std::wstring>> FilesFromCommandLine();
 
 // Whether this is the unpacked download, which opens the setup window first.

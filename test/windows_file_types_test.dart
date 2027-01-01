@@ -30,17 +30,10 @@ void main() {
   test('it is the default only where there is none, and never for .sub or '
       '.js', () {
     expect(
-      all(
-        RegExp(
-          r'^Root: HKCU; Subkey: "Software\\Classes\\\.(\w+)"; '
-          r'ValueType: string; ValueData: "qUnleashed\.\1"; '
-          r"Check: HasNoDefault\('\.\1'\)$",
-          multiLine: true,
-        ),
-      ),
+      all(RegExp(r'^#emit DefaultType\("(\w+)"\)$', multiLine: true)),
       incomingExtensions.toSet().difference({'.txt', '.sub', '.js'}),
     );
-    expect('Subkey: "Software\\Classes\\.'.allMatches(setup), hasLength(7));
+    expect(setup, contains("Check: HasNoDefault(''.' + Ext + ''')"));
   });
 
   test('the runner and Dart use the same words', () {
