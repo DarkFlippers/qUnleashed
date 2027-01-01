@@ -10,11 +10,12 @@ import '../logging.dart';
 
 /// Files another app opened or shared with this one: the Dart half of
 /// `IncomingFileChannel.kt`, which copies each into the app's cache, and of the
-/// Linux runner's `incoming_file.cc`, which says where each one is. On Android
-/// the same channel copies the documents the user picks for an upload, see
-/// [copyPicked].
+/// Linux runner's `incoming_file.cc` and the Windows runner's
+/// `incoming_files.cpp`, which say where each one is. On Android the same
+/// channel copies the documents the user picks for an upload, see [copyPicked].
 ///
-/// Android and Linux only. `main.dart` builds one there and nowhere else.
+/// Android, Linux and Windows only. `main.dart` builds one there and nowhere
+/// else.
 class IncomingFiles extends ChangeNotifier {
   /// Tells its listeners about each file that arrives. One that was there
   /// before the first of them, as on a cold start, waits for [take].

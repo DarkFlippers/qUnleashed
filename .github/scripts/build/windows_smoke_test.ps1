@@ -206,6 +206,39 @@ function Assert-NoNotificationKeys([string]$Step) {
         }
     }
 }
+# The [Registry] section's file types. One the app becomes the default for, and
+# one it is only offered for.
+function Test-Offered([string]$Extension) {
+    $key = "HKCU:\Software\Classes\.$Extension\OpenWithProgids"
+    return (Test-Path -LiteralPath $key) -and
+        ((Get-Item -LiteralPath $key).GetValueNames() -contains "qUnleashed.$Extension")
+}
+function Assert-FileTypes([string]$Step) {
+    foreach ($extension in @("nfc", "sub")) {
+        if (-not (Test-Offered $extension)) {
+            throw "${Step}: the app is not offered for .$extension."
+        }
+        $command = (Get-Item -LiteralPath "HKCU:\Software\Classes\qUnleashed.$extension\shell\open\command").GetValue("")
+        $expected = "`"$(Join-Path $InstallDir "qunleashed.exe")`" `"%1`""
+        if ($command -ne $expected) {
+            throw "${Step}: .$extension opens with $command."
+        }
+    }
+    if ((Get-Item -LiteralPath "HKCU:\Software\Classes\.nfc").GetValue("") -ne "qUnleashed.nfc") {
+        throw "${Step}: the app is not the default for .nfc."
+    }
+    $sub = Get-Item -LiteralPath "HKCU:\Software\Classes\.sub"
+    if ($sub.GetValue("") -eq "qUnleashed.sub") {
+        throw "${Step}: the app took .sub, which is a subtitle too."
+    }
+}
+function Assert-NoFileTypes([string]$Step) {
+    foreach ($extension in @("nfc", "sub")) {
+        if ((Test-Offered $extension) -or (Test-Path -LiteralPath "HKCU:\Software\Classes\qUnleashed.$extension")) {
+            throw "${Step}: .$extension is still registered."
+        }
+    }
+}
 function Assert-Present([string]$Step, [string[]]$Paths) {
     foreach ($path in $Paths) {
         if (-not (Test-Path -LiteralPath $path)) {
@@ -220,6 +253,7 @@ try {
     Assert-Logged "Install" $log
     Assert-Installed "Install"
     Assert-NoNotificationKeys "Install"
+    Assert-FileTypes "Install"
 
     # Over itself, as an update to the same version and as winget's repair.
     $log = Join-Path $LogDir "reinstall.log"
@@ -236,6 +270,7 @@ try {
     Assert-Uninstalled "Uninstall"
     Assert-Logged "Uninstall" $log
     Assert-NoNotificationKeys "Uninstall"
+    Assert-NoFileTypes "Uninstall"
     Assert-Present "Uninstall" @($Settings, $Cache, $Named, $UserFile, $Shared)
     Write-Host "Uninstall: the data stayed."
 

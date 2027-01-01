@@ -144,7 +144,8 @@ void main() {
       File('lib/main.dart').readAsStringSync(),
       matches(
         RegExp(
-          r'Platform\.isAndroid \|\| Platform\.isLinux\s*'
+          r'Platform\.isAndroid \|\| Platform\.isLinux \|\| '
+          r'Platform\.isWindows\s*'
           r'\? IncomingFiles\(\)\s*: null',
         ),
       ),

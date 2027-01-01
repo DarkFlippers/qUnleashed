@@ -164,7 +164,7 @@ void main() {
   test('the runner creates the window where the last run left it', () {
     final main = SourceCode(_runnerMain);
     main.at('LoadWindowPlacement()');
-    main.at('FlutterWindow window(project, saved && saved->maximized)');
+    main.at('FlutterWindow window(project, saved && saved->maximized,');
     main.at('window.Create(L"qUnleashed", saved->frame)');
   });
 
@@ -179,7 +179,7 @@ void main() {
       reason: 'ShowFirst decides once a run whether it is kept',
     );
     expect(
-      runner.count('emplace('),
+      runner.count('placement_.emplace('),
       1,
       reason: 'only ShowFirst gives $_flutterWindow a keeper',
     );
