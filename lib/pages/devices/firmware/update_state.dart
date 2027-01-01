@@ -36,7 +36,15 @@ class UpdateDownloading extends UpdateState {
 }
 
 class UpdateVerifying extends UpdateState {
-  const UpdateVerifying({this.fileIndex = 0, this.fileCount = 0});
+  const UpdateVerifying(
+    this.progress, {
+    this.fileIndex = 0,
+    this.fileCount = 0,
+  });
+
+  /// On the same scale as [UpdateUploading.progress]: the two take turns, file
+  /// by file, and share a bar.
+  final double progress;
   final int fileIndex;
   final int fileCount;
 }
@@ -47,6 +55,10 @@ class UpdateUploading extends UpdateState {
     this.fileIndex = 0,
     this.fileCount = 0,
   });
+
+  /// How much of the whole build is on the Flipper, by size, counting the files
+  /// that were there already. Not of the file [fileIndex] alone, which made the
+  /// bar start over with each.
   final double progress;
   final int fileIndex;
   final int fileCount;
