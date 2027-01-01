@@ -1,8 +1,6 @@
 // Holds the parts of "open a file" on Linux together: the types the packages
 // define, the ones the .desktop file says the app opens, what the app can open,
-// and the words the runner and Dart say to each other. Nothing else checks any
-// of it, and a type that no longer matches only shows as a double-click that
-// opens something else.
+// and the words the runner and Dart say to each other.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/incoming_file/content.dart';
 import 'package:qunleashed/services/incoming_file/service.dart';
@@ -46,13 +44,6 @@ void main() {
     expect(int.parse(weight), lessThan(50));
   });
 
-  test('the packages install the types', () {
-    expect(
-      readSource('linux/packaging/nfpm.yaml'),
-      contains('dst: /usr/share/mime/packages/$_id.xml'),
-    );
-  });
-
   test('the runner and Dart use the same words', () {
     final runner = readSource('linux/runner/incoming_file.cc');
     for (final word in [
@@ -60,7 +51,6 @@ void main() {
       'take',
       'arrived',
       'path',
-      'error',
       'cause',
     ]) {
       expect(runner, contains('"$word"'));

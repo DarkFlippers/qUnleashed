@@ -706,6 +706,7 @@ List<String> constantTexts(L10n l) => [
   l.homeWidgetPinUnsupported,
   l.homeWidgetRollingAdd,
   l.homeWidgetRollingTitle,
+  l.incomingAlreadyOpen,
   l.incomingUnreadable,
   l.incomingUnreadableTitle,
   l.incomingUnsupportedTitle,

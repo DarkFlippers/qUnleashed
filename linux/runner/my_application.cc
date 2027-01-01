@@ -47,10 +47,9 @@ static gboolean use_header_bar(GtkWindow* window) {
   return TRUE;
 }
 
-// The window was asked to close, and nothing takes that back: Dart closes the
-// link first, for up to several seconds (lib/app/shutdown.dart). A start in
-// that time has to open a window of its own, so this process gives up the name
-// that would bring it here.
+// Dart can take seconds to close the link (lib/app/shutdown.dart), and nothing
+// takes the close back. So the bus name goes now, and a start in that time
+// opens a window of its own.
 static gboolean window_closing_cb(GtkWidget* window, GdkEvent* event,
                                   GApplication* application) {
   GDBusConnection* bus = g_application_get_dbus_connection(application);
@@ -68,12 +67,12 @@ static gboolean window_closing_cb(GtkWidget* window, GdkEvent* event,
 // is started while it is open.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
-  GList* windows = gtk_application_get_windows(GTK_APPLICATION(application));
-  if (windows != nullptr) {
-    // One with no frame yet is not shown, and will come up by itself.
-    if (gtk_widget_get_visible(GTK_WIDGET(windows->data))) {
-      gtk_window_present(GTK_WINDOW(windows->data));
-    }
+  GtkWindow* open_window =
+      gtk_application_get_active_window(GTK_APPLICATION(application));
+  if (open_window != nullptr) {
+    // Also one that has drawn nothing yet: if it never does, this is the only
+    // way to see that the app is running, and to close it.
+    gtk_window_present(open_window);
     return;
   }
 
@@ -137,9 +136,6 @@ static gboolean my_application_local_command_line(GApplication* application,
                                                   gchar*** arguments,
                                                   int* exit_status) {
   MyApplication* self = MY_APPLICATION(application);
-  // Strip out the first argument as it is the binary name.
-  self->dart_entrypoint_arguments = g_strdupv(*arguments + 1);
-
   g_autoptr(GError) error = nullptr;
   if (!g_application_register(application, nullptr, &error)) {
     g_warning("Failed to register: %s", error->message);
@@ -147,15 +143,25 @@ static gboolean my_application_local_command_line(GApplication* application,
     return TRUE;
   }
 
-  // A switch is Dart's to read; the rest are files. Made absolute here, because
-  // the process that opens them can have another working directory.
+  // A switch is Dart's to read; the rest are files. Those are made absolute
+  // here, because the process that opens them can have another working
+  // directory. They are kept from Dart's arguments: the engine does not start
+  // with one that is not UTF-8, which a file name need not be.
+  GPtrArray* switches = g_ptr_array_new();
   g_autoptr(GPtrArray) files = g_ptr_array_new_with_free_func(g_object_unref);
-  for (gchar** argument = self->dart_entrypoint_arguments;
-       *argument != nullptr; argument++) {
-    if (**argument != '-' && **argument != '\0') {
+  // The first is the binary's own name.
+  for (gchar** argument = *arguments + 1; *argument != nullptr; argument++) {
+    if (**argument == '-') {
+      if (g_utf8_validate(*argument, -1, nullptr)) {
+        g_ptr_array_add(switches, g_strdup(*argument));
+      }
+    } else if (**argument != '\0') {
       g_ptr_array_add(files, g_file_new_for_commandline_arg(*argument));
     }
   }
+  g_ptr_array_add(switches, nullptr);
+  self->dart_entrypoint_arguments =
+      reinterpret_cast<char**>(g_ptr_array_free(switches, FALSE));
 
   // Either goes to the app that is open already, when there is one, and then
   // this process ends.

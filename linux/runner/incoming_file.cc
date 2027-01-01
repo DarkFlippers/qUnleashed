@@ -15,8 +15,6 @@ static FlValue* next_file() {
   if (path != nullptr && g_utf8_validate(path, -1, nullptr)) {
     fl_value_set_string_take(answer, "path", fl_value_new_string(path));
   } else {
-    fl_value_set_string_take(answer, "error",
-                             fl_value_new_string("unreadable"));
     fl_value_set_string_take(
         answer, "cause",
         fl_value_new_string(path == nullptr ? "NoLocalPath" : "NotUtf8"));

@@ -142,7 +142,12 @@ void main() {
     );
     expect(
       File('lib/main.dart').readAsStringSync(),
-      contains('Platform.isAndroid ? IncomingFiles() : null'),
+      matches(
+        RegExp(
+          r'Platform\.isAndroid \|\| Platform\.isLinux\s*'
+          r'\? IncomingFiles\(\)\s*: null',
+        ),
+      ),
     );
     expect(
       File('${_kotlin}IncomingFileChannel.kt').readAsStringSync(),

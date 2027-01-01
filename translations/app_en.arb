@@ -10893,9 +10893,14 @@
     "description": "Title of the message when a file from another app could not be read, or is too large."
   },
 
-  "incomingUnreadable": "qUnleashed could not read it. Save the file on the phone, then open it from there.",
+  "incomingUnreadable": "qUnleashed could not read it. Save the file on this device, then open it from there.",
   "@incomingUnreadable": {
     "description": "Under the name of a file that another app opened or shared, but that could not be read."
+  },
+
+  "incomingAlreadyOpen": "This file is already open",
+  "@incomingAlreadyOpen": {
+    "description": "Shown when the user opens a file from the computer that is already open in the editor."
   },
 
   "incomingTooLarge": "This file is too large. qUnleashed opens files of up to {size}.",

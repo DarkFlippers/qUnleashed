@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../components/format.dart';
 import '../components/navigation.dart';
-import '../components/notification.dart' show failureReason;
+import '../components/notification.dart';
 import '../components/picked_file.dart' show PickedFileTooLarge;
 import '../components/sensitive_surface.dart';
 import '../services/guarded.dart';
@@ -15,6 +15,11 @@ import '../services/incoming_file/service.dart';
 import '../services/localization/l10n.dart';
 import '../services/logging.dart';
 import '../theme/theme.dart';
+
+/// The originals that are open in an editor. A second editor on one would have
+/// the text from before a save in the first, and its own Save would bring that
+/// back.
+final Set<String> _openOriginals = {};
 
 /// Opens [file] where it belongs - the editor, or for a `.fap` the page that
 /// installs it - or says why there is nothing to open. Completes when what it
@@ -50,8 +55,13 @@ Future<void> _open(
 ) async {
   final Uint8List bytes;
   final IncomingContent? content;
+  String? original;
   try {
     bytes = await file.read();
+    if (file is OriginalFile) {
+      // A link leads to the same file.
+      original = await io.File(file.path).resolveSymbolicLinks();
+    }
     content = identifyIncoming(file.name, bytes);
   } on PickedFileTooLarge catch (e) {
     if (!context.mounted) return;
@@ -87,16 +97,27 @@ Future<void> _open(
   if (!context.mounted) return;
   switch (content) {
     case ArchiveFile(:final name, :final category):
-      await openRoute(
-        context,
-        AppRoute.incomingFile,
-        args: IncomingFileArgs(
-          file: file,
-          name: name,
-          category: category,
-          client: client,
-        ),
-      );
+      if (original != null && !_openOriginals.add(original)) {
+        context.showNotification(
+          context.l10n.incomingAlreadyOpen,
+          type: QNotificationType.info,
+        );
+        return;
+      }
+      try {
+        await openRoute(
+          context,
+          AppRoute.incomingFile,
+          args: IncomingFileArgs(
+            file: file,
+            name: name,
+            category: category,
+            client: client,
+          ),
+        );
+      } finally {
+        _openOriginals.remove(original);
+      }
     case AppFile(:final name):
       await openRoute(
         context,
