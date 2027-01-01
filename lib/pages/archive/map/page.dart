@@ -7,11 +7,11 @@ import 'dart:math' as math;
 
 import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../theme/theme.dart';
+import '../../../components/clipboard.dart';
 import '../../../components/notification.dart';
 import 'controller.dart';
 import 'data/settings.dart';
@@ -365,7 +365,7 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
     }
     final savedPath = target.localPath;
     if (_openedInPickMode) {
-      Navigator.of(context).maybePop(true);
+      closeOwnRoute(context);
       return;
     }
     setState(() {
@@ -489,10 +489,6 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
                 onEdit: _selectedPin != null
                     ? () => _enterEditModeFor(_selectedPin!)
                     : null,
-                onCopyCoords: () => context.showNotification(
-                  context.l10n.mapCoordinatesCopied,
-                  type: QNotificationType.good,
-                ),
               ),
             ),
           ),
@@ -544,10 +540,6 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
               onEdit: _selectedPin != null
                   ? () => _enterEditModeFor(_selectedPin!)
                   : null,
-              onCopyCoords: () => context.showNotification(
-                context.l10n.mapCoordinatesCopied,
-                type: QNotificationType.good,
-              ),
             ),
           ),
       ],

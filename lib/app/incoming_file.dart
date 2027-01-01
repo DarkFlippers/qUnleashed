@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 
 import '../components/format.dart';
 import '../components/navigation.dart';
+import '../components/notification.dart' show failureReason;
+import '../components/picked_file.dart' show PickedFileTooLarge;
 import '../components/sensitive_surface.dart';
 import '../services/guarded.dart';
 import '../services/incoming_file/content.dart';
@@ -16,7 +18,7 @@ import '../theme/theme.dart';
 
 /// Opens [file] where it belongs - the editor, or for a `.fap` the page that
 /// installs it - or says why there is nothing to open. Completes when what it
-/// opened is closed.
+/// opened is closed and [file] is released, which deletes a copy.
 Future<void> openIncomingFile(
   BuildContext context,
   IncomingFile file,
@@ -32,42 +34,56 @@ Future<void> openIncomingFile(
             ? context.l10n.incomingUnreadable
             : context.l10n.incomingTooLarge(formatBytes(maxBytes)),
       );
-    case ReadableFile():
-      await _open(context, file, client);
+    case OpenableFile():
+      try {
+        await _open(context, file, client);
+      } finally {
+        await file.release();
+      }
   }
 }
 
 Future<void> _open(
   BuildContext context,
-  ReadableFile file,
+  OpenableFile file,
   FlipperClient client,
 ) async {
   final Uint8List bytes;
   final IncomingContent? content;
   try {
-    bytes = await file.copy.readAsBytes();
+    bytes = await file.read();
     content = identifyIncoming(file.name, bytes);
-  } catch (e, st) {
-    if (e is io.FileSystemException) {
-      // The app's own copy, so this is the phone: a cache that was cleared, a
-      // disk that fails.
-      LogService.caught(
-        '[IncomingFile] could not read a copy: ${e.runtimeType}',
-      );
-    } else {
-      recordFailure('[IncomingFile] telling what a file is', e, st);
-    }
-    await discardCopy(file.copy);
+  } on PickedFileTooLarge catch (e) {
     if (!context.mounted) return;
     return _refuse(
       context,
       title: context.l10n.incomingUnreadableTitle,
       name: file.name,
-      reason: context.l10n.incomingUnreadable,
+      reason: context.l10n.incomingTooLarge(formatBytes(e.limit)),
+    );
+  } catch (e, st) {
+    if (e is io.FileSystemException) {
+      // By type: the message has the path in it. A copy can be gone because the
+      // cache was cleared. An original can be gone too, or the user may have no
+      // right to read it.
+      LogService.caught('[IncomingFile] could not open one: ${e.runtimeType}');
+    } else {
+      recordFailure('[IncomingFile] telling what a file is', e, st);
+    }
+    if (!context.mounted) return;
+    return _refuse(
+      context,
+      title: context.l10n.incomingUnreadableTitle,
+      name: file.name,
+      reason: switch (file) {
+        CopiedFile() => context.l10n.incomingUnreadable,
+        OriginalFile() => context.l10n.fmFailedBecause(
+          context.l10n.editorReadFailed,
+          failureReason(e),
+        ),
+      },
     );
   }
-  // The editor works on the copy, and deletes it. Nothing else needs it.
-  if (content is! ArchiveFile) await discardCopy(file.copy);
   if (!context.mounted) return;
   switch (content) {
     case ArchiveFile(:final name, :final category):
@@ -75,7 +91,7 @@ Future<void> _open(
         context,
         AppRoute.incomingFile,
         args: IncomingFileArgs(
-          localPath: file.copy.path,
+          file: file,
           name: name,
           category: category,
           client: client,

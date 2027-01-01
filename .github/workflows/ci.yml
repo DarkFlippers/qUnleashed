@@ -34,11 +34,26 @@ jobs:
       # run first so a broken setup cannot mask a regression in release logic.
       # auto-release.yml can be dispatched now, but a unit test is faster and
       # deterministic, so it stays the first line of defence.
+      - name: Test the pubspec version reader
+        run: .github/scripts/pubspec_version_test.sh
+
       - name: Test the release version derivation
         run: .github/scripts/derive_version_test.sh
 
+      - name: Test the start of the build scripts
+        run: .github/scripts/build_common_test.sh
+
+      # The step above stops linux.sh at its Flutter call. This runs it to the
+      # end, so the strip and the checks after the build run before a release
+      # does (#340).
+      - name: Test the Linux build past its Flutter call
+        run: .github/scripts/build_linux_test.sh
+
       - name: Test the release checksums
         run: .github/scripts/checksums_test.sh
+
+      - name: Test the release file check
+        run: .github/scripts/check_release_assets_test.sh
 
       - name: Test the Android artifact verification
         run: .github/scripts/verify_apks_test.sh
@@ -57,11 +72,13 @@ jobs:
       - name: Test the R8 mapping upload
         run: .github/scripts/upload_r8_mapping_test.sh
 
-      # The guard's other two modes run on the release path only, and the thing
-      # they watch - the build image's GLib - cannot be made to move from here.
-      # So this is where their logic is checked: #280 was a published binary
-      # that could not start, and the floor is now a number a test can drive.
-      - name: Test the Linux ABI floor guard
+      # The guard's other modes run on the release path only. Two watch the
+      # build image's GLib and the finished bundle's symbols, which cannot be
+      # made to move from here; three are build/linux.sh's checks on the debug
+      # information Sentry gets and on the stripped copy it packages (#340). So
+      # this is where their logic is checked: #280 was a published binary that
+      # could not start, and the floor is now a number a test can drive.
+      - name: Test the Linux ABI and debug information guards
         run: .github/scripts/check_linux_abi_test.sh
 
       # Its only caller is the Linux build, which no pull request runs. #539
@@ -93,6 +110,10 @@ jobs:
       - name: Test the translation source guard
         run: .github/scripts/check_translation_sources_test.sh
 
+      # The guard itself runs only in the Crowdin sync.
+      - name: Test the translation language guard
+        run: .github/scripts/check_translation_languages_test.sh
+
       # The release notes are hand-written and, until this guard, nothing read
       # them - which is how the file came to name 0.15.0 while 0.16.0-dev was
       # the published build. The check is on the shape, not the prose.
@@ -107,11 +128,21 @@ jobs:
       - name: Test the cycle opener
         run: .github/scripts/open_next_cycle_test.sh
 
+      # Half of it runs only on a release too, and a mistake there closes or
+      # creates a milestone on the live repository.
+      - name: Test the cycle's milestone
+        run: .github/scripts/cycle_milestone_test.sh
+
       # Its output is published prose rather than a build decision, so nothing
       # downstream goes red when it is wrong - somebody reads the release page
       # and finds it describing the wrong build.
       - name: Test the release body
         run: .github/scripts/release_body_test.sh
+
+      # The same for the text Google Play shows, which nobody sees before the
+      # build is there.
+      - name: Test Google Play's "What's new"
+        run: .github/scripts/play_whats_new_test.sh
 
       # Why: the probe's own header. The only thing anywhere that runs the
       # generated engine, and it needs no Flutter.
@@ -125,6 +156,11 @@ jobs:
       - name: Check the Ultralight-C recovery engine
         run: .github/scripts/check_ulcbrute_engine.sh
 
+      # Why: the script's own header. A wrong key from nested recovery looks,
+      # from the app, like a key that does not open the sector. Needs no Flutter.
+      - name: Check MIFARE nested key recovery
+        run: .github/scripts/check_mfkey32_engine.sh
+
       # The sync's own compile check reports through this, into the pull
       # request's body, where a mistake in the summariser would read as a
       # translation reported as fine.
@@ -136,6 +172,11 @@ jobs:
       # What the flag is still for is in check_arb_locales.sh's header.
       - name: Test the ARB locale guard
         run: .github/scripts/check_arb_locales_test.sh
+
+      # What makes the placeholders for Android and Apple work, which this job
+      # writes and never builds with.
+      - name: Test the local config placeholders
+        run: .github/scripts/stub_local_config_test.sh
 
       # Which of the two families of pub get failure a job is looking at. The
       # call is in setup-flutter, where no test can reach it.
@@ -197,8 +238,8 @@ jobs:
       # firebase_options.dart is generated, gitignored and restored from a
       # secret only for releases. CI never restores the real config, so the
       # placeholder is always written, fork or not.
-      - name: Stub the Firebase configuration
-        run: .github/scripts/stub_firebase_config.sh
+      - name: Stub the local configuration
+        run: .github/scripts/stub_local_config.sh
 
       - name: Check formatting
         run: .github/scripts/check_format.sh
@@ -242,19 +283,53 @@ jobs:
           test/logging_kept_test.dart
           test/kept_sink_test.dart
 
-  # `derive_version.sh` runs first in every one of the five build jobs, so a
-  # fault in it is an outage of whichever platforms share the cause. It is the
-  # only script in the repository that runs on all three runner OSes, and until
-  # this job existed it was only ever tested under GNU userland: the job above
-  # is ubuntu-only, so a BSD-only sed form shipped, passed every assertion, and
-  # killed the macOS and iOS dev build on the first push to main after it
-  # merged. The suite is pure bash and builds its own fixture repositories, so
-  # running it here costs a runner boot and nothing else.
+  # A job of its own, because it wants the whole history and nothing else does.
+  # The gitleaks action is not used: it asks an organisation for a license key.
+  secrets:
+    name: Scan for secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # Pinned and checked for the reason lint_workflows.sh gives.
+      - name: Install gitleaks
+        env:
+          VERSION: "8.30.1"
+          SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "$SHA256  gitleaks.tar.gz" | sha256sum -c -
+          mkdir gitleaks
+          tar -xzf gitleaks.tar.gz -C gitleaks gitleaks
+          echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
+
+      - name: Test the secret scan
+        run: .github/scripts/scan_secrets_test.sh
+
+      - name: Scan the history
+        run: .github/scripts/scan_secrets.sh
+
+  # Every one of the five build jobs runs `derive_version.sh`, and through it
+  # `pubspec_version.sh`, before it builds, so a fault in either is an outage of
+  # whichever platforms share the cause. Until this job existed the first, which
+  # read pubspec itself then, was only ever tested under GNU userland: the job
+  # above is ubuntu-only, so a sed form only GNU accepts shipped, passed every
+  # assertion, and killed the macOS and iOS dev build on the first push to main
+  # after it merged. The suites are pure bash and build their own fixtures, so
+  # running them here costs a runner boot and nothing else.
   #
   # Not every suite. `checksums_test.sh` calls `sha256sum`, which macOS has not
   # got, and `check_linux_abi_test.sh` is doubly out: its subject uses
   # `declare -A` and macOS still ships bash 3.2, so adding it here fails on the
-  # option rather than on anything about the guard. The rest are simply not here
+  # option rather than on anything about the guard. `build_linux_test.sh` runs
+  # that guard, so it is out too. The rest are simply not here
   # yet - `check_ffi_exports.sh` does run on a macOS build, so its suite would
   # belong.
   #
@@ -272,24 +347,38 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Test the pubspec version reader
+        run: .github/scripts/pubspec_version_test.sh
+
       - name: Test the release version derivation
         run: .github/scripts/derive_version_test.sh
 
-      # Pure bash too, and both use mktemp, which is where BSD and GNU differ.
+      - name: Test the start of the build scripts
+        run: .github/scripts/build_common_test.sh
+
+      # Pure bash too.
       - name: Test the changelog guard
         run: .github/scripts/check_changelog_test.sh
 
       - name: Test the cycle opener
         run: .github/scripts/open_next_cycle_test.sh
 
+      - name: Test the cycle's milestone
+        run: .github/scripts/cycle_milestone_test.sh
+
       - name: Test the release body
         run: .github/scripts/release_body_test.sh
 
-  # Every start of the Windows download goes through the launcher, installs and
-  # updates included. It is C# that Windows' own compiler builds, so nothing on
-  # the other runners can check it.
-  launcher-windows:
-    name: Test the Windows download's launcher
+      # Whoever builds for Apple runs this script on a Mac.
+      - name: Test the local config placeholders
+        run: .github/scripts/stub_local_config_test.sh
+
+  # What nothing on the other runners can check. Every start of the Windows
+  # download goes through the launcher, installs and updates included, and it is
+  # C# that Windows' own compiler builds. The script that builds the download
+  # is PowerShell that reads Windows paths and runs csc.exe.
+  scripts-windows:
+    name: Test the Windows build script and its launcher
     runs-on: windows-latest
     timeout-minutes: 10
 
@@ -300,3 +389,26 @@ jobs:
       - name: Test the launcher
         shell: pwsh
         run: ./.github/scripts/windows_launcher_test.ps1
+
+      - name: Test the version the build script reads
+        shell: pwsh
+        run: ./.github/scripts/windows_version_test.ps1
+
+      # The next step has the real ISCC check each call windows.ps1 makes to
+      # Inno Setup. Taken or installed as in auto-release.yml.
+      - name: Set up Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw "choco install innosetup failed with $LASTEXITCODE" }
+          }
+          if (-not (Test-Path $iscc)) { throw "No ISCC.exe at $iscc after installing Inno Setup" }
+          "ISCC_PATH=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      # The version test stops windows.ps1 where it looks for Flutter. This
+      # one runs it to the end (#858).
+      - name: Test the build script past its Flutter call
+        shell: pwsh
+        run: ./.github/scripts/windows_build_test.ps1

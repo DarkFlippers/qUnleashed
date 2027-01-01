@@ -15,6 +15,7 @@ import '../../../services/logging.dart';
 import '../../../services/rpc/gps/gps_responder.dart';
 import '../../../components/archive/parser.dart';
 import '../../../services/archive/storage.dart';
+import '../../../services/storage/overwrite.dart';
 import '../../../components/archive/category.dart';
 import '../../../components/archive/models/pin.dart';
 import 'data/settings.dart';
@@ -264,15 +265,17 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
       final file = io.File(localPath);
       if (!await file.exists()) return false;
       final original = await file.readAsString();
-      final updated = _patchCoordinates(original, latitude, longitude);
-      await file.writeAsString(updated, flush: true);
+      final updated = utf8.encode(
+        _patchCoordinates(original, latitude, longitude),
+      );
+      overwriteSync(file, updated);
       if (remotePath != null && remotePath.isNotEmpty && _client.isConnected) {
         try {
           // The copy on the device belongs to the Flipper the file was opened
           // from, so the write goes back to that one.
           await _client.runTask(
             FlipperRequestPriority.background,
-            () => _client.storageWriteChunked(remotePath, utf8.encode(updated)),
+            () => _client.storageWriteChunked(remotePath, updated),
           );
         } catch (e) {
           // The copy on the phone has the new coordinates and the save
@@ -431,9 +434,12 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
               _setUserPosition(position, fresh: true);
               _notify();
             },
-            // kCLErrorLocationUnknown and friends are transient: Core Location
-            // keeps trying, so this is a log line, not a user-facing failure.
-            onError: (Object e) => LogService.info('[Map] location stream: $e'),
+            // Not Core Location's "not known yet", which the plugin drops.
+            // What comes here is a failure, such as location switched off
+            // while the map is open: the position on it then stands still,
+            // and nothing on the page says so.
+            onError: (Object e) =>
+                LogService.caught('[Map] location stream failed: $e'),
           );
     } on MissingPluginException {
       _locationStatus = MapLocationStatus.notSupported;

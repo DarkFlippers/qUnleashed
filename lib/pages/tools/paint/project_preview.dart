@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../../../services/logging.dart';
 import '../../../theme/colors/display.dart';
 import '../../../theme/theme.dart';
 import 'project.dart';
@@ -55,7 +56,15 @@ class _ProjectPreviewState extends State<ProjectPreview> {
   }
 
   Future<void> _load() async {
-    final preview = await widget.project.loadPreview(full: widget.full);
+    final PaintPreviewFrames preview;
+    try {
+      preview = await widget.project.loadPreview(full: widget.full);
+    } catch (e) {
+      // A frame that could not be read used to leave the spinner turning. #224
+      LogService.warn('[Paint] a preview could not be read: $e');
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
     if (!mounted) {
       _disposeFrames(preview.frames);
       return;

@@ -64,6 +64,20 @@ Future<void> runTurns(
   }
 }
 
+/// Waits until [what] is on screen, which can take real file reads and writes,
+/// and then until a page has slid in: a tap before that misses its buttons.
+Future<void> shows(WidgetTester tester, Finder what) async {
+  await runUntil(
+    tester,
+    () => what.evaluate().isNotEmpty,
+    reason: '${what.describeMatch(Plurality.one)} should come up',
+    steps: 400,
+    frame: const Duration(milliseconds: 20),
+  );
+  await tester.pump(const Duration(seconds: 1));
+  expect(what, findsOneWidget);
+}
+
 Future<void> _turn(WidgetTester tester, Duration frame) async {
   await tester.runAsync(
     () => Future<void>.delayed(const Duration(milliseconds: 5)),

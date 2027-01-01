@@ -29,10 +29,13 @@ import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/widgets.dart' show Builder, Size, SizedBox, Widget;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:qunleashed/services/build_identity.dart';
 import 'package:qunleashed/services/connection/connect_report.dart';
 import 'package:qunleashed/services/guarded.dart';
 import 'package:qunleashed/services/http/app_http.dart';
 import 'package:qunleashed/services/logging.dart';
+import 'package:qunleashed/services/telemetry/scrub.dart';
 import 'package:qunleashed/services/telemetry/settings.dart';
 import 'package:qunleashed/services/telemetry/telemetry.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
@@ -468,6 +471,58 @@ void main() {
       expect(keptLines.where((l) => l.contains('Settings')), hasLength(1));
     });
 
+    test('§6.1 is set by the block, not left to the SDK default', () async {
+      // All three default to false, so the case below passes with any of
+      // them deleted. Here they start the other way.
+      SentryFlutterOptions? built;
+      await build(
+        init: (configure) async {
+          final options = SentryFlutterOptions()
+            ..sendDefaultPii = true
+            ..attachScreenshot = true
+            ..attachViewHierarchy = true;
+          configure(options);
+          built = options;
+        },
+      ).start();
+
+      final options = built;
+      expect(options, isNotNull, reason: 'or this proves nothing');
+      expect(options!.sendDefaultPii, isFalse);
+      expect(options.attachScreenshot, isFalse);
+      expect(options.attachViewHierarchy, isFalse);
+    });
+
+    test('the send hooks hand back what they scrubbed', () async {
+      // Set is not enough: `(log, hint) => null` is set too, and with
+      // `enableLogs` gone in 10 a hook that drops is the only way the logs
+      // channel stops.
+      Scrub.debugUseHomes([r'C:\Users\Myte']);
+      addTearDown(() => Scrub.debugUseHomes(null));
+      await build().start();
+      final options = sdk.options!;
+      const raw = r'[CLI] could not open C:\Users\Myte\badge.nfc';
+      const scrubbed = r'[CLI] could not open ~\<name>.nfc';
+
+      final log = await options.beforeSendLog!(
+        SentryLog(
+          timestamp: DateTime.utc(2026),
+          traceId: SentryId.newId(),
+          level: SentryLogLevel.error,
+          body: raw,
+          attributes: const <String, SentryAttribute>{},
+        ),
+        Hint(),
+      );
+      final event = await options.beforeSend!(
+        SentryEvent(message: SentryMessage(raw)),
+        Hint(),
+      );
+
+      expect(log?.body, scrubbed);
+      expect(event?.message?.formatted, scrubbed);
+    });
+
     test('§6 and §8 reach the options', () async {
       // The options block is where the privacy decisions live, and a test is
       // the only thing that notices if one is dropped.
@@ -478,7 +533,11 @@ void main() {
       expect(options.attachScreenshot, isFalse);
       expect(options.enablePrintBreadcrumbs, isFalse);
       expect(options.tracesSampleRate, 1.0);
-      expect(options.enableLogs, isTrue);
+      // Not the SDK's own 1000 and 30; `options.dart` says why. #771
+      expect(options.maxSpans, 500);
+      expect(options.maxCacheItems, 100);
+      // 10's default makes every span the app starts a no-op. `options.dart`.
+      expect(options.traceLifecycle, SentryTraceLifecycle.static);
       expect(options.enableFramesTracking, isFalse);
       // Not a preference, and not §6 either. On, the enricher listens to
       // `LicenseRegistry` to build `event.modules`, and Flutter's delegate
@@ -563,11 +622,11 @@ void main() {
     });
   });
 
-  group('naming the install', () {
-    // #698, through a real hub: `start()` brings it up with the seam's `init`,
-    // and the report it then sends is read back. Reading only whether an ID
-    // was found would pass with the ID put nowhere, or on the hub before
-    // `_init` replaced it.
+  group('what a start puts on a report', () {
+    // The install's ID (#698) and the version (#753), through a real hub:
+    // `start()` brings it up with the seam's `init`, and the report it then
+    // sends is read back. Reading only whether an ID was found would pass with
+    // the ID put nowhere, or on the hub before `_init` replaced it.
     tearDown(() => debugDefaultTargetPlatformOverride = null);
 
     late CapturedSignals seen;
@@ -576,21 +635,23 @@ void main() {
         seen = await captureSignals();
 
     /// A `nativeDatabasePath` seam that answers sentry-native's database
-    /// folder, with its `installation_id` as 0.16.6 writes it, or missing when
-    /// [withId] is false.
+    /// folder, with its `installation_id` as sentry-native writes it, or
+    /// missing when [withId] is false.
     Future<String?> Function() database({bool withId = true}) {
       final path = nativeDatabase(withId ? nativeIdFile : null);
       return () async => path;
     }
 
-    /// The user on a report sent after `start()`, by its message so that
-    /// anything else the wired sinks capture does not count.
-    Future<SentryUser?> userOnAReport() async {
+    /// A report sent after `start()`, by its message so that anything else the
+    /// wired sinks capture does not count.
+    Future<SentryEvent> aReport() async {
       await Sentry.captureMessage('[Test] after start');
-      return seen.events
-          .singleWhere((e) => e.message?.formatted == '[Test] after start')
-          .user;
+      return seen.events.singleWhere(
+        (e) => e.message?.formatted == '[Test] after start',
+      );
     }
+
+    Future<SentryUser?> userOnAReport() async => (await aReport()).user;
 
     /// Waits for a start made by the switch, whose future nobody holds, to
     /// name the install.
@@ -607,6 +668,23 @@ void main() {
         await Sentry.configureScope((scope) => user = scope.user);
       }
     }
+
+    test('the version, as a tag', () async {
+      PackageInfo.setMockInitialValues(
+        appName: 'qUnleashed',
+        packageName: 'qunleashed',
+        version: '0.20.1',
+        buildNumber: '121240',
+        buildSignature: '',
+      );
+      // Another case may have read the stamp already, without a version.
+      BuildIdentity.debugForget();
+      addTearDown(BuildIdentity.debugForget);
+
+      await build(init: realHub).start();
+
+      expect((await aReport()).tags, containsPair('version', '0.20.1'));
+    });
 
     // Which platforms need the ID is pinned for every platform by 'only
     // Windows and Linux carry the ID from Dart' in
@@ -779,8 +857,8 @@ void main() {
       expect(recorder.child, same(child));
       // `SentryWidget` is what every SDK example reaches for, and it also
       // mounts `SentryUserInteractionWidget` - which turns on a breadcrumb
-      // carrying ten ancestors' labels past a scrubber that only rewrites
-      // top-level strings, and a transaction per tap at `tracesSampleRate`
+      // carrying ten ancestors' labels one level deeper than the scrubber
+      // reaches, and a transaction per tap at `tracesSampleRate`
       // 1.0. `options.dart` pins both flags off; this is the other half of
       // that, and it is a one-word edit away from being undone.
       expect(find.byType(SentryWidget), findsNothing);
@@ -878,7 +956,7 @@ void main() {
     });
 
     test('the replay switch brings the SDK back up with the new rate', () async {
-      // There is no pause API in 9.30.1: the rates are read once, by `init`.
+      // The rates are read once, by `init`.
       // So `_reconcile` applies a replay change by calling `stop`, and the
       // main switch - still on - is what brings it back through
       // `_settleAgainIfTheSwitchMoved`. That second half is implicit, which is

@@ -63,9 +63,9 @@ class BuildStamp {
   /// `0.14.1`, or empty if the platform would not say.
   final String version;
 
-  /// `108080`, or empty if the platform would not say.
+  /// `118080`, or empty if the platform would not say.
   ///
-  /// A counter and nothing else: 0014 §6 makes it `100000 + commits × 10 +
+  /// A counter and nothing else: 0014 §6 makes it `110000 + commits × 10 +
   /// slot`, decoupled from [version] because §2 gives every dev build in a
   /// cycle the same name. So this orders builds, [commit] identifies the tree,
   /// and both are worth quoting in a report.

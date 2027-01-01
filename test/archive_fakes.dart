@@ -27,20 +27,20 @@ import 'package:qunleashed/theme/theme.dart';
 import 'fake_device.dart';
 import 'view_size.dart';
 
-/// The RPC plumbing every archive fake needs, so only the answers differ.
+/// The RPC plumbing a fake Flipper needs, so only the answers differ.
 ///
 /// Shared rather than copied, for the reason `fake_app_client.dart`'s header
-/// gives about its own subject: the archive controller reaches the device
-/// through `storageList` and `storageReadChunked`, both of which are
+/// gives about its own subject: the app reaches the device through
+/// `storageList`, `storageReadChunked` and their like, which are
 /// `extension ... on FlipperClient` and resolved **statically** - so declaring
 /// them on a fake does nothing and every test has to fake `callRpcFrames` and
 /// `callRpc` underneath them instead. That is ~90 lines of identical
-/// boilerplate, and three files carried it before this was pulled out.
+/// boilerplate, and a copy that leaves one member out answers with a
+/// `NoSuchMethodError` in place of the failure its test set up. #267.
 ///
-/// **Almost no opinion about the connection**, which is what separates it from
-/// [ArchiveRpcFake]: it says the link is in RPC mode and ready, because a fake
-/// answering storage at all is one the RPC layer has to accept, but it does
-/// not say whether a device is *there*. #413.
+/// **No opinion about the connection**, which is what separates it from
+/// [ArchiveRpcFake]: a link that is up is in RPC mode and ready, but whether
+/// one is, the fake says. #413.
 ///
 /// A class that mixes this in implements [framesFor]; one that mixes in this
 /// alone also has to answer `isConnected`, `connectionStream`,
@@ -91,10 +91,20 @@ mixin FlipperRpcFake implements FlipperClient {
 
   /// The frames a request is answered with, or a throw for a request that
   /// fails. The one thing each fake decides for itself.
-  List<Main> framesFor(Main request);
+  ///
+  /// A fake that holds an answer back, or never gives one, returns a future.
+  FutureOr<List<Main>> framesFor(Main request);
+
+  /// Called with each request before it is answered, for a fake that records
+  /// the limit or the priority it came with.
+  void noteRequest(
+    Main request,
+    Duration timeout,
+    FlipperRequestPriority priority,
+  ) {}
 
   @override
-  bool get isRpcReady => true;
+  bool get isRpcReady => isConnected;
 
   @override
   FlipperMode get mode => FlipperMode.rpc;
@@ -128,26 +138,24 @@ mixin FlipperRpcFake implements FlipperClient {
   @override
   Future<bool> waitForRpcSession(Duration timeout) async => isConnected;
 
+  /// Straight through: the real one binds the session and is not a queue, so a
+  /// fake that held the second task back would hide what a double tap does.
   @override
   Future<T> runTask<T>(
     FlipperRequestPriority priority,
     Future<T> Function() body,
   ) => body();
 
-  /// Pumps the sender once and answers nothing, which is every current fake's
-  /// behaviour: the write path calls it, and no test asserts on the frames it
-  /// sends back.
+  /// Pumps the sender once and answers nothing: the write path calls it, and
+  /// no test asserts on the frames it sends back.
   ///
   /// [writeGate] and [writeFailure] are the two things a fake can change about
   /// that, and both are null by default.
   @override
   Future<List<Main>> callRpcFramesMulti(
     Future<void> Function(Future<void> Function(Main frame) sendFrame) send, {
-    Duration timeout = const Duration(seconds: 8),
+    Duration timeout = const Duration(seconds: 60),
     FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    bool retainFrames = true,
-    bool interleavable = false,
   }) async {
     _started++;
     onWrite?.call();
@@ -173,13 +181,16 @@ mixin FlipperRpcFake implements FlipperClient {
     bool interleavable = false,
     bool pipelined = true,
   }) async {
-    final frames = framesFor(request);
+    noteRequest(request, timeout, priority);
+    final frames = await framesFor(request);
     for (final frame in frames) {
       onFrame?.call(frame);
     }
-    return frames;
+    return retainFrames ? frames : const [];
   }
 
+  /// Through [callRpcFrames], as in the real client, so a fake that records or
+  /// holds requests does it there, once for both.
   @override
   Future<FlipperRpcBatch<T>> callRpc<T extends GeneratedMessage>(
     Main request,
@@ -188,24 +199,17 @@ mixin FlipperRpcFake implements FlipperClient {
     FlipperRequestPriority priority = FlipperRequestPriority.unattended,
     void Function(Main frame)? onFrame,
   }) async {
-    final frames = framesFor(request);
-    final items = <T>[];
-    for (final frame in frames) {
-      onFrame?.call(frame);
-      final picked = pick(frame);
-      if (picked != null) items.add(picked);
-    }
+    final frames = await callRpcFrames(
+      request,
+      timeout: timeout,
+      priority: priority,
+      onFrame: onFrame,
+    );
     return FlipperRpcBatch<T>(
-      // The request's own, as the real client does (`client.dart`'s
-      // `callRpc`). Nothing in `lib/` reads `batch.commandId` today, so a
-      // zero here was invisible - but this forwarder is shared by nine fakes
-      // since #413, which makes it the one copy worth having right. #267
-      // measured eleven hand-written forwarders passing zero and one -
-      // `seed_fakes.dart`'s - passing this.
       commandId: request.commandId,
       request: request,
       frames: frames,
-      items: items,
+      items: [for (final frame in frames) ?pick(frame)],
     );
   }
 }
@@ -225,15 +229,28 @@ mixin ArchiveRpcFake on FlipperRpcFake {
   final _connection = StreamController<FlipperConnectionState>.broadcast();
   final _info = StreamController<Map<String, String>>.broadcast();
 
+  /// Tells whoever listens that the link came or went, for a fake that moves
+  /// [isConnected].
+  void announceLink() => _connection.add(
+    FlipperConnectionState(
+      mode: mode,
+      device: flipperDevice(archiveTestDevice, archiveTestDevice),
+      connected: isConnected,
+      event: isConnected
+          ? FlipperConnectionEvent.connected
+          : FlipperConnectionEvent.disconnected,
+    ),
+  );
+
   Future<void> close() async {
     await _connection.close();
     await _info.close();
   }
 
-  /// `initialize()` subscribes to both before its first refresh. Broadcast and
-  /// never pushed to: a stream that ended would report `hasListener` false to
-  /// anything that looks, and `connectionStream` is documented as a broadcast
-  /// stream an error does not end.
+  /// `initialize()` subscribes to both before its first refresh. Broadcast, and
+  /// pushed to by [announceLink] alone: a stream that ended would report
+  /// `hasListener` false to anything that looks, and `connectionStream` is
+  /// documented as a broadcast stream an error does not end.
   @override
   Stream<FlipperConnectionState> get connectionStream => _connection.stream;
 
@@ -301,16 +318,7 @@ Main contentsOf(String body) => Main(
 
 /// A device whose storage holds one file, `notes.txt`, and nothing else.
 ///
-/// Enough to mount `FileManagerPage` and see that it is still standing, which
-/// is what the two pick tests need it for - `unguarded_pick_test.dart` for a
-/// refused pick and `dropped_pick_test.dart` for one that came back empty.
-///
-/// Shared at the second file rather than the third, which is not what
-/// `ratchet.dart`'s rule says and is not that rule's subject either: it is
-/// about extracting a *predicate* two ratchets happen to agree on today, where
-/// pulling it out early fixes the wrong shape. This is a fixture, and two
-/// copies of a fake whose `framesFor` has to match a submodule's signatures
-/// drift silently - which is the argument the mixin above it was extracted on.
+/// Enough to mount `FileManagerPage` and see that it is still standing.
 class ListingFlipper with FlipperRpcFake, ArchiveRpcFake {
   @override
   List<Main> framesFor(Main request) => request.hasStorageListRequest()

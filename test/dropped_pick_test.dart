@@ -1,29 +1,19 @@
-// A multi-select upload that came back with none of the chosen files. #354.
+// An upload of picked files when some of them, or all, cannot be read. #354.
 //
-// What this file defends is the pair of outcomes: a pick that dropped
-// everything says so, a cancelled one stays silent. Both are reachable and
-// they differ, which is why the three cases are here.
+// Android's side of it. The picker plugin used to copy the chosen files and
+// leave out one it could not read, so five were chosen, four were uploaded, and
+// the app said "Uploaded 4 file(s)". Now it hands each over as it is, the app
+// makes the copies, and so it knows which failed.
 //
-// **The mechanism underneath them changed, and upstream is why.** It used to
-// be that Android's delegate dropped an item it could not open and reported
-// success anyway, so a pick of five unreadable files answered a result
-// carrying nothing - and the code read that as a cancellation, leaving no
-// toast, no log line and nothing at all for a job that did not happen.
-// `android_file_picker` 2.1.1 made that case fail with `unknown_path` instead;
-// see `_allDropped` below and the comment in `_uploadFromPath`. So the dropped
-// pick is a rejection the call site's `catch` reports, and an empty list means
-// a cancellation and nothing else.
-//
-// What is *not* here is a partial drop - four files uploaded of five chosen,
-// reported as success. It cannot be: the chosen count never crosses the method
-// channel, so nothing on this side can subtract. #354 keeps that half, and the
-// comment in `_uploadFromPath` says so beside the code.
-//
-// Mutations run, with the results: deleting the `catch` in `_uploadFromPath`
-// fails the first two cases (the rejection reaches the zone instead);
-// returning from the empty branch without the `catch` reporting fails the
-// first; deleting the `LogService.caught` fails the second.
+// Through the plugin's own Dart code, against a stand-in for its Android side:
+// what is asked of it and what it makes of the answer are half of the fix. A
+// pick that fails altogether is `unguarded_pick_test.dart`'s.
+import 'dart:async';
+import 'dart:io';
+
+import 'package:android_file_picker/android_file_picker.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flipperlib/flipperlib.dart' show FlipperRequestPriority;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -33,81 +23,256 @@ import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/logging.dart';
 
 import 'archive_fakes.dart';
+import 'card_flipper.dart';
+import 'documents_root_fakes.dart';
 import 'firmware_fixture.dart';
+import 'incoming_fakes.dart';
 import 'kept_lines.dart';
 import 'picker_fakes.dart';
+import 'pump_until.dart';
 
-/// What Android answers for a pick whose every chosen file was unreadable.
-///
-/// `FileUtils.kt`'s `handleFileResult`: `finishWithError("unknown_path",
-/// "Failed to retrieve path.")` for an empty list.
-final _allDropped = PlatformException(
-  code: 'unknown_path',
-  message: 'Failed to retrieve path.',
-);
+/// Refuses its next task once [refusal] is set, which an upload throws on.
+class _Flipper extends CardFlipper {
+  _Flipper() : super({'/ext/notes.txt': ''});
+
+  Object? refusal;
+
+  @override
+  Future<T> runTask<T>(
+    FlipperRequestPriority priority,
+    Future<T> Function() body,
+  ) {
+    final error = refusal;
+    if (error == null) return super.runTask(priority, body);
+    refusal = null;
+    return Future.error(error);
+  }
+}
+
+String _address(String name) => 'content://files/document/$name';
 
 void main() {
   late DeviceController device;
-  late ListingFlipper storage;
+  late _Flipper flipper;
+  late FakePhone phone;
 
   setUp(() {
     recordKeptLines();
     (device, _) = mountedDevice();
-    storage = ListingFlipper();
+    holdDragAndDropPlugin();
+    flipper = _Flipper();
+    phone = FakePhone();
+    FilePickerPlatform.instance = FilePickerAndroid();
   });
 
-  /// Opens the browser, then the FAB sheet, then taps Upload files.
-  ///
-  Future<void> tapUpload(WidgetTester tester, FilePickerPlatform picker) async {
-    FilePickerPlatform.instance = picker;
+  Future<void> open(WidgetTester tester) async {
     await tester.pumpWidget(
-      wrapWithDevice(FileManagerPage(client: storage), device),
+      wrapWithDevice(FileManagerPage(client: flipper), device),
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(l10nGlobal.fmUploadFiles));
     await tester.pumpAndSettle();
   }
 
-  testWidgets('a pick that returned none of the chosen files says so', (
+  /// Opens the browser, then the sheet behind its button, then taps Upload
+  /// files.
+  Future<void> tapUpload(WidgetTester tester) async {
+    if (find.byType(FileManagerPage).evaluate().isEmpty) await open(tester);
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.pumpAndSettle();
+    // No settling: the row of a transfer has a bar that moves until it is over.
+    await tester.tap(find.text(l10nGlobal.fmUploadFiles));
+    await tester.pump();
+  }
+
+  /// Picks a file of each name, one that cannot be read unless it is in
+  /// [FakePhone.documents].
+  void pick(List<String> names, {List<MethodCall>? calls}) => answerFilePick([
+    for (final name in names) (_address(name), name),
+  ], calls: calls);
+
+  Future<void> noCopies(WidgetTester tester) => runUntil(
+    tester,
+    () => phone.copies.listSync().isEmpty,
+    reason: 'the copies are deleted',
+  );
+
+  testWidgets('what could be read is uploaded, and the rest is named', (
     tester,
   ) async {
-    await tapUpload(tester, StubFilePicker(failure: _allDropped));
+    final calls = <MethodCall>[];
+    phone.documents.addAll({_address('a.sub'): 'a', _address('c.sub'): 'c'});
+    pick(['a.sub', 'b.sub', 'c.sub'], calls: calls);
+    await tapUpload(tester);
 
-    // This also catches a `return` dropped from the branch, and not by luck:
-    // `QNotification.show` closes the current card first, so an `_upload([])`
-    // falling through would replace this toast with "Uploaded 0 files" and
-    // leave nothing to find.
-    expect(find.text(l10nGlobal.commonPickFailed), findsOneWidget);
+    await shows(
+      tester,
+      find.text(
+        '${l10nGlobal.fmUploaded(2)}\n'
+        '${l10nGlobal.fmPickUnreadable(1, 'b.sub')}',
+      ),
+    );
+    expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+    expect(
+      calls.single.arguments,
+      containsPair('androidSafOptions', containsPair('copyToCache', false)),
+    );
+    expect(held(flipper, '/ext'), {
+      'notes.txt': '',
+      'a.sub': 'a',
+      'c.sub': 'c',
+    });
+    await noCopies(tester);
   });
 
-  testWidgets('and leaves a line, which the sentence cannot carry', (
-    tester,
-  ) async {
-    await tapUpload(tester, StubFilePicker(failure: _allDropped));
+  testWidgets('when none could be read, that is all it says', (tester) async {
+    pick(['a.sub', 'b.sub', 'c.sub']);
+    await tapUpload(tester);
 
-    // The same sentence covers a refused pick and this one, so the line is
-    // the only thing that tells a reader of a report which happened.
-    expect(keptLines, hasLength(1));
-    expect(keptLines.single, contains('[FileManager]'));
-    expect(keptLines.single, contains('unknown_path'));
-    // Kept, not alerted: a provider that will not open the user's own file is
-    // nothing anybody can be paged for, while the rate of it is worth reading.
+    await shows(
+      tester,
+      find.text(l10nGlobal.fmPickUnreadable(3, 'a.sub, b.sub, c.sub')),
+    );
+    expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
+    expect(flipper.writes, 0);
+  });
+
+  testWidgets('three of many are named', (tester) async {
+    pick([for (var i = 1; i <= 5; i++) '$i.sub']);
+    await tapUpload(tester);
+
+    await shows(
+      tester,
+      find.text(l10nGlobal.fmPickUnreadable(5, '1.sub, 2.sub, 3.sub…')),
+    );
+  });
+
+  // Kept, not alerted: nobody can be paged for a file that another app will not
+  // open, while how often that happens is worth reading.
+  testWidgets('the log has the causes, and no names', (tester) async {
+    phone.documents[_address('a.sub')] = 'a';
+    pick(['a.sub', 'My garage.sub', 'My gate.sub']);
+    await tapUpload(tester);
+    await runUntil(
+      tester,
+      () => keptLines.isNotEmpty,
+      reason: 'a line about the two',
+    );
+
+    expect(keptLines.single, contains('2 of 3: FileNotFoundException'));
+    expect(keptLines.single, isNot(contains('My')));
     expect(keptLevels, [KeptLevel.caught]);
   });
 
-  testWidgets('a cancelled pick is still silent', (tester) async {
-    // Empty, which is how every implementation reports a cancelled pick
-    // since 12.0.0 mapped the channel's null to `[]`.
-    await tapUpload(tester, StubFilePicker());
+  // With `%7E` as well as capitals, because a Dart `Uri` rewrites both.
+  testWidgets('an address reaches Android as Android spelled it', (
+    tester,
+  ) async {
+    const address =
+        'content://com.microsoft.skydrive.content.StorageAccessProvider'
+        '/document/a%7Eb';
+    phone.documents[address] = 'a';
+    answerFilePick([(address, 'a.sub')]);
+    await tapUpload(tester);
 
-    // Nothing on screen and nothing on the record. A toast per cancelled pick
-    // is the regression the branch above has to avoid.
+    await shows(tester, find.text(l10nGlobal.fmUploaded(1)));
+  });
+
+  // A cloud drive with no internet.
+  testWidgets('a document that never comes is named too', (tester) async {
+    phone.download = Completer<void>().future;
+    pick(['a.sub']);
+    await tapUpload(tester);
+    await tester.pump(const Duration(minutes: 1));
+
+    await shows(tester, find.text(l10nGlobal.fmPickUnreadable(1, 'a.sub')));
+    expect(keptLines.single, contains('1 of 1: TimeoutException'));
+  });
+
+  testWidgets('a page closed while they are copied changes nothing', (
+    tester,
+  ) async {
+    final download = Completer<void>();
+    phone
+      ..download = download.future
+      ..documents[_address('a.sub')] = 'a';
+    pick(['a.sub', 'b.sub']);
+    await tapUpload(tester);
+    await runTurns(tester);
+    await tester.pumpWidget(wrapWithDevice(const SizedBox(), device));
+    expect(find.byType(FileManagerPage), findsNothing);
+    download.complete();
+
+    await shows(
+      tester,
+      find.text(
+        '${l10nGlobal.fmUploaded(1)}\n'
+        '${l10nGlobal.fmPickUnreadable(1, 'b.sub')}',
+      ),
+    );
+    expect(held(flipper, '/ext'), containsPair('a.sub', 'a'));
+  });
+
+  testWidgets('and one the Flipper has already is not called uploaded', (
+    tester,
+  ) async {
+    final download = Completer<void>();
+    phone
+      ..download = download.future
+      ..documents[_address('notes.txt')] = 'new';
+    pick(['notes.txt']);
+    await tapUpload(tester);
+    await runTurns(tester);
+    await tester.pumpWidget(wrapWithDevice(const SizedBox(), device));
+    download.complete();
+
+    await shows(
+      tester,
+      find.text(
+        l10nGlobal.fmUploadFailedCount(1, l10nGlobal.fmConflictRenameTaken),
+      ),
+    );
+    expect(held(flipper, '/ext'), {'notes.txt': ''});
+  });
+
+  testWidgets('an upload that throws leaves no copies', (tester) async {
+    phone.documents[_address('a.sub')] = 'a';
+    pick(['a.sub']);
+    await open(tester);
+    final refusal = StateError('task refused');
+    flipper.refusal = refusal;
+    await tapUpload(tester);
+
+    await shows(
+      tester,
+      find.text(l10nGlobal.fmUploadFailedCount(1, '$refusal')),
+    );
+    await noCopies(tester);
+  });
+
+  testWidgets('a cancelled pick is silent', (tester) async {
+    answerFilePick(null);
+    await tapUpload(tester);
+    await runTurns(tester);
+
     expect(find.text(l10nGlobal.commonPickFailed), findsNothing);
+    expect(find.text(l10nGlobal.fmUploaded(0)), findsNothing);
     expect(keptLines, isEmpty);
-    // The page is still there, which is what makes the two findsNothing above
-    // mean something rather than passing on a tree that never built.
+    // The page is still there, which is what makes the two above mean
+    // something rather than passing on a tree that never built.
     expect(find.text('notes.txt'), findsOneWidget);
+  });
+
+  // Not Android: nothing is copied, and what is not a copy is not deleted.
+  testWidgets('a file that has a path is uploaded from there', (tester) async {
+    final file = File('${useTempRoot().path}${Platform.pathSeparator}d.sub')
+      ..writeAsStringSync('d');
+    FilePickerPlatform.instance = StubFilePicker(
+      files: [StubPickedFile(path: file.path, name: 'd.sub')],
+    );
+    await tapUpload(tester);
+
+    await shows(tester, find.text(l10nGlobal.fmUploaded(1)));
+    // Long enough for a file that is deleted to be gone.
+    await runTurns(tester);
+    expect(file.existsSync(), isTrue);
   });
 }

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:pasteboard/pasteboard.dart';
 
 import '../../services/localization/l10n.dart';
+import '../../components/clipboard.dart';
 import '../../components/navigation.dart';
 import '../../theme/theme.dart';
 import 'widgets/info_line.dart';
@@ -18,6 +18,7 @@ import 'widgets/cards/device_actions_row.dart';
 import 'widgets/cards/device_info_card.dart';
 import 'widgets/cards/network_card.dart';
 import 'widgets/cards/storage_card.dart';
+import 'widgets/cards/usb_offer.dart';
 import 'widgets/firmware_card.dart';
 import 'widgets/full_info_sheet.dart';
 import 'widgets/page_header.dart';
@@ -118,11 +119,13 @@ class DeviceTab extends StatelessWidget {
                           // third Flipper being plugged in, where the page
                           // otherwise looks entirely connected. #120.
                           AutoConnectHintCard(links: LinkService.instance),
+                          UsbOfferCard(links: LinkService.instance),
                           // Always in tree — preserves carousel state across
                           // connect/disconnect without rebuilding.
                           FirmwareCard(
                             deviceVersion: ctrl.firmwareVersion,
                             deviceInfo: ctrl.info,
+                            links: LinkService.instance,
                           ),
                           AnimatedSwitcher(
                             duration: const Duration(milliseconds: 220),
@@ -275,15 +278,12 @@ class _ConnectedContent extends StatelessWidget {
     );
   }
 
-  static Future<void> _exportDeviceInfo(BuildContext context) async {
-    final ctrl = DeviceScope.notifierOf(context);
-    Pasteboard.writeText(ctrl.buildExportDump());
-    if (!context.mounted) return;
-    context.showNotification(
-      context.l10n.deviceInfoCopied,
-      type: QNotificationType.good,
-    );
-  }
+  static Future<void> _exportDeviceInfo(BuildContext context) =>
+      copyTextToClipboard(
+        context,
+        DeviceScope.notifierOf(context).buildExportDump(),
+        message: context.l10n.deviceInfoCopied,
+      );
 }
 
 // ── Disconnected content ──────────────────────────────────────────────────────

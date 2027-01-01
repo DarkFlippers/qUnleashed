@@ -79,7 +79,7 @@ qUnleashed keeps the familiar companion-app workflows from the original Flipper 
 
 - **BLE and USB on every platform that allows it.** qUnleashed connects to Flipper Zero over BLE on all supported platforms, and over a USB serial cable on **Android, Windows, macOS and Linux** (iOS is BLE-only — Apple does not expose USB serial to apps). Both transports drive the same app surface: device info, archive sync, file manager, apps, remote control and CLI.
 - **Multiple devices.** The app remembers known Flippers, keeps warm sessions for them, switches between devices instantly and reconnects automatically (a plugged-in USB device takes priority over the last BLE one).
-- **Reliable background link.** On Android a foreground service keeps the BLE connection alive while the app is in the background.
+- **Reliable background link.** On Android a foreground service keeps the BLE connection alive while the app is in the background, and waits up to half an hour for a Flipper that went out of range.
 
 ### Firmware
 
@@ -97,7 +97,7 @@ qUnleashed keeps the familiar companion-app workflows from the original Flipper 
 ### Archive
 
 - **Local-first per-device archive** with synced, remote-only, local-only and deleted states, favorites, restore actions and local/remote deletion.
-- **Categories.** Sub-GHz, Wardriving (including autosaves), RFID 125, NFC, Infrared, iButton, Bad USB and JavaScript files.
+- **Categories.** Sub-GHz, Wardriving (autosaves and your own folders), RFID 125, NFC, Infrared, iButton, Bad USB and JavaScript files.
 - **Launch from the app.** Saved keys can be emulated/launched on the connected Flipper straight from the archive — NFC, RFID and iButton via RPC emulation, Sub-GHz, Infrared, Bad USB and JavaScript via the matching Flipper app.
 - **Editing and sharing.** Built-in text editor with Flipper file-format syntax highlighting, plus sharing of remote files.
 - **File Manager.** Browse both `/ext` and `/int`, hidden-file visibility, folder creation, rename, delete, download, upload and direct text editing.
@@ -114,6 +114,30 @@ qUnleashed keeps the familiar companion-app workflows from the original Flipper 
 - **Pulse Plotter.** Visualize raw Sub-GHz/Infrared/RFID pulse captures with zooming, histograms and slicing helpers — open captures right from the archive.
 - **Saved Locations.** Parses synced archive files for latitude/longitude metadata, shows them as pins on an interactive map with the current phone position, distance, bearing and walking time, and links each pin back to the saved Flipper file.
 
+## Building from source
+
+You need the Flutter version that
+[`setup-flutter`](.github/actions/setup-flutter/action.yml) pins for CI, and no
+key or account of ours: the script writes placeholders for the files that hold
+them. For a real iPhone, Xcode needs an Apple account of your own.
+
+```bash
+git clone --recurse-submodules https://github.com/DarkFlippers/qUnleashed.git
+cd qUnleashed
+.github/scripts/stub_local_config.sh   # in Git Bash on Windows
+flutter run
+```
+
+To build for a desktop, install what its libraries need first:
+
+| | |
+|---|---|
+| macOS | `brew install automake libtool` |
+| Ubuntu, Debian | `sudo apt install clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libayatana-appindicator3-dev libcurl4-openssl-dev` |
+
+[`docs/local-config.md`](docs/local-config.md) lists those files, what the app
+does without the real ones, and what to do when CI finds a secret in a commit.
+
 ## Translations
 
 The app is translated on Crowdin. **Do not edit `translations/app_*.arb` by hand** — English is the only exception, because it is the source every other language is translated from.
@@ -122,7 +146,7 @@ Crowdin exports each language file whole, so an edit made here is not merged wit
 
 - **To correct or add a translation**, work in Crowdin. It reaches this repository automatically, in a pull request opened by the sync.
 - **To add or change an English string**, edit `translations/app_en.arb`. It is uploaded to Crowdin when the change lands on `main`, and translators see it from there.
-- **To have a new language enabled**, open an issue asking for it. Enabling a language is done in Crowdin; once it has translations, the sync adds `translations/app_<code>.arb` on its own and the app offers the locale. The repository needs nothing further: the picker reads the language's own name from `languageName`, which a translator writes in Crowdin like any other string. A language that skips it is listed by its code, and `translation_completeness_test` says so.
+- **To have a new language enabled**, open an issue asking for it. Enabling a language is done in Crowdin; once it has translations, the sync adds `translations/app_<code>.arb` on its own and the app offers the locale. The repository needs nothing further: the picker reads the language's own name from `languageName`, which a translator writes in Crowdin like any other string. A language that skips it is listed by its code, and `translation_completeness_test` says so. The app holds one variant of a language, so European Portuguese cannot be enabled beside Brazilian: the sync stops and names the two.
 
 A CI check enforces all of this, so a pull request that edits a translated file fails rather than being merged and quietly undone.
 
@@ -137,17 +161,6 @@ A CI check enforces all of this, so a pull request that edits a translated file 
 - Name placeholders for what they hold (`{fileName}`, not `{arg0}`); the name is shown to translators.
 - Say **tag** for the NFC or RFID object a Flipper or a reader works with: it can be a card, a key fob or a sticker. **Card** is the SD card, or a UI card in an `@key` description. Keys that say Card, such as `rkwReadCard`, keep their names: renaming one deletes its translations in Crowdin.
 - A key named `androidWidget*` **also becomes an Android string resource**: `androidWidgetErrorBusy` becomes `@string/widget_error_busy`, written at build time by `tool/widget_strings.dart` for the home-screen widget. Its text is drawn by the launcher and by a broadcast receiver with no Flutter engine guaranteed to be running, so it cannot come from `L10n`. No other ARB key becomes a resource, and `widget_strings_guard_test` holds the two sides together.
-
-## Support ApertureFox projects
-<p align="left">
-  <a href="https://boosty.to/apfxtech/donate">
-    <img src="https://img.shields.io/badge/Boosty-Support-F15F2C?style=for-the-badge&logo=boosty&logoColor=white" alt="Boosty"/>
-  </a>
-  <a href="https://yoomoney.ru/fundraise/1IV33POM6H4.260711">
-    <img src="https://img.shields.io/badge/YooMoney-RU%20only-8B3FFD?style=for-the-badge&logo=yoomoney&logoColor=white" alt="YooMoney"/>
-  </a>
-</p>
-GRAM (TON): UQAntlM9gsL92ODiNxNbH4SPpfL5OpYm2gbbuNYZuE9vDEYK
 
 ## Screenshots
 

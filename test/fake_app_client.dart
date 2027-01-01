@@ -2,10 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
-import 'package:flipperlib/flipperlib.dart' as fl show File;
-import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/components/archive/category.dart';
 import 'package:qunleashed/components/archive/models/key.dart';
+
+import 'archive_fakes.dart';
+import 'quiet_device_title.dart';
 
 /// A Flipper that answers the calls `EmulateService` makes, and refuses
 /// whichever of them a test says to.
@@ -14,12 +15,23 @@ import 'package:qunleashed/components/archive/models/key.dart';
 /// `storageReadChunked` are all extensions on `FlipperClient`, resolved
 /// statically, so every test that drives this service has to fake the same
 /// one method underneath them. Two files did before this was pulled out.
+class FakeAppClient with QuietDeviceTitle, FlipperRpcFake {
+  /// Hardly a test here writes, so one that starts to is told. A null
+  /// [writeFailure] lets it.
+  FakeAppClient() {
+    writeFailure = UnsupportedError('no write is answered here');
+  }
 
-class FakeAppClient implements FlipperClient {
   final _frames = StreamController<Main>.broadcast();
   final _connection = StreamController<FlipperConnectionState>.broadcast();
 
   bool connected = true;
+
+  /// Holds `appStart` back until completed, when set: a slow start.
+  Completer<void>? startGate;
+
+  /// Holds `appExit` back until completed, when set: a slow stop.
+  Completer<void>? exitGate;
 
   /// Raised instead of answering `appStart`, when set.
   Object? startThrows;
@@ -52,12 +64,16 @@ class FakeAppClient implements FlipperClient {
   /// `FlipperRpcStorageNotExistException` is a file that is not there.
   Object? statThrows;
 
-  /// Raised instead of answering `appButtonPress`, when set. A five-second
+  /// Raised instead of answering `appButtonPress` or
+  /// `appButtonPressRelease`, when set. A five-second
   /// RPC timeout over a link that has gone quiet is the real one.
   Object? pressThrows;
 
   /// Raised instead of answering `appButtonRelease`, when set.
   Object? releaseThrows;
+
+  /// The minor version of the protocol the firmware speaks.
+  int protocolMinor = 25;
 
   /// What a storage read answers with when it does not throw.
   String fileBody = '';
@@ -132,27 +148,21 @@ class FakeAppClient implements FlipperClient {
   FlipperSessionBinding bindCurrentSession() =>
       const FlipperSessionBinding.unbound();
 
-  /// The one method the whole app API runs through.
-  ///
-  /// `appStart`, `appLoadFile` and `appExit` are extensions on
-  /// `FlipperClient`, and an extension is resolved statically - declaring
-  /// them on a fake does nothing, the real bodies run. They all reach here,
-  /// so this is the boundary a fake belongs at.
   @override
-  Future<List<Main>> callRpcFrames(
-    Main request, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    void Function()? onSent,
-    bool retainFrames = true,
-    bool interleavable = false,
-    bool pipelined = true,
-  }) async {
+  void noteRequest(
+    Main request,
+    Duration timeout,
+    FlipperRequestPriority priority,
+  ) {
+    if (request.hasAppStartRequest()) startTimeouts.add(timeout.inSeconds);
+  }
+
+  @override
+  Future<List<Main>> framesFor(Main request) async {
     if (request.hasAppStartRequest()) {
+      if (startGate case final gate?) await gate.future;
       final r = request.appStartRequest;
       calls.add('appStart(${r.name}, ${r.args})');
-      startTimeouts.add(timeout.inSeconds);
       final thrown = startThrowsFor[r.name] ?? startThrows;
       if (thrown != null) throw thrown;
       onStart?.call();
@@ -172,6 +182,7 @@ class FakeAppClient implements FlipperClient {
       return const [];
     }
     if (request.hasAppExitRequest()) {
+      if (exitGate case final gate?) await gate.future;
       calls.add('appExit');
       if (exitThrows != null) throw exitThrows!;
       _notify(AppState.APP_CLOSED);
@@ -180,22 +191,33 @@ class FakeAppClient implements FlipperClient {
     if (request.hasStorageReadRequest()) {
       calls.add('storageRead(${request.storageReadRequest.path})');
       if (readThrows != null) throw readThrows!;
-      final frame = Main(
-        storageReadResponse: ReadResponse(
-          file: fl.File(data: utf8.encode(fileBody)),
-        ),
-      );
-      onFrame?.call(frame);
-      return const [];
+      return [contentsOf(fileBody)];
     }
     if (request.hasStorageStatRequest()) {
       calls.add('storageStat(${request.storageStatRequest.path})');
       if (statThrows != null) throw statThrows!;
       return [Main(storageStatResponse: StatResponse())];
     }
+    if (request.hasSystemProtobufVersionRequest()) {
+      return [
+        Main(
+          systemProtobufVersionResponse: ProtobufVersionResponse(
+            major: 0,
+            minor: protocolMinor,
+          ),
+        ),
+      ];
+    }
     if (request.hasAppButtonPressRequest()) {
       if (pressThrows != null) throw pressThrows!;
-      calls.add('appButtonPress');
+      final button = request.appButtonPressRequest.args;
+      calls.add('appButtonPress${button.isEmpty ? '' : '($button)'}');
+      return const [];
+    }
+    if (request.hasAppButtonPressReleaseRequest()) {
+      if (pressThrows != null) throw pressThrows!;
+      final r = request.appButtonPressReleaseRequest;
+      calls.add('appButtonPressRelease(${r.args}, ${r.index})');
       return const [];
     }
     if (request.hasAppButtonReleaseRequest()) {
@@ -205,32 +227,6 @@ class FakeAppClient implements FlipperClient {
     }
     calls.add('unexpected ${request.whichContent()}');
     return const [];
-  }
-
-  /// A class member rather than an extension, so the fake has to answer it
-  /// itself: `storageStat` is one of the calls that go through it. Another
-  /// copy of the forwarder `FlipperRpcFake` in `archive_fakes.dart` carries;
-  /// moving this fake onto it is #267.
-  @override
-  Future<FlipperRpcBatch<T>> callRpc<T extends GeneratedMessage>(
-    Main request,
-    T? Function(Main frame) pick, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-  }) async {
-    final frames = await callRpcFrames(
-      request,
-      timeout: timeout,
-      priority: priority,
-      onFrame: onFrame,
-    );
-    return FlipperRpcBatch<T>(
-      commandId: request.commandId,
-      request: request,
-      frames: frames,
-      items: [for (final f in frames) ?pick(f)],
-    );
   }
 
   @override

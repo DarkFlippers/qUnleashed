@@ -23,9 +23,6 @@ class _Client extends FakeAppClient {
 
   final bool connecting;
   final sizes = <String, int>{};
-
-  /// Holds the answer to `appExit` until completed, when set: a slow stop.
-  Completer<void>? exitHeld;
   final _events = StreamController<FlipperConnectionState>.broadcast();
 
   @override
@@ -58,7 +55,6 @@ class _Client extends FakeAppClient {
     bool interleavable = false,
     bool pipelined = true,
   }) async {
-    if (request.hasAppExitRequest()) await exitHeld?.future;
     if (request.hasStorageStatRequest()) {
       final path = request.storageStatRequest.path;
       calls.add('storageStat($path)');
@@ -71,6 +67,10 @@ class _Client extends FakeAppClient {
           storageStatResponse: StatResponse(file: fl.File(size: size)),
         ),
       ];
+    }
+    if (request.hasStorageMkdirRequest()) {
+      calls.add('storageMkdir(${request.storageMkdirRequest.path})');
+      return const [];
     }
     if (request.hasStorageRenameRequest()) {
       final RenameRequest(:oldPath, :newPath) = request.storageRenameRequest;
@@ -169,6 +169,24 @@ void main() {
       expect(await FlipperReaderKeyDevice(client).read(path), isNull);
       expect(client.calls, ['storageStat($path)']);
     });
+  });
+
+  // The firmware refuses a mkdir of a folder that is there, which would end
+  // the save.
+  test('a write makes its folder only when there is none', () async {
+    const folder = '/ext/nfc/.reader_keys';
+    client.writeFailure = null;
+    final device = FlipperReaderKeyDevice(client);
+
+    await device.write('$folder/11111111.nfc', 'x');
+    client.sizes[folder] = 0;
+    await device.write('$folder/22222222.nfc', 'x');
+
+    expect(client.calls, [
+      'storageStat($folder)',
+      'storageMkdir($folder)',
+      'storageStat($folder)',
+    ]);
   });
 
   test('a delete of a file already gone is not an error', () async {
@@ -324,7 +342,7 @@ void main() {
         'ends', () async {
       final device = FlipperReaderKeyDevice(client);
       await device.startEmulation('/ext/nfc/x.nfc', onLive: (_) {});
-      client.exitHeld = Completer();
+      client.exitGate = Completer();
       // As after the link went: nobody waits for this stop.
       final stopping = device.stopEmulation();
       await pumpEventQueue();
@@ -335,7 +353,7 @@ void main() {
       );
       await pumpEventQueue();
 
-      client.exitHeld!.complete();
+      client.exitGate!.complete();
       await stopping;
       await starting;
       client.push('Sec 0 key A ok\n');

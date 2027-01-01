@@ -18,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/path.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
+import 'package:qunleashed/pages/tools/subghz/seed/seed_capture_format.dart';
 import 'package:qunleashed/pages/tools/subghz/seed/seed_page.dart';
 
 import 'seed_fakes.dart';
@@ -371,6 +372,140 @@ void main() {
         ),
       );
       expect(button.onPressed, isNull);
+    });
+  });
+
+  group('what is said about the file', () {
+    Future<void> open(WidgetTester tester, String capture) async {
+      final client = SeedFakeClient()..folder['one.txt'] = capture;
+      await mountSeedPage(tester, client);
+      await tester.tap(find.text('one.txt'));
+      await tester.pumpAndSettle();
+    }
+
+    Color? colorOf(WidgetTester tester, String text) =>
+        tester.widget<Text>(find.text(text)).style?.color;
+
+    QAppColors colorsAt(WidgetTester tester) =>
+        tester.element(find.byType(SeedPage)).appColors;
+
+    const repeated =
+        '1 repeated hop was left out. The search does not need it.';
+    const damaged =
+        'This file looks damaged. If no seed is found, capture the remote '
+        'again.';
+
+    testWidgets('nothing, when there is nothing to say', (tester) async {
+      await open(tester, seedCaptureFixture);
+
+      expect(find.text('3 hops'), findsOneWidget);
+      expect(find.textContaining('repeated'), findsNothing);
+      expect(find.textContaining('damaged'), findsNothing);
+      expect(find.textContaining('could be read'), findsNothing);
+    });
+
+    testWidgets('hops that could not be read are in red, with both numbers', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        seedCaptureFixture.replaceFirst('Hop: 40101499', 'Hop: 4010'),
+      );
+
+      const missing =
+          'The file lists 3 hops, but only 2 could be read. If no seed is '
+          'found, capture the remote again.';
+      expect(colorOf(tester, missing), colorsAt(tester).danger);
+      // Once: the line that would not read is not a second message, and is not
+      // quoted.
+      expect(find.text(damaged), findsNothing);
+      expect(find.textContaining('4010'), findsNothing);
+    });
+
+    testWidgets('other damage is in red too', (tester) async {
+      await open(tester, '$seedCaptureFixture\nnot a line\n');
+
+      expect(colorOf(tester, damaged), colorsAt(tester).danger);
+      expect(find.textContaining('not a line'), findsNothing);
+    });
+
+    testWidgets('a repeated hop is not', (tester) async {
+      await open(tester, seedCaptureRepeatedHop);
+
+      expect(find.text('3 hops'), findsOneWidget);
+      expect(colorOf(tester, repeated), colorsAt(tester).textMuted);
+      expect(find.text(damaged), findsNothing);
+      expect(find.textContaining('could be read'), findsNothing);
+    });
+
+    testWidgets('a repeated hop in a damaged file has a line of its own', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        seedCaptureRepeatedHop.replaceFirst('Hops: 4', 'Hops: 5'),
+      );
+
+      expect(find.textContaining('lists 5 hops, but only 4'), findsOneWidget);
+      expect(colorOf(tester, repeated), colorsAt(tester).textMuted);
+    });
+
+    /// A file that is refused for [refusal], and what the page says of it.
+    (String, String) refusedFor(SeedRefusal refusal) => switch (refusal) {
+      SeedRefusal.notACapture => (
+        'Filetype: Flipper SubGhz Key File\nVersion: 1\n',
+        'This file was not made by the Seed Capturer app.',
+      ),
+      SeedRefusal.newerFile => (
+        seedCaptureFixture.replaceFirst('Version: 1', 'Version: 2'),
+        'This file is from a newer version of the Seed Capturer app. Update '
+            'qUnleashed to read it.',
+      ),
+      SeedRefusal.unknownRemote => (
+        seedCaptureFixture.replaceFirst('Genius', 'Nice'),
+        'qUnleashed cannot recover this kind of remote: Nice. A newer version '
+            'may be able to.',
+      ),
+      SeedRefusal.twoRemotes => (
+        '$seedCaptureFixture\nFix: 11111111\n',
+        'This file holds two different remotes. Capture one remote at a time.',
+      ),
+      SeedRefusal.tooFewHops => (
+        seedCaptureRepeatedHop
+            .replaceFirst('Hops: 4', 'Hops: 2')
+            .replaceFirst('Hop: 29389EF7\n', '')
+            .replaceFirst('Hop: A1F9C88F\n', ''),
+        'A search needs at least 2 different hops, and this file has 1. '
+            'Capture the remote again and press it several times.',
+      ),
+      SeedRefusal.damaged => (
+        '',
+        'This file is damaged. Capture the remote again.',
+      ),
+    };
+
+    for (final refusal in SeedRefusal.values) {
+      testWidgets('a file that cannot be used says why: ${refusal.name}', (
+        tester,
+      ) async {
+        final (capture, reason) = refusedFor(refusal);
+        await open(tester, capture);
+
+        expect(find.text('This capture cannot be used'), findsOneWidget);
+        expect(find.text(reason), findsOneWidget);
+        expect(find.text('Recover Seed'), findsNothing);
+      });
+    }
+
+    testWidgets('the reason goes when the banner over it does', (tester) async {
+      await open(tester, refusedFor(SeedRefusal.unknownRemote).$1);
+      expect(find.textContaining('Nice'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Refresh'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('This capture cannot be used'), findsNothing);
+      expect(find.textContaining('Nice'), findsNothing);
     });
   });
 

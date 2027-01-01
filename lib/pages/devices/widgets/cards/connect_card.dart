@@ -34,7 +34,7 @@ class ConnectCard extends StatelessWidget {
                 Divider(height: 1, color: colors.divider),
                 _DeviceRow(
                   entry: entry,
-                  onTap: () => connectLinkEntry(context, entry),
+                  onTap: () => connectLinkEntry(context, links, entry),
                   // Both tear a Future off into a VoidCallback, so a
                   // rejection reached only PlatformDispatcher.onError and
                   // arrived in the log as an unlabelled [uncaught] with no

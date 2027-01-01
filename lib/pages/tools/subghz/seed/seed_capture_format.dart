@@ -14,29 +14,85 @@ const seedCaptureDir = '/ext/apps_data/subghz_seed_captures';
 /// comment says so.
 const seedCaptureExtension = '.txt';
 
-/// A parsed capture, and what had to be skipped to get it.
+/// Why a capture file cannot be used at all.
+enum SeedRefusal {
+  /// Another kind of file.
+  notACapture,
+
+  /// Written in a layout made after this build.
+  newerFile,
+
+  /// A manufacturer this build has no key for, or one it knows with a protocol
+  /// it does not.
+  unknownRemote,
+
+  /// Two fixed codes in one file.
+  twoRemotes,
+
+  /// Fewer than [SeedCapture.minHops].
+  tooFewHops,
+
+  /// A capture that lost something no search can do without.
+  damaged,
+}
+
+/// What there is to say about a capture file besides what it holds.
 ///
-/// `skipped` carries two classes of remark, and the page shows both the same
-/// way.
-///
-/// A line that could not be read is a fault in the file: the hops that remain
-/// can be left with a gap too wide for the engine, which
-/// [SeedCapture.maxCounterGap] explains. A hop dropped for repeating the one
-/// before it is not a fault - the capture is better off without it - and is
-/// reported because the hop count on screen would otherwise disagree with the
-/// file for no visible reason. The drop site says the rest.
-///
-/// `reasons` is the same list for the log, which is sent. A line that would not
-/// read, a repeated hop and a field given twice are named without their values:
-/// the user is told that captures are never sent, and a line of one is a piece
-/// of one. The file type, version, manufacturer and protocol are still quoted,
-/// because they say what kind of file it is - up to a colon, because a file
-/// whose line breaks were lost has the whole capture behind its first key.
-typedef SeedCaptureParse = ({
-  SeedCapture? capture,
-  List<String> skipped,
-  List<String> reasons,
-});
+/// [damaged] and [repeatedHops] are apart because they are not the same news.
+/// Damage can leave the hops with a gap too wide for the engine, which
+/// [SeedCapture.maxCounterGap] explains, and the search then finds nothing for
+/// a reason that is not the remote. A hop left out for repeating the one before
+/// it is no fault: the capture is better off without it, and it is counted
+/// because the hop count on screen would otherwise disagree with the file for
+/// no visible reason. #293
+class SeedCaptureNotes {
+  const SeedCaptureNotes({
+    this.refusal,
+    this.remote,
+    this.listedHops,
+    this.hops = 0,
+    this.repeatedHops = 0,
+    this.reasons = const [],
+  });
+
+  /// Why there is no capture, or null when there is one.
+  final SeedRefusal? refusal;
+
+  /// What the file calls the remote, for a [SeedRefusal.unknownRemote].
+  final String? remote;
+
+  /// The number of hops the file says it has, if that could be read. Always null
+  /// with a [refusal].
+  final int? listedHops;
+
+  /// The hops that were kept.
+  final int hops;
+
+  /// The hops left out for repeating the one before them.
+  final int repeatedHops;
+
+  /// What is wrong with the file, for the log, which is sent.
+  ///
+  /// A line that would not read and a field given twice are named without their
+  /// values: the user is told that captures are never sent, and a line of one
+  /// is a piece of one. The file type, version, manufacturer and protocol are
+  /// quoted, because they say what kind of file it is - up to a colon, because
+  /// a file whose line breaks were lost has the whole capture behind its first
+  /// key.
+  final List<String> reasons;
+
+  bool get damaged => reasons.isNotEmpty;
+
+  /// The hop lines that could be read.
+  int get readHops => hops + repeatedHops;
+
+  /// Whether the file lists hops that could not be read. The one kind of damage
+  /// there are numbers for.
+  bool get hopsMissing => (listedHops ?? 0) > readHops;
+}
+
+/// A parsed capture, and what there is to say about its file.
+typedef SeedCaptureParse = ({SeedCapture? capture, SeedCaptureNotes notes});
 
 /// Reads the capture files the `seed_capturer` app writes.
 ///
@@ -57,7 +113,7 @@ typedef SeedCaptureParse = ({
 ///     Hop: A1F9C88F
 ///
 /// Tolerant by the same rule as the `.nested.log` parser: a line that does not
-/// make sense is skipped and named, rather than failing the whole file. The
+/// make sense is skipped and reported, rather than failing the whole file. The
 /// file comes off a removable card written by a separate application, and one
 /// bad line should not cost the user the other nine hops.
 ///
@@ -70,26 +126,27 @@ class SeedCaptureFormat {
   static const _fileVersion = 1;
 
   /// Parses [text]. Returns a null capture when the file cannot be used at all,
-  /// with `skipped` saying why.
+  /// with [SeedCaptureNotes.refusal] saying why.
   static SeedCaptureParse parse(String text) {
-    final skipped = <String>[];
     final reasons = <String>[];
-    void skip(String reason, [String? line]) {
-      skipped.add(line == null ? reason : '$reason: $line');
-      reasons.add(reason);
-    }
-
-    // Whatever has been said by the time it is returned.
-    final SeedCaptureParse refused = (
-      capture: null,
-      skipped: skipped,
-      reasons: reasons,
-    );
-
     final fields = <String, String>{};
     final hops = <int>[];
-    // Hop lines that parsed, duplicates included; see the cross-check below.
-    var hopLines = 0;
+    var repeatedHops = 0;
+
+    SeedCaptureParse refuse(
+      SeedRefusal refusal,
+      String reason, {
+      String? remote,
+    }) => (
+      capture: null,
+      notes: SeedCaptureNotes(
+        refusal: refusal,
+        remote: remote,
+        hops: hops.length,
+        repeatedHops: repeatedHops,
+        reasons: List.unmodifiable([...reasons, reason]),
+      ),
+    );
 
     for (final raw in const LineSplitter().convert(text)) {
       final line = raw.trim();
@@ -97,7 +154,7 @@ class SeedCaptureFormat {
 
       final colon = line.indexOf(':');
       if (colon <= 0) {
-        skip('no key', '"$line"');
+        reasons.add('no key');
         continue;
       }
       final key = line.substring(0, colon).trim();
@@ -109,10 +166,9 @@ class SeedCaptureFormat {
       if (key == 'Hop') {
         final hop = _hex(value);
         if (hop == null) {
-          skip('unreadable hop of length ${value.length}', '"$value"');
+          reasons.add('unreadable hop of length ${value.length}');
           continue;
         }
-        hopLines++;
         if (hops.isNotEmpty && hops.last == hop) {
           // The engine refuses a step of zero: the same frame twice is a break
           // in the counter march, not a small one. The probe's `the same hop
@@ -130,23 +186,22 @@ class SeedCaptureFormat {
           // Dropping it changes nothing else: an adjacent pair is one press
           // retransmitted, so no step between distinct hops moves. Only the
           // adjacent case, deliberately - a hop repeating one further back is a
-          // direction break the engine has to see. Named rather than silent,
-          // because a capture app writing every press twice is worth seeing.
-          // #289
-          skip('repeated hop', '"$value"');
+          // direction break the engine has to see. #289
+          repeatedHops++;
           continue;
         }
         hops.add(hop);
         continue;
       }
       if (fields.containsKey(key) && fields[key] != value) {
-        skip('$key given twice', '"${fields[key]}" then "$value"');
         // A second Fix is two remotes in one file. Keeping the first and
         // merging both sets of hops produces a capture whose hops are not all
         // from one remote, which sweeps the whole space and ends on "nothing
         // matched" - the one answer this feature is careful not to give
         // wrongly. Refused rather than attacked.
-        if (key == 'Fix') return refused;
+        final reason = '$key given twice';
+        if (key == 'Fix') return refuse(SeedRefusal.twoRemotes, reason);
+        reasons.add(reason);
         continue;
       }
       fields[key] = value;
@@ -154,10 +209,15 @@ class SeedCaptureFormat {
 
     // Required, not merely checked when present: a file with no header at all
     // was being accepted and attacked.
-    final fileType = fields['Filetype'];
+    final fileType = fields['Filetype'] ?? '';
     if (fileType != _fileType) {
-      skip('not a seed capture: Filetype "${_header(fileType)}"');
-      return refused;
+      // Two that are the capture app's own: an empty file, which is what it
+      // leaves on a full card, and one that lost its line breaks.
+      final own = text.trim().isEmpty || fileType.startsWith(_fileType);
+      return refuse(
+        own ? SeedRefusal.damaged : SeedRefusal.notACapture,
+        'not a seed capture: Filetype "${_header(fileType)}"',
+      );
     }
 
     // The version is the capture app's own statement that the layout changed.
@@ -167,63 +227,62 @@ class SeedCaptureFormat {
     // user to re-record a remote that was never the problem.
     final version = int.tryParse(fields['Version'] ?? '');
     if (version != _fileVersion) {
-      skip(
+      return refuse(
+        (version ?? 0) > _fileVersion
+            ? SeedRefusal.newerFile
+            : SeedRefusal.damaged,
         'capture is version ${_header(fields['Version'] ?? '?')}, '
         'this build reads version $_fileVersion',
       );
-      return refused;
     }
 
     final fix = _hex(fields['Fix']);
-    if (fix == null) {
-      skip('no usable Fix');
-      return refused;
-    }
+    if (fix == null) return refuse(SeedRefusal.damaged, 'no usable Fix');
 
-    final manufacturer = SeedManufacturer.fromLabel(
-      fields['Manufacturer'] ?? '',
-    );
+    final named = fields['Manufacturer'] ?? '';
+    final manufacturer = SeedManufacturer.fromLabel(named);
     if (manufacturer == null) {
       // Named rather than guessed. The mode decides which manufacture key the
       // search uses, so picking one would not fail - it would sweep the whole
       // space and report that no seed exists, which is the one answer a user
       // must not be given wrongly.
-      skip('unknown Manufacturer "${_header(fields['Manufacturer'])}"');
-      return refused;
+      return refuse(
+        _unknownOrDamaged(named),
+        'unknown Manufacturer "${_header(named)}"',
+        remote: named,
+      );
     }
 
     final protocol = fields['Protocol'];
     if (protocol != null && protocol != manufacturer.protocol.inFile) {
-      skip(
+      return refuse(
+        _unknownOrDamaged(protocol),
         'file says Protocol "${_header(protocol)}" for '
         '${manufacturer.label}, which this build pairs with '
         '"${manufacturer.protocol.inFile}"',
+        remote: '${manufacturer.label}, $protocol',
       );
-      return refused;
-    }
-
-    if (hops.length < SeedCapture.minHops) {
-      skip(
-        'only ${hops.length} hop(s); at least '
-        '${SeedCapture.minHops} are needed',
-      );
-      return refused;
     }
 
     // The declared count is a cross-check, not the source of truth: the `Hop`
     // lines are. It counts lines that parsed rather than hops kept, so a file
-    // with a repeated press is not also reported as a truncated write - those
-    // are different faults with different advice. A line that did *not* parse
-    // is named above as well, and two messages for one fault is the lesser
-    // evil there: counting it as present would hide a truncated final hop,
-    // which is what `_hex` refuses short words for.
-    //
-    // Both numbers are hop *lines*, said so because the card beside them counts
-    // hops kept - a deduplicated file would otherwise read "3 hops" under
-    // "found 4".
-    final declared = int.tryParse(fields['Hops'] ?? '');
-    if (declared != null && declared != hopLines) {
-      skip('file says $declared hop lines, read $hopLines');
+    // with a repeated press is not also reported as a truncated write. A line
+    // that did *not* parse is not counted: calling it present would hide a
+    // truncated final hop, which is what `_hex` refuses short words for.
+    final listed = int.tryParse(fields['Hops'] ?? '');
+    final read = hops.length + repeatedHops;
+    if (listed != null && listed != read) {
+      reasons.add('file says $listed hop lines, read $read');
+    }
+
+    if (hops.length < SeedCapture.minHops) {
+      // Few because they were lost is not few because the button was pressed
+      // once.
+      return refuse(
+        reasons.isEmpty ? SeedRefusal.tooFewHops : SeedRefusal.damaged,
+        'only ${hops.length} hop(s); at least '
+        '${SeedCapture.minHops} are needed',
+      );
     }
 
     return (
@@ -234,13 +293,24 @@ class SeedCaptureFormat {
         frequencyHz: _frequency(fields['Frequency']),
         preset: fields['Preset'],
       ),
-      skipped: skipped,
-      reasons: reasons,
+      notes: SeedCaptureNotes(
+        listedHops: listed,
+        hops: hops.length,
+        repeatedHops: repeatedHops,
+        reasons: List.unmodifiable(reasons),
+      ),
     );
   }
 
+  /// What a [value] this build does not know says about the file. None at all,
+  /// or one with the next line behind it, is not the name of something new.
+  static SeedRefusal _unknownOrDamaged(String value) =>
+      value.isEmpty || value.contains(':')
+      ? SeedRefusal.damaged
+      : SeedRefusal.unknownRemote;
+
   /// A header [value] as a reason quotes it.
-  static String _header(String? value) => (value ?? '').split(':').first;
+  static String _header(String value) => value.split(':').first;
 
   /// A 32-bit hex word, with or without `0x`.
   ///

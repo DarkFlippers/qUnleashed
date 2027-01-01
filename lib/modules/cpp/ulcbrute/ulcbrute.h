@@ -40,6 +40,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "../qunleashed_export.h"
+
 // ---- sizes -----------------------------------------------------------------
 
 // A 2TDEA key: K1 || K2, eight bytes each.
@@ -138,10 +140,11 @@ enum ulcbrute_status {
 // A window into a running search, and the only way to stop one.
 //
 // Field for field `struct faaccrack_progress`, deliberately: the app's single
-// hand-written mirror (`NativeProgress` in lib/services/native.dart) then serves
-// this engine with no new Dart declaration and no second layout test. The cost
-// of that choice is that this struct cannot grow a field of its own without
-// moving one of theirs, which is the right trade while nothing here needs one.
+// hand-written mirror (`NativeProgress` in lib/services/native_progress.dart)
+// then serves this engine with no new Dart declaration and no second layout
+// test. The cost of that choice is that this struct cannot grow a field of its
+// own without moving one of theirs, which is the right trade while nothing here
+// needs one.
 //
 // `qunleashed_hn_progress.h` in the hardnested library is the canonical account
 // of why this is polled shared memory rather than an FFI callback, and why the
@@ -194,19 +197,6 @@ _Static_assert(
     ULCBRUTE_LAYOUT_CHANGED);
 
 // ---- the entry points ------------------------------------------------------
-
-// The canonical note on this macro is in `mfkey32/nested_bridge.c`: `used` is
-// what keeps an entry point in an Apple build, where this compiles into the app
-// binary and is reached through `DynamicLibrary.process()` - a path the linker
-// cannot see. Two guards hold it, `test/ffi_export_test.dart` on every PR and
-// `.github/scripts/check_ffi_exports.sh` against the linked bundle at release,
-// and both take their list of names from source, so a new export belongs in
-// them as well as here.
-#if defined(_WIN32)
-#define QUNLEASHED_EXPORT __declspec(dllexport)
-#else
-#define QUNLEASHED_EXPORT __attribute__((visibility("default"), used))
-#endif
 
 // Which LFSR produced [nonce], from the nonce the card gave while its key was
 // still intact.

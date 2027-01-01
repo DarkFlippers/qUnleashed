@@ -1971,6 +1971,18 @@
   "@connectTapToSwitch": {
     "description": "Subtitle of a connected device that is not the active one."
   },
+  "usbOfferTitle": "Ce Flipper est aussi connecté par câble",
+  "@usbOfferTitle": {
+    "description": "Heading of a notice on the Device page: the app talks to the Flipper over Bluetooth, and the same Flipper is plugged in with a USB cable too."
+  },
+  "usbOfferBody": "L’application utilise encore le Bluetooth. En USB, les fichiers et les mises à jour sont transférés plusieurs fois plus vite.",
+  "@usbOfferBody": {
+    "description": "Body of the notice under usbOfferTitle. An update is a firmware update of the Flipper."
+  },
+  "usbOfferSwitch": "Passer en USB",
+  "@usbOfferSwitch": {
+    "description": "Button on the notice under usbOfferTitle: the app goes over from Bluetooth to the USB cable."
+  },
   "connectForget": "Oublier",
   "@connectForget": {
     "description": "Button that removes a device from the remembered list."
@@ -2088,6 +2100,14 @@
   "firmwareErrorChecksum": "La somme de contrôle de l’archive du firmware ne correspond pas, le téléchargement est corrompu — réessayez",
   "@firmwareErrorChecksum": {
     "description": "Error shown when the downloaded firmware archive is damaged."
+  },
+  "firmwareErrorNoAnswer": "Le Flipper a cessé de répondre. Redémarrez-le en maintenant LEFT et BACK enfoncés, puis réessayez",
+  "@firmwareErrorNoAnswer": {
+    "description": "Error shown when a firmware install ends because the Flipper is connected and does not answer. Follows \"Firmware update failed: \". LEFT and BACK are the Flipper's buttons, held together they restart it; keep them as printed in Flipper's own documentation. No full stop at the end, like its neighbours."
+  },
+  "firmwareErrorLinkLost": "La connexion au Flipper a été perdue. Connectez-le et réessayez : les fichiers déjà envoyés sont conservés",
+  "@firmwareErrorLinkLost": {
+    "description": "Error shown when a firmware install ends because the Bluetooth or USB connection to the Flipper was lost and did not come back. Follows \"Firmware update failed: \". No full stop at the end, like its neighbours."
   },
   "firmwareErrorFileNotFound": "Fichier introuvable : {path}",
   "@firmwareErrorFileNotFound": {
@@ -2351,6 +2371,38 @@
   "@fwuReinstallConfirm": {
     "description": "Button that confirms installing the same firmware build again."
   },
+  "fwuBluetoothTitle": "Installer en Bluetooth ?",
+  "@fwuBluetoothTitle": {
+    "description": "Title of the question shown before a firmware install while the Flipper is connected over Bluetooth."
+  },
+  "fwuBluetoothOrCableMessage": "Un câble USB est plusieurs fois plus rapide. Pour en utiliser un, branchez le Flipper maintenant. En Bluetooth, gardez le Flipper à proximité jusqu’à la fin de l’envoi.",
+  "@fwuBluetoothOrCableMessage": {
+    "description": "Body of the question under fwuBluetoothTitle, on platforms where the Flipper can be connected with a USB cable. The button beside Cancel installs over Bluetooth. When the Flipper is plugged in while this is open, it changes to fwuBluetoothOrUsbTitle and fwuBluetoothOrUsbMessage."
+  },
+  "fwuBluetoothMessage": "L’envoi prend un certain temps. Gardez le Flipper à proximité jusqu’à la fin.",
+  "@fwuBluetoothMessage": {
+    "description": "Body of the question under fwuBluetoothTitle on iPhone and iPad, where Bluetooth is the only connection to the Flipper, so no cable is mentioned."
+  },
+  "fwuBluetoothOrUsbTitle": "Installer en USB ou en Bluetooth ?",
+  "@fwuBluetoothOrUsbTitle": {
+    "description": "Title of the question shown before a firmware install while the app talks to the Flipper over Bluetooth and the same Flipper is plugged in with a USB cable too. Answered with fwuOverUsb or fwuOverBluetooth."
+  },
+  "fwuBluetoothOrUsbMessage": "Ce Flipper est aussi connecté par câble, et l’USB est plusieurs fois plus rapide. En Bluetooth, gardez le Flipper à proximité jusqu’à la fin de l’envoi.",
+  "@fwuBluetoothOrUsbMessage": {
+    "description": "Body of the question under fwuBluetoothOrUsbTitle."
+  },
+  "fwuOverBluetooth": "Bluetooth",
+  "@fwuOverBluetooth": {
+    "description": "Button under fwuBluetoothOrUsbTitle: install the firmware over Bluetooth. Keep it to one short word, three buttons share the row."
+  },
+  "fwuOverUsb": "USB",
+  "@fwuOverUsb": {
+    "description": "Button under fwuBluetoothOrUsbTitle: switch to the USB cable and install the firmware over it. Keep it to one short word, three buttons share the row."
+  },
+  "fwuUsbNotConnected": "La connexion USB n’a pas abouti. Rien n’a été installé.",
+  "@fwuUsbNotConnected": {
+    "description": "Notice after fwuOverUsb was picked, when the USB connection ended or was called off before the install could start."
+  },
   "fwuAlreadyOnFlipper": "Déjà sur votre Flipper, rien à envoyer",
   "@fwuAlreadyOnFlipper": {
     "description": "Notice shown when every file of the firmware being installed is already on the Flipper's SD card with the same contents, so the update starts without uploading anything."
@@ -2402,6 +2454,10 @@
         "type": "int"
       }
     }
+  },
+  "fwuDescAlreadyInstalling": "Un firmware est déjà en cours d’installation sur ce Flipper",
+  "@fwuDescAlreadyInstalling": {
+    "description": "Under a disabled install button, and as a notice after a press. The install that is running may be of another firmware, or over the Flipper's other connection: Bluetooth or USB."
   },
   "fwuDescStartingUpdater": "Démarrage de l’outil de mise à jour sur l’appareil…",
   "@fwuDescStartingUpdater": {
@@ -2755,6 +2811,18 @@
   "appsNothingMatches": "Aucune correspondance",
   "@appsNothingMatches": {
     "description": "Shown when the search or filter hid every app."
+  },
+  "appsFilterNeedsUpdate": "Mise à jour nécessaire",
+  "@appsFilterNeedsUpdate": {
+    "description": "Entry of the filter sheet in the apps manager and in All-the-plugins: shows only the apps on the Flipper that an update is offered for."
+  },
+  "appsFilterNotForFirmware": "Pas pour ce firmware",
+  "@appsFilterNotForFirmware": {
+    "description": "Entry of the filter sheet in the apps manager: shows only the apps that were built for another firmware or another Flipper model, so they do not run on the connected one."
+  },
+  "appsUpdatesNotChecked": "Les mises à jour n’ont pas été vérifiées",
+  "@appsUpdatesNotChecked": {
+    "description": "Shown in place of the list in the apps manager and in All-the-plugins when only the apps that need an update are to be shown, and the check for updates failed or could not be made."
   },
   "appIdInstalled": "{appId} · installée",
   "@appIdInstalled": {
@@ -3646,6 +3714,32 @@
   "@paintProjectName": {
     "description": "Title of the dialog asking for a project name."
   },
+  "paintReplaceTitle": "Remplacer le projet ?",
+  "@paintReplaceTitle": {
+    "description": "Title of the question shown in Pixel Draw when a drawing is saved under the name of another project."
+  },
+  "paintReplaceMessage": "Un projet nommé « {name} » existe déjà. L’enregistrement remplace ses images par ce dessin.",
+  "@paintReplaceMessage": {
+    "description": "Body of the question before Pixel Draw saves over another project. Its button says Replace.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "paintExportReplaceTitle": "Remplacer « {name} » ?",
+  "@paintExportReplaceTitle": {
+    "description": "Title of the question shown before a Pixel Draw export writes over something. {name} is a file such as drawing.png, or the folder of an animation.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "paintExportReplaceMessage": "Le dossier choisi contient déjà un fichier ou un dossier de ce nom. L’export remplace ce fichier ou ce dossier.",
+  "@paintExportReplaceMessage": {
+    "description": "Body of the question shown before a Pixel Draw export writes over something. What gets replaced is the file or folder with this name, not the folder that was chosen. Its button says Replace."
+  },
   "paintProjectNameHint": "Mon animation",
   "@paintProjectNameHint": {
     "description": "Placeholder inside the project name field."
@@ -3717,6 +3811,14 @@
         "type": "int"
       }
     }
+  },
+  "paintDolphinIncomplete": "Certaines images n’ont pas pu être importées",
+  "@paintDolphinIncomplete": {
+    "description": "Toast shown when an animation was imported into the editor without some of its frames, because they are missing or damaged. The others are there."
+  },
+  "paintProjectIncomplete": "Certaines images n’ont pas pu être ouvertes, cette animation reste donc telle quelle. Vos modifications sont enregistrées dans un nouveau brouillon.",
+  "@paintProjectIncomplete": {
+    "description": "Toast shown when a saved animation was opened in the editor without some of its frames, because they are missing or damaged. What is drawn is then not saved over it."
   },
   "paintImportDolphinFailed": "Échec de l’import du dauphin : {error}",
   "@paintImportDolphinFailed": {
@@ -5712,6 +5814,18 @@
       }
     }
   },
+  "fmPickUnreadable": "{count, plural, one{{names} n’a pas pu être lu ; ce fichier n’a donc pas été envoyé.} other{{count} fichiers n’ont pas pu être lus ; ils n’ont donc pas été envoyés : {names}}}",
+  "@fmPickUnreadable": {
+    "description": "Shown on Android after the user chose files to upload in the system's file picker, when some of them could not be read - a file in a cloud app while there is no internet, for example. Alone when none could be read; otherwise as a second line under the result of uploading the rest. {names} is one file name, or up to three separated by commas, with an ellipsis after them when there are more.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "names": {
+        "type": "String"
+      }
+    }
+  },
   "fmDragFiles": "{count, plural, one{1 fichier} other{{count} fichiers}}",
   "@fmDragFiles": {
     "description": "Label under the icons while several selected files are dragged out of the app.",
@@ -5994,6 +6108,10 @@
   "editorSaveFailed": "Échec de l’enregistrement",
   "@editorSaveFailed": {
     "description": "Toast shown when saving failed."
+  },
+  "editorLeaveMessage": "Vos modifications depuis le dernier enregistrement seront perdues.",
+  "@editorLeaveMessage": {
+    "description": "Text of the dialog shown when the user goes back from the file editor with changes that are not saved. Its title is keyDictsLeaveTitle, its buttons are keyDictsLeave and keyDictsStay."
   },
   "editorRun": "Exécuter",
   "@editorRun": {
@@ -6903,10 +7021,6 @@
       }
     }
   },
-  "archiveSaveUnsupported": "L’enregistrement n’est pas pris en charge sur cette plateforme",
-  "@archiveSaveUnsupported": {
-    "description": "Toast shown when the platform has no save dialog."
-  },
   "archiveWhereThisPhone": "ce téléphone",
   "@archiveWhereThisPhone": {
     "description": "Where files are deleted from, used inside a sentence. In languages with cases, use the form that fits \"delete X from …\"."
@@ -7055,11 +7169,20 @@
   },
   "paintManifestInvalid": "Aucune animation trouvée dans le manifeste",
   "@paintManifestInvalid": {
-    "description": "Shown when hand-edited manifest text holds no animation block."
+    "description": "The reason after 'Save failed: ' when hand-edited manifest text holds no animation block."
   },
   "paintManifestNameless": "{count, plural, one{Un bloc ne nommait aucune animation et a été ignoré} other{{count} blocs ne nommaient aucune animation et ont été ignorés}}",
   "@paintManifestNameless": {
-    "description": "Shown after applying hand-edited manifest text that held one or more paragraphs of settings with no Name: line. Those settings belong to no animation and are dropped.",
+    "description": "Shown for hand-edited manifest text that held one or more paragraphs of settings with no Name: line. Those settings belong to no animation and are dropped. After 'Save failed: ' when there was nothing else to apply, without it when the rest of the text was applied. paintManifestUnknown can follow on the next line.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "paintManifestUnknown": "{count, plural, one{Une animation du manifeste n’est pas dans l’application et a été ignorée} other{{count} animations du manifeste ne sont pas dans l’application et ont été ignorées}}",
+  "@paintManifestUnknown": {
+    "description": "Shown for hand-edited manifest text that names animations the app does not have, because of a typo or because they were never imported. After 'Save failed: ' when there was nothing else to apply, without it when the rest of the text was applied. When paintManifestNameless is shown too, this is a line of its own below it.",
     "placeholders": {
       "count": {
         "type": "int"
@@ -7095,6 +7218,15 @@
   "@paintImportUpToDate": {
     "description": "Shown after an import that transferred nothing because every file matched by md5."
   },
+  "paintImportUnread": "{count, plural, one{Un dossier du Flipper n’a pas pu être lu ; il n’a donc pas été importé.} other{{count} dossiers du Flipper n’ont pas pu être lus ; ils n’ont donc pas été importés.}}",
+  "@paintImportUnread": {
+    "description": "Toast shown after an import of animations from the Flipper when some or all of its folders could not be read. The rest, if any, was imported or was here already.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "mapGroupStyle": "Style {provider}",
   "@mapGroupStyle": {
     "description": "Header of the base-map style strip when only one theme applies.",
@@ -7119,6 +7251,36 @@
   "homeWidgetPickEmpty": "Aucune clé que le widget puisse envoyer pour l’instant. Synchronisez d’abord l’archive.",
   "@homeWidgetPickEmpty": {
     "description": "Empty state of the widget key picker: the archive holds no file that can be sent over RPC."
+  },
+  "homeWidgetPickButton": "Choix du bouton",
+  "@homeWidgetPickButton": {
+    "description": "Title of the screen where the user picks which button of an infrared remote a home-screen widget will send."
+  },
+  "homeWidgetNoButtons": "Cette télécommande n’a aucun bouton à envoyer",
+  "@homeWidgetNoButtons": {
+    "description": "Error shown when an infrared file chosen for a home-screen widget holds no buttons the Flipper can send."
+  },
+  "homeWidgetCannotSend": "Le Flipper ne peut pas envoyer ce fichier",
+  "@homeWidgetCannotSend": {
+    "description": "Error shown when a Sub-GHz file chosen for a home-screen widget is of a protocol the Flipper can only receive, or names no protocol."
+  },
+  "homeWidgetRollingTitle": "Code tournant",
+  "@homeWidgetRollingTitle": {
+    "description": "Title of the warning shown before a Sub-GHz file with a rolling code is put on a home-screen widget. Rolling code: a code that changes with every press of the remote."
+  },
+  "homeWidgetRollingBody": "{protocol} utilise un nouveau code à chaque envoi. Chaque appui sur le widget modifie le compteur dans le fichier sur le Flipper : un appui accidentel compte donc aussi, et la télécommande d’origine peut cesser de fonctionner jusqu’à ce qu’elle soit de nouveau associée.",
+  "@homeWidgetRollingBody": {
+    "description": "Body of the warning shown before a Sub-GHz file with a rolling code is put on a home-screen widget.",
+    "placeholders": {
+      "protocol": {
+        "type": "String",
+        "example": "KeeLoq"
+      }
+    }
+  },
+  "homeWidgetRollingAdd": "Ajouter quand même",
+  "@homeWidgetRollingAdd": {
+    "description": "Button of the rolling code warning that puts the file on the home-screen widget."
   },
   "settingsWidgetsTitle": "Widgets",
   "@settingsWidgetsTitle": {
@@ -7498,14 +7660,68 @@
       }
     }
   },
-  "seedSkippedLines": "{count, plural, one{{count} remarque sur cette capture} other{{count} remarques sur cette capture}}",
-  "@seedSkippedLines": {
-    "description": "How many remarks the parser made about the capture file - a line it could not read, a hop it dropped for repeating the one before it, or a count that disagrees with the file.",
+  "seedHopsMissing": "Appuis indiqués dans le fichier : {listed}, appuis lus : {read}. Si aucun seed n’est trouvé, capturez à nouveau la télécommande.",
+  "@seedHopsMissing": {
+    "description": "Warning on a capture whose file is damaged, shown before the search. TRANSLATORS: {listed} and {read} are any numbers, so word it to fit all of them, as in 'hops listed: 10, hops read: 7'.",
+    "placeholders": {
+      "listed": {
+        "type": "int"
+      },
+      "read": {
+        "type": "int"
+      }
+    }
+  },
+  "seedFileDamaged": "Ce fichier semble endommagé. Si aucun seed n’est trouvé, capturez à nouveau la télécommande.",
+  "@seedFileDamaged": {
+    "description": "Warning on a capture whose file has a line that cannot be read, or lines that contradict each other. The search can still be started."
+  },
+  "seedRepeatedHops": "{count, plural, one{{count} appui répété a été ignoré. La recherche n’en a pas besoin.} other{{count} appuis répétés ont été ignorés. La recherche n’en a pas besoin.}}",
+  "@seedRepeatedHops": {
+    "description": "Remark on a capture whose file has the same hop twice in a row. Nothing is wrong: it says why the page counts fewer hops than the file.",
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
+  },
+  "seedNotACapture": "Ce fichier n’a pas été créé par l’application Seed Capturer.",
+  "@seedNotACapture": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'. Seed Capturer is the name of an app on the Flipper."
+  },
+  "seedNewerFile": "Ce fichier provient d’une version plus récente de l’application Seed Capturer. Mettez à jour qUnleashed pour le lire.",
+  "@seedNewerFile": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'. Seed Capturer is the name of an app on the Flipper."
+  },
+  "seedUnknownRemote": "qUnleashed ne peut pas récupérer le seed de ce type de télécommande : {remote}. Une version plus récente le pourra peut-être.",
+  "@seedUnknownRemote": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'. TRANSLATORS: {remote} is the remote's brand as the file names it, and is not translated. Nice is a brand of gate openers. A protocol can follow it, as in 'Genius, KeeLoq'.",
+    "placeholders": {
+      "remote": {
+        "type": "String",
+        "example": "Nice"
+      }
+    }
+  },
+  "seedTwoRemotes": "Ce fichier contient deux télécommandes différentes. Capturez une seule télécommande à la fois.",
+  "@seedTwoRemotes": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'."
+  },
+  "seedTooFewHops": "Appuis différents nécessaires à une recherche : au moins {needed}, présents dans ce fichier : {count}. Capturez à nouveau la télécommande en appuyant dessus plusieurs fois.",
+  "@seedTooFewHops": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'. TRANSLATORS: {needed} is currently 2, and {count} is 0 or 1.",
+    "placeholders": {
+      "needed": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "seedUnusableFile": "Ce fichier est endommagé. Capturez à nouveau la télécommande.",
+  "@seedUnusableFile": {
+    "description": "Why a file cannot be used, under 'This capture cannot be used'."
   },
   "seedLoading": "Lecture de la capture…",
   "@seedLoading": {
@@ -8689,7 +8905,7 @@
   },
   "keyDictsLeaveTitle": "Quitter sans enregistrer ?",
   "@keyDictsLeaveTitle": {
-    "description": "Title of the dialog shown when leaving the tool after a save to the Flipper failed."
+    "description": "Title of the dialog shown when the user leaves a page with changes that are not saved: the Key Dictionaries tool, after a save to the Flipper failed, or the file editor."
   },
   "keyDictsLeaveMessage": "Vos modifications depuis le dernier enregistrement ne sont pas sur le Flipper.",
   "@keyDictsLeaveMessage": {

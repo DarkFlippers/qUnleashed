@@ -256,9 +256,7 @@ class AppHttpImage extends ImageProvider<AppHttpImage> {
               exception: error,
               stack: stack,
               library: 'qunleashed',
-              context: ErrorDescription(
-                'while closing chunk events for $url',
-              ),
+              context: ErrorDescription('while closing chunk events for $url'),
             ),
           );
         }),

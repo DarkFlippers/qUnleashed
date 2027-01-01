@@ -27,7 +27,7 @@ class FileDropRegion extends StatefulWidget {
   final String label;
 
   /// The dropped files that could be read, and how many could not - read,
-  /// or saved to the scratch folder. The callback this widget had when the
+  /// or saved to a scratch folder. The callback this widget had when the
   /// files were dropped is the one called, even if it has another by the time
   /// they are read: it knows the folder they were dropped in.
   final void Function(List<String> localPaths, int unreadable) onFiles;
@@ -62,17 +62,13 @@ class _FileDropRegionState extends State<FileDropRegion> {
     _setOver(false);
     if (_fromHere(event.session)) return;
     final onFiles = widget.onFiles;
-    // Made when the first copy needs it, so its future is awaited from the
-    // start: one made up front would fail with no listener if every read did.
-    Future<io.Directory>? scratch;
-    Future<io.Directory> scratchDir() => scratch ??= droppedFilesDirectory();
     final paths = <Future<String?>>[
       for (final item in event.session.items)
         if (item.dataReader case final reader?)
           if (reader.canProvide(Formats.fileUri))
             _droppedPath(reader)
           else
-            _materialize(reader, scratchDir),
+            _materialize(reader),
     ];
     if (paths.isEmpty) return;
     unawaited(
@@ -133,10 +129,7 @@ class _FileDropRegionState extends State<FileDropRegion> {
     return Future.value();
   }
 
-  Future<String?> _materialize(
-    DataReader reader,
-    Future<io.Directory> Function() scratch,
-  ) {
+  Future<String?> _materialize(DataReader reader) {
     final done = Completer<String?>();
     final progress = reader.getFile(
       null,
@@ -146,7 +139,7 @@ class _FileDropRegionState extends State<FileDropRegion> {
               file.fileName ?? await reader.getSuggestedName() ?? 'file';
           final target = io.File(
             pathJoin([
-              (await scratch()).path,
+              (await droppedFilesDirectory()).path,
               sanitizePathSegment(basename(name)),
             ]),
           );

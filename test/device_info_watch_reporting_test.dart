@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:fixnum/fixnum.dart' show Int64;
 import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/services/connection/device_info_watch.dart';
 import 'package:qunleashed/services/connection/device_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'archive_fakes.dart';
 import 'kept_lines.dart';
 
 /// What the background info collector writes down when the device will not
@@ -42,7 +42,7 @@ const _device = FlipperDevice(
   source: _Discovered(),
 );
 
-class _SilentFlipper implements FlipperClient {
+class _SilentFlipper with FlipperRpcFake {
   _SilentFlipper({this.answers = false});
 
   /// Whether the device answers at all. False is a link that is up but a
@@ -59,12 +59,6 @@ class _SilentFlipper implements FlipperClient {
 
   @override
   bool get isConnected => connected;
-
-  @override
-  bool get isRpcReady => connected;
-
-  @override
-  FlipperMode get mode => FlipperMode.rpc;
 
   @override
   bool get storageBusy => false;
@@ -95,16 +89,10 @@ class _SilentFlipper implements FlipperClient {
     return const {'hardware_name': 'TestFlipper'};
   }
 
+  /// Everything below awaitDeviceInfo is an extension method that ends here,
+  /// so it resolves statically rather than being overridable itself.
   @override
-  Future<T> runTask<T>(
-    FlipperRequestPriority priority,
-    Future<T> Function() body,
-  ) => body();
-
-  /// Everything below awaitDeviceInfo is an extension method over these two,
-  /// so it resolves statically and arrives here rather than being overridable
-  /// itself.
-  List<Main> _framesFor(Main request) {
+  List<Main> framesFor(Main request) {
     if (!answers) throw StateError('no reply');
     if (request.hasStorageInfoRequest()) {
       return [
@@ -145,47 +133,6 @@ class _SilentFlipper implements FlipperClient {
       ];
     }
     return const [];
-  }
-
-  @override
-  Future<List<Main>> callRpcFrames(
-    Main request, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    void Function()? onSent,
-    bool retainFrames = true,
-    bool interleavable = false,
-    bool pipelined = true,
-  }) async {
-    final frames = _framesFor(request);
-    for (final frame in frames) {
-      onFrame?.call(frame);
-    }
-    return frames;
-  }
-
-  @override
-  Future<FlipperRpcBatch<T>> callRpc<T extends GeneratedMessage>(
-    Main request,
-    T? Function(Main frame) pick, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-  }) async {
-    final frames = _framesFor(request);
-    final items = <T>[];
-    for (final frame in frames) {
-      onFrame?.call(frame);
-      final picked = pick(frame);
-      if (picked != null) items.add(picked);
-    }
-    return FlipperRpcBatch<T>(
-      commandId: 0,
-      request: request,
-      frames: frames,
-      items: items,
-    );
   }
 
   @override

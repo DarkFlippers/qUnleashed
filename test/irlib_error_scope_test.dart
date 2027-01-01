@@ -1,13 +1,9 @@
-import 'dart:async';
-
 import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
-// Not exported by the package root, and the chunked write reads it off the
-// client to size its frames, so a fake has to answer it by name.
-import 'package:flipperlib/src/transport/transport.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/pages/tools/infrared/controller.dart';
 import 'package:qunleashed/pages/tools/infrared/models.dart';
+
+import 'archive_fakes.dart';
 
 /// Which failures describe the list on screen, and which only describe what
 /// the user last asked for.
@@ -18,65 +14,13 @@ import 'package:qunleashed/pages/tools/infrared/models.dart';
 /// search that matched nothing found that error still sitting there and
 /// reported a disconnected Flipper as the reason a search came up empty,
 /// with a Retry wired to re-listing the directory. #114.
-class _UselessFlipper implements FlipperClient {
-  final _connection = StreamController<FlipperConnectionState>.broadcast();
-
-  Future<void> close() => _connection.close();
+class _UselessFlipper with FlipperRpcFake, ArchiveRpcFake {
+  @override
+  Object? get writeFailure => StateError('ERROR_STORAGE_NOT_READY');
 
   @override
-  bool get isConnected => true;
-
-  @override
-  bool get isRpcReady => true;
-
-  @override
-  FlipperMode get mode => FlipperMode.rpc;
-
-  @override
-  Stream<FlipperConnectionState> get connectionStream => _connection.stream;
-
-  @override
-  Transport? get transport => null;
-
-  @override
-  bool isLinkDropError(Object e) => false;
-
-  @override
-  Future<List<Main>> callRpcFramesMulti(
-    Future<void> Function(Future<void> Function(Main frame) sendFrame) send, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    bool retainFrames = true,
-    bool interleavable = false,
-  }) async => throw StateError('ERROR_STORAGE_NOT_READY');
-
-  @override
-  Future<T> runTask<T>(
-    FlipperRequestPriority priority,
-    Future<T> Function() body,
-  ) => body();
-
-  @override
-  Future<List<Main>> callRpcFrames(
-    Main request, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    void Function()? onSent,
-    bool retainFrames = true,
-    bool interleavable = false,
-    bool pipelined = true,
-  }) async => throw StateError('ERROR_STORAGE_NOT_READY');
-
-  @override
-  Future<FlipperRpcBatch<T>> callRpc<T extends GeneratedMessage>(
-    Main request,
-    T? Function(Main frame) pick, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-  }) async => throw StateError('ERROR_STORAGE_NOT_READY');
+  List<Main> framesFor(Main request) =>
+      throw StateError('ERROR_STORAGE_NOT_READY');
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

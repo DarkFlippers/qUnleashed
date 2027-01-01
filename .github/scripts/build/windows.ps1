@@ -14,14 +14,14 @@ if ([string]::IsNullOrWhiteSpace($VersionName)) {
     $VersionName = $env:QUNLEASHED_VERSION_NAME
 }
 if ([string]::IsNullOrWhiteSpace($VersionName)) {
-    $pubspecPath = Join-Path $RootDir "pubspec.yaml"
-    $versionLine = Get-Content -Path $pubspecPath | Where-Object { $_ -match '^version:\s*([0-9A-Za-z._-]+)' } | Select-Object -First 1
-    if ($versionLine -match '^version:\s*([0-9A-Za-z._-]+)') {
-        $VersionName = ($Matches[1] -split '\+')[0]
+    # The rule pubspec_version.sh states, which this cannot run: the first
+    # version line, major.minor.patch, and any "+build" left off.
+    $versionLine = Get-Content -Path (Join-Path $RootDir "pubspec.yaml") | Where-Object { $_ -cmatch '^version:' } | Select-Object -First 1
+    if ([string]$versionLine -cnotmatch '^version:\s*([0-9]+\.[0-9]+\.[0-9]+)([+\s]|$)') {
+        throw "pubspec.yaml version must be major.minor.patch, not '$versionLine'."
     }
-}
-if ([string]::IsNullOrWhiteSpace($VersionName)) {
-    throw "App version not found. Set QUNLEASHED_ASSET_VERSION or pubspec.yaml version."
+    # Through [version], which drops zero padding.
+    $VersionName = [string][version]$Matches[1]
 }
 $DistDir = Join-Path $RootDir "dist"
 $OutFile = Join-Path $DistDir "$AppName`_$VersionName`_windows_x64.exe"
@@ -38,8 +38,14 @@ if (-not (Test-Path $FlutterBin)) {
     throw "Flutter executable not found: $FlutterBin"
 }
 
+# `windows_build_test.ps1` runs this script to the end on ci.yml's Windows
+# runner, with a stand-in Flutter and an Inno Setup the real ISCC checks,
+# and drives each guard below but csc.exe being absent (#858). Of the two
+# Flutter checks above, `windows_version_test.ps1` stops at the second; the
+# lookup on PATH has no test.
+
 # The libraries the build has to give, read off `native.dart` and counted
-# against the calls in it, for the reasons `linux.sh` gives.
+# against the calls in it, for the reasons `check_linux_abi.sh` gives.
 $NativeDart = Get-Content -Raw -Path (Join-Path $RootDir "lib\services\native.dart")
 $FfiLibraries = @([regex]::Matches($NativeDart, "openNativeLibrary\('([A-Za-z0-9_]+)'\)") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
 # Less one for the function's own definition.
@@ -101,15 +107,15 @@ if ([string]::IsNullOrWhiteSpace($BuildDir)) {
 # `/Zi`: the linker writes a PDB from `/DEBUG` alone, with no source lines in it.
 $ExpectedPdbs = @("$AppName.pdb") + @($FfiLibraries | ForEach-Object { "$_.pdb" })
 # The DLLs first, by a separate check, because they reach this directory by a
-# different route than their PDBs: the DLLs via the POST_BUILD
-# `copy_if_different` in `windows/runner/CMakeLists.txt`, the PDBs via
-# `CMAKE_PDB_OUTPUT_DIRECTORY`. Break the copy and the PDB check below still
+# different route than their PDBs: the DLLs via the install step's loop over
+# the `lib/modules/cpp` targets in `windows/CMakeLists.txt`, the PDBs via
+# `CMAKE_PDB_OUTPUT_DIRECTORY`. Break the loop and the PDB check below still
 # passes on every file while the libraries themselves are gone. That is #338 on
 # the other platform.
 $ExpectedDlls = @($FfiLibraries | ForEach-Object { "$_.dll" })
 $MissingDlls = $ExpectedDlls | Where-Object { -not (Test-Path (Join-Path $BuildDir $_)) }
 if ($MissingDlls) {
-    throw "No $($MissingDlls -join ', ') in $BuildDir, so the app cannot load them. Check the POST_BUILD copy in windows/runner/CMakeLists.txt. (#338)"
+    throw "No $($MissingDlls -join ', ') in $BuildDir, so the app cannot load them. Check the loop over the lib/modules/cpp targets in windows/CMakeLists.txt. (#338)"
 }
 
 # The MSVC runtime, which `include(InstallRequiredSystemLibraries)` in
@@ -133,12 +139,16 @@ Write-Host "Debug files for Sentry: $PdbCount PDB(s) in the bundle."
 Write-Host "Native libraries in the bundle, each with its PDB: $($FfiLibraries -join ', ')."
 
 # From here on, the one download: `windows/packaging/launcher.cs`, then a
-# marker, then a ZIP of the bundle with the Inno setup beside it as setup.exe.
+# marker, then a ZIP of the bundle with the Inno setup beside it.
 # Started with the setup's switches it runs that setup, and otherwise the app -
 # see the launcher's header and ADR 0018. The setup goes in first because the
 # ZIP carries it.
 $TempDir = Join-Path ([System.IO.Path]::GetTempPath()) "$AppName-build-$PID"
-$SetupName = "setup"
+# Not "setup": Windows' application compatibility shims every setup.exe to
+# load DLLs such as version.dll unsafely, as Inno Setup warns (#863).
+# launcher.cs and the app's WindowsSetupController use it too, and
+# test/windows_setup_controller_test.dart reads this line to hold them to it.
+$SetupName = "qunleashed_setup"
 $SetupExe = Join-Path $TempDir "$SetupName.exe"
 $PayloadZip = Join-Path $TempDir "payload.zip"
 $VersionSource = Join-Path $TempDir "version.cs"
@@ -163,8 +173,8 @@ if ([string]::IsNullOrWhiteSpace($Iscc)) {
 
 # Four numeric parts for the version resources of the setup and the download,
 # which allow nothing else: `0.18.2-dev.109780` becomes `0.18.2.0`. The build
-# number cannot ride in the fourth part - each is capped at 65535 and 0014 §6
-# floors the number at 100000 - so the full version goes in AppVersion and in
+# number cannot ride in the fourth part - each is capped at 65535 and 0014 §6's
+# numbers are all above that - so the full version goes in AppVersion and in
 # the download's product version, which are what the uninstall entry and
 # winget read.
 $NumericName = ($VersionName -split '[-+]')[0]
@@ -201,19 +211,37 @@ try {
     # The upload step runs after this script and reads the directory, not the
     # archive, so excluding them here costs nothing. The libraries and export
     # files are for the linker, and nothing loads them. qunleashed.iss
-    # excludes the same three.
+    # excludes the same three, at every depth.
     #
-    # `-Exclude` has to go on `Get-ChildItem`: `Compress-Archive` has no
-    # exclusion of its own. Top-level entries are what the old `"*"` glob
-    # passed too, and directories still go in whole.
-    #
-    # `-Force` so a hidden or system file still goes in. Neither the old
-    # `"$BuildDir\*"` glob nor a bare `Get-ChildItem` sees one, and a file
-    # silently absent from the shipped ZIP is the same class of fault as a file
-    # silently present in it. Today's bundle has none either way.
+    # Entries are named with `/`, and each folder has one of its own, so an
+    # empty one reaches the download too. Every listing has `-Force`, so a
+    # hidden or system file goes in like any other: one silently absent from
+    # the shipped ZIP is the same class of fault as one silently present in
+    # it. Compress-Archive lists and reads without `-Force`, so the ZIP is
+    # written here (#864).
     $BuildOnly = @("*.pdb", "*.lib", "*.exp")
-    $BundleEntries = @(Get-ChildItem -Path $BuildDir -Exclude $BuildOnly -Force | ForEach-Object { $_.FullName })
-    Compress-Archive -Path ($BundleEntries + $SetupExe) -DestinationPath $PayloadZip -CompressionLevel Optimal -Force
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    function Add-ToPayload($Zip, $Item, [string]$Name) {
+        if ($Item.PSIsContainer) {
+            $null = $Zip.CreateEntry("$Name/")
+            foreach ($child in Get-ChildItem -LiteralPath $Item.FullName -Force) {
+                Add-ToPayload $Zip $child "$Name/$($child.Name)"
+            }
+        }
+        else {
+            $null = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                $Zip, $Item.FullName, $Name, [System.IO.Compression.CompressionLevel]::Optimal)
+        }
+    }
+    $payload = [System.IO.Compression.ZipFile]::Open($PayloadZip, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($item in @(Get-ChildItem -Path $BuildDir -Exclude $BuildOnly -Force) + @(Get-Item -LiteralPath $SetupExe)) {
+            Add-ToPayload $payload $item $item.Name
+        }
+    }
+    finally {
+        $payload.Dispose()
+    }
 
     # The exclusion above is the only thing standing between a debug file and
     # a user, so it is asserted rather than trusted: a PDB nested inside a
@@ -221,7 +249,6 @@ try {
     # And the app, its libraries and the setup have to be at the top: the
     # launcher looks for the app and the setup there, and the app opens its
     # libraries from beside itself.
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [System.IO.Compression.ZipFile]::OpenRead($PayloadZip)
     try {
         # `@(...)` because member enumeration over a one-entry collection
@@ -235,6 +262,13 @@ try {
     $leaked = @($BuildOnly | ForEach-Object { $entries -like $_ })
     if ($leaked) {
         throw "Build-only files leaked into the download and would ship to users: $($leaked -join ', ')"
+    }
+    # A name twice is a stale file left in the build directory, an old setup
+    # say, beside the one this run made: the launcher's setup lookup takes the
+    # first, and its unpacking writes one over the other.
+    $twice = @($entries | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+    if ($twice) {
+        throw "The download's ZIP has $($twice -join ', ') more than once. Is a stale copy left in ${BuildDir}?"
     }
     foreach ($required in @("$AppName.exe", "$SetupName.exe") + $ExpectedDlls) {
         if ($entries -notcontains $required) {

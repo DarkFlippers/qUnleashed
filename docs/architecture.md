@@ -216,7 +216,9 @@ What happens when the link drops mid-transfer is described in the docs of
 `storageReadChunked` and `storageWriteChunked` in `storage.dart`, and the wait
 they share at `_restoredForRestart`: once the automatic reconnect restores the
 session, an upload restarts and a download goes on from the window it
-lost - once each, within the reconnect's own deadline.
+lost - once each, within the reconnect's own deadline. A `persistent` upload,
+which a firmware install's are, restarts after every drop until three restarts
+in a row have got no further into the file.
 
 ## 8. Error handling
 
@@ -291,16 +293,17 @@ metrics the app emits.
 `KeyWidgetStore.kt`, `WidgetSettings.kt`. "Open with" and "Share" from other
 apps come in through `incoming/OpenFileActivity.kt`; `CopyFileService.kt` holds
 the right to the file while `IncomingFileChannel.kt` copies it, and
-`lib/services/incoming_file/` takes it from there (#737).
+`lib/services/incoming_file/` takes it from there (#737). The same channel
+copies the documents picked for an upload (#354).
 
 **iOS** (`ios/Runner/`): `AppDelegate.swift`, `SceneDelegate.swift`, and
 `FolderPicker.swift`, the folder picker behind
 `lib/components/folder_pick.dart` (#707).
 
-**Native C/C++**: `lib/modules/cpp/` — `CMakeLists.txt`, `faaccrack/`,
-`hardnested/`, `mfkey32/`, `ulcbrute/`, `nfc-tools/` (the last one is a
-submodule too, a DarkFlippers fork of the flipperdevices repo). Reached through
-`ffi ^2.1.3`.
+**Native C/C++**: `lib/modules/cpp/` — `CMakeLists.txt`,
+`qunleashed_export.h`, `faaccrack/`, `hardnested/`, `mfkey32/`, `ulcbrute/`,
+`nfc-tools/` (the last one is a submodule too, a DarkFlippers fork of the
+flipperdevices repo). Reached through `ffi ^2.1.3`.
 
 `faaccrack/` is the odd one: its engine is **generated, obfuscated C** whose
 readable source is deliberately not in this repository, so it cannot be read or
@@ -310,7 +313,10 @@ it, and it is also the only library whose engine is compiled once per
 instruction set with the winner picked at runtime on every x86 platform rather
 than only on Windows.
 
-Desktop: `linux/`, `macos/`, `windows/` and `web/` directories exist.
+Desktop: `linux/`, `macos/`, `windows/` and `web/` directories exist. A file
+opened from outside the app is to be an `OriginalFile` on the first three
+(`lib/services/incoming_file/`): the user's own file, which Save writes to and
+nothing deletes (#774). No runner passes one yet.
 
 ## 11. Tests
 
@@ -383,10 +389,10 @@ them. It keeps upstream's style, so `flutter analyze` excludes it, and
 | `flutter_html`, `flutter_html_table`, `markdown` | rendering descriptions and changelogs |
 | `flutter_map`, `geolocator` | the map |
 | `window_manager` | desktop window |
-| `file_picker`, `path_provider`, `share_plus`, `pasteboard` | files and sharing |
+| `file_picker`, `android_file_picker`, `path_provider`, `share_plus`, `pasteboard` | files and sharing |
 | `flutter_svg`, `diffutil_dart`, `permission_handler`, `url_launcher`, `device_info_plus`, `package_info_plus` | the rest |
 | `logger`, `logging` | both are imported by exactly one file, `lib/services/logging.dart`; the project's own `LogService` is built on top of them |
-| `sentry_flutter` | pinned to 9.30.1, imported only under `lib/services/telemetry/`, and that is enforced by a ratchet; ADR 0013 §7 has the pin's argument |
+| `sentry_flutter` | pinned to 10.10.0, imported only under `lib/services/telemetry/`, and that is enforced by a ratchet; ADR 0013 §7 has what the move to 10 changed |
 
 **Dev:** `flutter_test`, `flutter_lints ^6.0.0`, `analyzer ^14.4.0`,
 `path_provider_platform_interface`, `shared_preferences_platform_interface`.

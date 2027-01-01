@@ -1,0 +1,38 @@
+# What .github/scripts/scan_secrets.sh looks for in the history: gitleaks' own
+# rules, and what they need changed for this repository.
+#
+# CI scans every commit, so an entry here has to hold for an old commit and for
+# the squash of a pull request, whose hash nobody knows yet. That is why these
+# name what the line says, and not a commit or a line number as a
+# `.gitleaksignore` does.
+#
+# docs/local-config.md says what to do when the scan finds something. Add an
+# entry here only for a value that opens nothing.
+
+[extend]
+useDefault = true
+
+# gitleaks' own rule for a Google key wants a quote, a space or the end of the
+# line after it. In GoogleService-Info.plist a tag follows.
+[[rules]]
+id = "gcp-api-key-in-xml"
+description = "A Google API key in an XML file, such as GoogleService-Info.plist."
+regex = '''\b(AIza[\w-]{35})<'''
+keywords = ["aiza"]
+
+[[allowlists]]
+description = "The key of the card the Ultralight-C tests make up."
+targetRules = ["generic-api-key"]
+regexes = ['''921AAC1654B8D83A669A9012AE7C1222''']
+
+[[allowlists]]
+description = "The checksum of the sentry-cli download, which is 64 hex digits like a token."
+targetRules = ["sentry-access-token"]
+regexTarget = "line"
+regexes = ['''SENTRY_CLI_SHA256=''']
+
+[[allowlists]]
+description = "Defines a test leaves empty: the next one's name reads as the value."
+targetRules = ["generic-api-key"]
+regexTarget = "line"
+regexes = ['''QU_BUILD_SERVER_KEY= QU_CARTO_KEY= ''']

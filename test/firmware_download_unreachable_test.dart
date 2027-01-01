@@ -8,10 +8,12 @@ import 'package:qunleashed/components/config.dart';
 import 'package:qunleashed/components/progress_button.dart';
 import 'package:qunleashed/pages/devices/controllers/device.dart';
 import 'package:qunleashed/pages/devices/firmware/directory.dart';
+import 'package:qunleashed/pages/devices/firmware/install_failure.dart';
 import 'package:qunleashed/pages/devices/firmware/source.dart';
 import 'package:qunleashed/pages/devices/firmware/update_state.dart';
 import 'package:qunleashed/pages/devices/firmware/update_tracker.dart';
 import 'package:qunleashed/pages/devices/widgets/firmware_update_button.dart';
+import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 
 import 'firmware_fixture.dart';
@@ -55,7 +57,7 @@ void main() {
     // A process-wide singleton: a failure left here is said in the next case.
     addTearDown(() {
       for (final id in ['fake', 'other']) {
-        FirmwareUpdateTracker.instance.clear(id);
+        FirmwareUpdateTracker.instance.clear((deviceId: id, uid: null));
       }
     });
   });
@@ -96,6 +98,7 @@ void main() {
     selectedChannelId: channel,
     selectedVariant: variant,
     client: client,
+    links: LinkService.instance,
     onRetry: () async {},
     install: install,
   );
@@ -260,7 +263,7 @@ void main() {
   testWidgets('another failure is not kept', (tester) async {
     await show(tester, button());
     await press(tester);
-    await end(tester, const UpdateError('link lost'));
+    await end(tester, const UpdateError('link lost', InstallFailure.linkLost));
 
     expect(find.text(l10n.fwuFailed('link lost')), findsOneWidget);
     await drainToast(tester);
@@ -269,6 +272,35 @@ void main() {
     // Held, it would have the next State offer an INSTALL here.
     await show(tester, upToDate());
     expect(_progress(tester).text, _noUpdate);
+
+    await closeDevice(tester, device);
+  });
+
+  // A Flipper that reconnects during the install shows no version until it has
+  // said it, so the button that was pressed is gone by the time the install
+  // fails. It ended without a word. #751.
+  testWidgets('another failure reaches the user after a reconnect too', (
+    tester,
+  ) async {
+    await show(tester, button());
+    await press(tester);
+    await show(tester, button(onFlipper: '-'));
+    await end(tester, const UpdateError('link lost', InstallFailure.linkLost));
+
+    expect(find.text(l10n.fwuFailed('link lost')), findsOneWidget);
+
+    await drainToast(tester);
+    await closeDevice(tester, device);
+  });
+
+  testWidgets('a disconnect the user asked for is not told as a failure', (
+    tester,
+  ) async {
+    await show(tester, button());
+    await press(tester);
+    await end(tester, const UpdateError('gone', InstallFailure.disconnected));
+
+    expect(find.text(l10n.fwuFailed('gone')), findsNothing);
 
     await closeDevice(tester, device);
   });
@@ -298,7 +330,7 @@ void main() {
       ),
     );
     await tester.pump();
-    await end(tester, const UpdateError('link lost'));
+    await end(tester, const UpdateError('link lost', InstallFailure.linkLost));
 
     expect(find.text(_reason), findsNothing);
 

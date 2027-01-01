@@ -42,7 +42,8 @@ Future<int> ensurePickedFileFits(String path, {required int limit}) async {
   return size;
 }
 
-/// Reads a file the user picked, or throws [PickedFileTooLarge].
+/// Reads a file the user picked, or opened with this app, or throws
+/// [PickedFileTooLarge].
 ///
 /// Read the bytes here rather than through the pick. `file_picker` 13 has no
 /// way to ask for them any more - `withData` was removed in 13.0.0 - but what

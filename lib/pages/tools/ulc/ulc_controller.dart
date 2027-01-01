@@ -58,8 +58,8 @@ enum UlcFailure {
   /// for why this is not a verdict on the card.
   nothingMatched,
 
-  /// The engine is missing, or refused its arguments. Nothing the user does
-  /// will help.
+  /// The engine is missing, was built from other structs, or refused its
+  /// arguments. Nothing the user does will help.
   engineFault,
 
   /// Every sweep confirmed an all-zero key.
@@ -653,9 +653,9 @@ class UlcController extends ChangeNotifier {
           _error = UlcFailure.engineFault;
       }
     } catch (e) {
-      // The engine's own failures come back as a status; this is for the
-      // isolate refusing to start, which has shipped before and arrived as a
-      // search that never began.
+      // The engine's own failures come back as a status; this is for a library
+      // this build cannot use, and for the isolate refusing to start, which
+      // has shipped before and arrived as a search that never began.
       LogService.error('[ULC] search threw: $e');
       _error = UlcFailure.engineFault;
     } finally {

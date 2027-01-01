@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../../services/exists_on_flipper.dart';
 import '../../../services/flipper_activity.dart';
 import '../../../services/logging.dart';
 import '../../../services/native.dart';
@@ -15,10 +16,8 @@ import '../../../services/storage/key_dict_storage.dart';
 import 'hardnested_recoverer.dart';
 import 'known_key_filter.dart';
 import 'key_nonce_parser.dart';
-import 'mfkey32_api.dart';
 import 'mfkey32_models.dart';
 import 'mfkey32_recoverer.dart';
-import 'nested_api.dart';
 import 'nested_models.dart';
 import 'nested_nonce_parser.dart';
 import 'nested_recoverer.dart';
@@ -36,16 +35,12 @@ import 'static_encrypted_recoverer.dart';
 class RecoverController extends ChangeNotifier {
   RecoverController({
     required this._client,
-    MfKey32Api? mfApi,
-    NestedApi? nestedApi,
     MfKey32Recoverer? mfRecoverer,
     NestedRecoverer? nestedRecoverer,
     StaticEncryptedRecoverer? staticRecoverer,
     HardnestedRecoverer? hardnestedRecoverer,
     KnownKeyFilter Function(Iterable<String> keys)? knownKeyFilter,
   }) : _knownKeyFilter = knownKeyFilter ?? nativeKnownKeyFilter,
-       _mfApi = mfApi ?? MfKey32ApiImpl(),
-       _nestedApi = nestedApi ?? NestedApiImpl(),
        _mfRecoverer = mfRecoverer ?? NativeMfKey32Recoverer(),
        _nestedRecoverer = nestedRecoverer ?? NativeNestedRecoverer(),
        _staticRecoverer = staticRecoverer ?? NativeStaticEncryptedRecoverer(),
@@ -55,8 +50,6 @@ class RecoverController extends ChangeNotifier {
   }
 
   final FlipperClient _client;
-  final MfKey32Api _mfApi;
-  final NestedApi _nestedApi;
   final MfKey32Recoverer _mfRecoverer;
   final NestedRecoverer _nestedRecoverer;
   final StaticEncryptedRecoverer _staticRecoverer;
@@ -117,9 +110,10 @@ class RecoverController extends ChangeNotifier {
   // not be generated/written) though the run still completes - the summary then
   // shows a partial-failure headline instead of a clean success.
   bool _hadFailure = false;
-  // The attacks that have found the native engine missing, each logged once.
-  // Per attack rather than one flag: mfkey32 and nested look up different
-  // symbols, and a build missing both would otherwise report only the first.
+  // The attacks that have found the native engine unusable - missing, or built
+  // from other structs - each logged once. Per attack rather than one flag:
+  // mfkey32, nested and hardnested look up their own symbols, and a build
+  // missing several would otherwise report only the first.
   // Never cleared: a build without them is still without them on a rerun.
   final _engineMissingFor = <String>{};
 
@@ -300,64 +294,64 @@ class RecoverController extends ChangeNotifier {
 
     _emit(const RecoverWaitingForDevice());
 
-    final bool hasReaderLog;
-    final bool hasTagLog;
+    // Null is the Flipper saying that there is no such log.
+    final int? readerSize;
+    final int? tagSize;
     try {
-      await _mfApi.checkBruteforceFileExist(_client);
-      hasReaderLog = _mfApi.isBruteforceFileExist;
-      hasTagLog = await _nestedApi.nonceFileExists(_client);
+      readerSize = await sizeOnFlipper(_client, pathNonceLog);
+      tagSize = await sizeOnFlipper(_client, pathNestedLog);
     } catch (e, st) {
-      // A device RPC failure here (disconnect, BLE drop) is a connection
-      // problem - not the catch-all "recovery unavailable" error below.
-      LogService.error('[Recover] file-existence probe failed: $e\n$st');
-      _emit(const RecoverError(RecoverErrorType.flipperConnection));
+      // Not "no logs found", which sends the user off to collect nonces that
+      // may be on the card already. #825
+      LogService.error('[Recover] could not look for the logs: $e\n$st');
+      _emit(
+        RecoverError(
+          _client.isConnected && !_client.isLinkDropError(e)
+              ? RecoverErrorType.readWrite
+              : RecoverErrorType.flipperConnection,
+        ),
+      );
+      trace.failed('could not look for the nonce logs');
       return;
     }
     // The attack kind, which is what §6 allows: a reader log feeds mfkey32,
     // a tag log feeds nested and hardnested. Two bools rather than a name,
     // because a run can have both.
-    trace.note('mfkey32', hasReaderLog);
-    trace.note('nested', hasTagLog);
+    trace.note('mfkey32', readerSize != null);
+    trace.note('nested', tagSize != null);
 
-    if (!hasReaderLog && !hasTagLog) {
+    if (readerSize == null && tagSize == null) {
       _emit(const RecoverError(RecoverErrorType.notFoundFile));
       trace.failed('no nonce log on the device');
       return;
     }
 
     _emit(const RecoverDownloading());
-    final readerSize = hasReaderLog ? await _fileSize(pathNonceLog) : 0;
-    final tagSize = hasTagLog ? await _fileSize(pathNestedLog) : 0;
-    final totalBytes =
-        (hasReaderLog && readerSize == 0) || (hasTagLog && tagSize == 0)
-        ? 0
-        : readerSize + tagSize;
+    final totalBytes = (readerSize ?? 0) + (tagSize ?? 0);
     final throttle = ProgressThrottle();
     var doneBytes = 0;
-    void report(int fileBytes) {
-      if (totalBytes == 0) return;
-      final progress = ((doneBytes + fileBytes) / totalBytes).clamp(0.0, 1.0);
-      if (throttle.shouldEmit(progress)) _emit(RecoverDownloading(progress));
+    Future<String?> download(String path, int? size) async {
+      if (size == null) return null;
+      final text = await _download(
+        path,
+        expectedSize: size,
+        onProgress: (p) {
+          // After a Stop the rest of the window still comes in, and must not
+          // put "Downloading" back over the end of the run.
+          if (totalBytes == 0 || _stopping) return;
+          final done = ((doneBytes + p * size) / totalBytes).clamp(0.0, 1.0);
+          if (throttle.shouldEmit(done)) _emit(RecoverDownloading(done));
+        },
+      );
+      doneBytes += size;
+      return text;
     }
 
     final String? readerText;
     final String? tagText;
     try {
-      readerText = hasReaderLog
-          ? await _download(
-              pathNonceLog,
-              expectedSize: readerSize,
-              onProgress: (p) => report((p * readerSize).round()),
-            )
-          : null;
-      doneBytes += readerSize;
-      tagText = hasTagLog
-          ? await _download(
-              pathNestedLog,
-              expectedSize: tagSize,
-              onProgress: (p) => report((p * tagSize).round()),
-            )
-          : null;
+      readerText = await download(pathNonceLog, readerSize);
+      tagText = await download(pathNestedLog, tagSize);
     } on FlipperCancelledException catch (e) {
       // Our own Stop, not a fault: the only cancel this read can see is the
       // one _stopping asked for. Nothing has been attacked yet, so there is
@@ -647,30 +641,34 @@ class RecoverController extends ChangeNotifier {
       if (_stopping) return;
       await Future.wait(
         weak.skip(i).take(maxConcurrent).map((n) async {
-          final known = _known.nestedMatch(
-            cuid: n.cuid,
-            nt: n.samples[0].nt,
-            ks: n.samples[0].ks,
-          );
-          if (known != null) _skippedKnown++;
-          var key = known;
+          // Attacked even when the dictionary already has a key that fits.
+          // Two samples can fit several keys, and a build before #832 saved
+          // one of them in place of the real one: that key would answer here
+          // on every run, and the real one would never be found. The attack
+          // takes a fraction of a second, unlike the ones the dictionary
+          // spares.
+          var keys = const <BigInt>[];
           String? note;
-          if (key == null) {
-            try {
-              key = await _nestedRecoverer.recoverKey(n);
-            } catch (e, st) {
-              note = _attackFailed('nested', n.sectorName, n.keyName, e, st);
-            }
+          try {
+            keys = await _nestedRecoverer.recoverKeys(n);
+          } catch (e, st) {
+            note = _attackFailed('nested', n.sectorName, n.keyName, e, st);
           }
-          _recordKey(
-            source: RecoverSource.tag,
-            kind: weakKind(n),
-            cuid: n.cuid,
-            sectorName: n.sectorName,
-            keyName: n.keyName,
-            key: key,
-            note: note,
-          );
+          // One row per key that fits, all of them for the dictionary, and one
+          // unit for the sector key.
+          for (final (i, key)
+              in (keys.isEmpty ? const <BigInt?>[null] : keys).indexed) {
+            _recordKey(
+              source: RecoverSource.tag,
+              kind: weakKind(n),
+              cuid: n.cuid,
+              sectorName: n.sectorName,
+              keyName: n.keyName,
+              key: key,
+              note: note,
+              counted: i == 0,
+            );
+          }
         }),
       );
     }
@@ -700,29 +698,12 @@ class RecoverController extends ChangeNotifier {
         parEnc: parEnc,
         // The one attack long enough that the page has to say something while
         // it runs: the counter alone sat still for the whole of it.
-        onProgress: (fraction) {
-          // Not a ProgressThrottle, which the two transfers use: its 0.002
-          // minimum delta would swallow every single-permille step, and on an
-          // attack that reports in tenths of a percent for hours that is every
-          // step there is. The poll is already time-limited at 500 ms, so all
-          // that is left to suppress is two polls reading the same figure.
-          //
-          // Compared against the state rather than a field holding the last
-          // value: the thing compared is then the thing on screen, so _tick
-          // clearing the phase cannot leave a shadow copy saying a figure is
-          // already shown when it no longer is.
-          if (_disposed) return;
-          if (_state case RecoverCalculating(fraction: final shown)
-              when shown == fraction) {
-            return;
-          }
-          _emit(
-            RecoverCalculating(
-              label: l10n.mfHardnestedPhase,
-              fraction: fraction,
-            ),
-          );
-        },
+        // Emitted as it comes, unlike the two transfers: the attack reports at
+        // most twice a second and only a figure that moved. It can take hours,
+        // so every tenth of a percent is worth showing.
+        onProgress: (fraction) => _emit(
+          RecoverCalculating(label: l10n.mfHardnestedPhase, fraction: fraction),
+        ),
         isCancelled: () => _stopping,
       );
       key = result.key;
@@ -738,13 +719,10 @@ class RecoverController extends ChangeNotifier {
           _hadFailure = true;
           note = l10n.mfHardnestedFailed;
         case HardnestedOutcome.engineFault:
-          // The engine's own fault, not an answer about the card. Logged
-          // because an unknown status means this build and the native side
-          // disagree, which nothing else would record.
-          LogService.error(
-            '[Recover] hardnested engine returned an unknown '
-            'status for ${first.sectorName}/${first.keyName}',
-          );
+          // The engine's own fault, not an answer about the card. Its status is
+          // logged where it was read, in the attack's isolate, and not again
+          // here: a line naming the sector between two identical ones would
+          // keep the fold from merging them.
           _hadFailure = true;
           note = l10n.mfHardnestedFailed;
         case HardnestedOutcome.stopped:
@@ -777,13 +755,21 @@ class RecoverController extends ChangeNotifier {
       // A missing/broken native engine must not abort the whole run and discard
       // the reader/weak keys already recovered - degrade this group to a note
       // and carry on to the user-dict upload.
-      LogService.error('[Recover] hardnested engine failed: $e\n$st');
       _hadFailure = true;
-      // Only a load failure means the build is at fault; anything else is this
-      // group failing, and saying otherwise sends the user after the wrong fix.
-      note = e is NativeEngineUnavailable
-          ? l10n.mfHardnestedUnavailable
-          : l10n.mfHardnestedFailed;
+      // Only a library this build cannot use means the build is at fault;
+      // anything else is this group failing, and saying otherwise sends the
+      // user after the wrong fix.
+      if (e is NativeEngineUnavailable) {
+        // Once per page, as _attackFailed does: every group after this one
+        // fails the same way, and a line naming each is a burst.
+        if (_engineMissingFor.add('hardnested')) {
+          LogService.error('[Recover] hardnested engine unavailable: $e\n$st');
+        }
+        note = l10n.mfHardnestedUnavailable;
+      } else {
+        LogService.error('[Recover] hardnested engine failed: $e\n$st');
+        note = l10n.mfHardnestedFailed;
+      }
     }
     _recordKey(
       source: RecoverSource.tag,
@@ -1043,8 +1029,8 @@ class RecoverController extends ChangeNotifier {
 
   Future<String> _download(
     String path, {
-    int expectedSize = 0,
-    void Function(double progress)? onProgress,
+    required int expectedSize,
+    required void Function(double progress) onProgress,
   }) async {
     final bytes = await _client.storageReadChunked(
       path,
@@ -1059,17 +1045,6 @@ class RecoverController extends ChangeNotifier {
       isCancelled: () => _stopping,
     );
     return const Utf8Decoder().convert(bytes);
-  }
-
-  Future<int> _fileSize(String path) async {
-    try {
-      final batch = await _client.storageStat(StatRequest(path: path));
-      final response = batch.firstOrNull;
-      return response != null && response.hasFile() ? response.file.size : 0;
-    } catch (e) {
-      LogService.error('[Recover] stat $path failed: $e');
-      return 0;
-    }
   }
 
   /// Finishes [units] of the run's planned work.

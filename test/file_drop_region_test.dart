@@ -1,5 +1,5 @@
-// What a drop from another app hands the file manager when some of it cannot
-// be read. QUNLEASHED-48.
+// What a drop from another app hands the file manager, also when some of it
+// cannot be read. QUNLEASHED-48.
 //
 // On Android a dropped file too large to load used to close the app. The fork
 // now answers that read as a failure, and this is where a failure lands: the
@@ -7,17 +7,25 @@
 // `file_manager_drop_outcome_test.dart` covers what it says.
 //
 // Android's failure arrives through `getFile`: a dropped `content://` item
-// offers its MIME type, not a URI list, so the region copies it to the
-// scratch folder (`_materialize`) rather than taking a path (`_droppedPath`).
-// Both are here.
+// offers its MIME type, not a URI list, so the region copies it to a scratch
+// folder (`_materialize`) rather than taking a path (`_droppedPath`). Both are
+// here.
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io' as io;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/components/path.dart';
 import 'package:qunleashed/pages/archive/widgets/drop_region.dart';
+import 'package:qunleashed/services/storage/paths.dart';
 import 'package:qunleashed/theme/theme.dart';
 import 'package:super_clipboard/super_clipboard.dart';
 import 'package:super_drag_and_drop/super_drag_and_drop.dart';
+
+import 'archive_fakes.dart';
+import 'documents_root_fakes.dart';
 
 /// A dropped item, and what reading it produces.
 class _Reader implements DataReader {
@@ -27,6 +35,7 @@ class _Reader implements DataReader {
     this._asFile = false,
     this._starts = true,
     this._after,
+    this._file,
   });
 
   /// Offers a file URI, read as [uri].
@@ -42,6 +51,10 @@ class _Reader implements DataReader {
   /// with [error], as the fork now answers one too large to load.
   _Reader.contentFailing(Object error) : this._(error: error, asFile: true);
 
+  /// Offers file content but no URI, and it can be read.
+  _Reader.content(String name, String body)
+    : this._(asFile: true, file: _File(name, body));
+
   /// Offers a file URI, then starts no read when asked for it.
   _Reader.startsNothing() : this._(starts: false);
 
@@ -50,6 +63,7 @@ class _Reader implements DataReader {
   final bool _asFile;
   final bool _starts;
   final Future<void>? _after;
+  final _File? _file;
 
   @override
   bool canProvide(DataFormat format) => !_asFile && format == Formats.fileUri;
@@ -83,9 +97,29 @@ class _Reader implements DataReader {
     bool allowVirtualFiles = true,
     bool synthesizeFilesFromURIs = true,
   }) {
-    scheduleMicrotask(() => onError?.call(_error!));
+    scheduleMicrotask(() {
+      if (_file case final file?) {
+        onFile(file);
+      } else {
+        onError?.call(_error!);
+      }
+    });
     return _Progress();
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _File implements DataReaderFile {
+  _File(this.fileName, this._body);
+
+  @override
+  final String fileName;
+  final String _body;
+
+  @override
+  Stream<Uint8List> getStream() => Stream.value(utf8.encode(_body));
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -120,6 +154,8 @@ class _Session extends DropSession {
 }
 
 void main() {
+  setUp(holdDragAndDropPlugin);
+
   Future<void> pumpRegion(
     WidgetTester tester,
     void Function(List<String>, int) onFiles,
@@ -191,6 +227,67 @@ void main() {
     // Not dropped silently: the page is what says it could not be read.
     expect(handed, hasLength(1));
     expect(handed.single.$1, isEmpty);
+    expect(handed.single.$2, 1);
+  });
+
+  // Both used to be copied to one path, at the same time. #861
+  testWidgets('hands on both of two files with one name', (tester) async {
+    useStubPathProvider(StubPathProvider(temporary: useTempRoot().path));
+    final handed = await drop(tester, [
+      _Reader.content('gate.sub', 'one'),
+      _Reader.content('gate.sub', 'two'),
+    ]);
+    await runUntil(
+      tester,
+      () => handed.isNotEmpty,
+      reason: 'both should be read',
+    );
+
+    final (paths, unreadable) = handed.single;
+    expect(unreadable, 0);
+    expect(paths.map((path) => Uri.file(path).pathSegments.last), [
+      'gate.sub',
+      'gate.sub',
+    ]);
+    expect(paths.map((path) => io.File(path).readAsStringSync()), [
+      'one',
+      'two',
+    ]);
+  });
+
+  // The uninstall on Windows looks for them there.
+  test(
+    'files dropped at once have a folder each, in the one for them',
+    () async {
+      final root = useTempRoot();
+      useStubPathProvider(StubPathProvider(temporary: root.path));
+
+      final made = await Future.wait([
+        for (var i = 0; i < 50; i++) droppedFilesDirectory(),
+      ]);
+      expect({for (final folder in made) folder.path}, hasLength(50));
+      expect(
+        {for (final folder in made) folder.parent.path},
+        {
+          pathJoin([root.path, kDroppedTempName]),
+        },
+      );
+    },
+  );
+
+  testWidgets('counts what it has nowhere to copy to', (tester) async {
+    useStubPathProvider(StubPathProvider());
+    final handed = await drop(tester, [
+      _Reader.uri(readable),
+      _Reader.content('gate.sub', 'one'),
+    ]);
+    await runUntil(
+      tester,
+      () => handed.isNotEmpty,
+      reason: 'it should still be handed on',
+    );
+
+    expect(handed.single.$1, [readable.toFilePath()]);
     expect(handed.single.$2, 1);
   });
 

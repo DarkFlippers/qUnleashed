@@ -128,6 +128,7 @@ const String kDraggedTempName = 'qunleashed_dragged';
 const String kFirmwareTempPrefix = 'qunleashed-fw-';
 const String kManifestTempPrefix = 'qunleashed-manifest-';
 const String kIrDownloadTempPrefix = 'qunleashed-irdb-';
+const String kUploadTempPrefix = 'qunleashed-upload-';
 
 /// What the one Windows download writes when it cannot start the app, or when
 /// the app ends with an error and a file of it is missing: `LaunchErrorFile` in
@@ -150,6 +151,7 @@ const List<String> kAppTempNames = [
   kFirmwareTempPrefix,
   kManifestTempPrefix,
   kIrDownloadTempPrefix,
+  kUploadTempPrefix,
   kDownloadAppTempPrefix,
   kDownloadSetupTempPrefix,
   kLaunchErrorTempName,
@@ -169,8 +171,8 @@ Future<io.Directory> shareCacheDirectory() async {
   return dir;
 }
 
-/// A fresh folder for files another application dropped onto this one, one
-/// per drop so two drops cannot overwrite each other's files.
+/// A fresh folder for a file another application dropped onto this one. One for
+/// each file: two files of one drop can have the same name. #861
 Future<io.Directory> droppedFilesDirectory() =>
     _transferScratch(kDroppedTempName);
 
@@ -181,11 +183,9 @@ Future<io.Directory> draggedFilesDirectory() =>
 
 Future<io.Directory> _transferScratch(String name) async {
   final base = await getTemporaryDirectory();
-  final dir = io.Directory(
-    pathJoin([base.path, name, '${DateTime.now().microsecondsSinceEpoch}']),
-  );
+  final dir = io.Directory(pathJoin([base.path, name]));
   await dir.create(recursive: true);
-  return dir;
+  return dir.createTemp();
 }
 
 Future<io.Directory> appScreenshotsDirectory() async {

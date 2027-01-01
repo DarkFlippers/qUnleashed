@@ -38,8 +38,8 @@ plugins {
     // `android` extension to `BaseExtension`, which the new DSL replaces. With
     // built-in Kotlin off, Flutter's plugin
     // applies `kotlin-android` to every plugin that does not apply it itself.
-    // flipperlib and sentry_flutter still apply it themselves, which Flutter
-    // warns about.
+    // flipperlib still applies it itself, which Flutter warns about;
+    // sentry_flutter stopped in 10.
     //
     // `flutter analyze --suggestions` checks this against the Gradle version.
     // For AGP 9.1 Flutter 3.47 accepts exactly Gradle 9.3.1: a newer one fails

@@ -1,15 +1,15 @@
 // What a build decides before anything leaves it.
 //
-// The SDK's own init is not driven here - it is a static that brings up a
-// native layer, and `Telemetry.start` is six assignments once the decision
-// is made. The decision is what this covers: the three reasons nothing is
-// sent, the release name 0014 §5 pins, the tags §3 asks for, and the scrubber
-// §6 puts in front of every event.
+// `Telemetry.start` is not driven here: `telemetry_lifecycle_test.dart` does
+// that. The decision it acts on is what this covers: the three reasons nothing
+// is sent, the release name 0014 §5 pins, the tags §3 asks for, and the
+// scrubber §6 puts in front of every event.
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/build_identity.dart';
 import 'package:qunleashed/services/telemetry/scrub.dart';
+import 'package:qunleashed/services/telemetry/options.dart';
 import 'package:qunleashed/services/telemetry/settings.dart';
 import 'package:qunleashed/services/telemetry/plan.dart';
 import 'package:qunleashed/services/telemetry/scrub_event.dart';
@@ -171,7 +171,7 @@ void main() {
   });
 
   group('the tags 0014 §3 asks for', () {
-    test('three commits when all three are known', () {
+    test('the version and three commits when all are known', () {
       final plan = _plan(
         stamp: _stamp(
           commit: appSha,
@@ -180,6 +180,7 @@ void main() {
         ),
       );
       expect(plan.tags, {
+        'version': '0.15.0',
         'commit': appSha,
         'flipperlib': libSha,
         'dartufbt': ufbtSha,
@@ -193,12 +194,26 @@ void main() {
       final plan = _plan(
         stamp: _stamp(commit: '', flipperlibCommit: libSha),
       );
-      expect(plan.tags.keys, ['flipperlib']);
+      expect(plan.tags.keys, ['version', 'flipperlib']);
     });
 
     test('a build nothing told says nothing', () {
-      final plan = _plan(stamp: _stamp(commit: ''));
+      final plan = _plan(
+        stamp: _stamp(version: '', build: '', commit: ''),
+      );
       expect(plan.tags, isEmpty);
+    });
+
+    test('they reach a transaction, and the scrubber leaves them', () async {
+      final sent = await captureTransactions();
+      await tagScope(_plan());
+      await Sentry.startTransaction('page', 'navigation').finish();
+      await Sentry.close();
+
+      expect(scrubTransaction(sent.single).toJson()['tags'], {
+        'version': '0.15.0',
+        'commit': appSha,
+      });
     });
   });
 
@@ -532,6 +547,33 @@ void main() {
       expect(crumb.data?['bytes'], 12);
     });
 
+    test('scrubs breadcrumb data that cannot be changed', () {
+      // A write into any of these throws, and since sentry_flutter 10 a
+      // `beforeSend` that throws drops the whole event. #848
+      //
+      // One level down as well: a route's arguments arrive as a map inside
+      // the data, which is what the one level is for.
+      final event = SentryEvent(
+        breadcrumbs: [
+          Breadcrumb(
+            data: const {
+              'path': r'C:\Users\Myte\log.txt',
+              'bytes': 12,
+              'to_arguments': {'file': r'C:\Users\Myte\badge.nfc'},
+              'paths': [r'C:\Users\Myte\badge.nfc', 3],
+            },
+          ),
+        ],
+      );
+      final crumb = scrubEvent(event).breadcrumbs!.single;
+      expect(crumb.data, {
+        'path': r'~\<name>.txt',
+        'bytes': 12,
+        'to_arguments': {'file': r'~\<name>.nfc'},
+        'paths': [r'~\<name>.nfc', 3],
+      });
+    });
+
     test('an event with none of the four carriers survives untouched', () {
       final event = SentryEvent();
       expect(scrubEvent(event), same(event));
@@ -549,7 +591,7 @@ void main() {
   });
 
   // The two channels `scrubEvent` does not reach, and which had no test of
-  // their own at all. sentry 9 routes the three event classes to three
+  // their own at all. The SDK routes the three event classes to three
   // different hooks, so "the scrubber runs in front of every event" was only
   // ever asserted for one of them - and each of these is a second layer whose
   // own doc says the first one already scrubbed, which is an invitation to
@@ -561,6 +603,7 @@ void main() {
     test('a Sentry log body is scrubbed', () {
       final log = SentryLog(
         timestamp: DateTime.utc(2026),
+        traceId: SentryId.newId(),
         level: SentryLogLevel.error,
         body: r'[CLI] could not open C:\Users\Myte\badge.nfc',
         attributes: const <String, SentryAttribute>{},
@@ -572,6 +615,7 @@ void main() {
     test('a log with nothing to redact comes back as it went in', () {
       final log = SentryLog(
         timestamp: DateTime.utc(2026),
+        traceId: SentryId.newId(),
         level: SentryLogLevel.warn,
         body: '[RPC] rx unmatched frame',
         attributes: const <String, SentryAttribute>{},
@@ -590,17 +634,7 @@ void main() {
         //
         // `spans` is what `scrubEvent` cannot reach, and it is where every
         // `traced` fact and every HTTP target lives.
-        final sent = <SentryTransaction>[];
-        await Sentry.init((options) {
-          options.dsn = 'https://key@o0.ingest.sentry.io/0';
-          options.tracesSampleRate = 1.0;
-          options.transport = NowhereTransport();
-          options.beforeSendTransaction = (transaction, hint) {
-            sent.add(scrubTransaction(transaction));
-            return transaction;
-          };
-        });
-        addTearDown(Sentry.close);
+        final sent = await captureTransactions();
 
         final transaction = Sentry.startTransaction('ext-read', 'storage.read');
         final span = transaction.startChild('storage.read')
@@ -612,7 +646,13 @@ void main() {
         await transaction.finish();
         await Sentry.close();
 
-        final child = sent.single.childSpans.single;
+        // Through the app's own hook, so one that drops or skips the scrub
+        // fails here as well as a scrub that misses.
+        final scrubbed = await appOptions().beforeSendTransaction!(
+          sent.single,
+          Hint(),
+        );
+        final child = scrubbed!.childSpans.single;
         expect(child['description'], r'reading ~\<name>.nfc');
         final data = child['data'] as Map<String, dynamic>;
         expect(data['path'], r'~\<name>.nfc');
@@ -626,10 +666,10 @@ void main() {
   group('where replay can record', () {
     // `DiagnosticsSettings.replaySupported` mirrors the SDK's `supportsReplay`
     // by hand, because that member is `@internal` with no public accessor in
-    // 9.30.1. A test cannot catch the SDK *adding* a platform - nothing can,
-    // short of the upstream API - but it can pin the shape, so a careless edit
-    // does not silently hide the row on a phone, or show it on a desktop where
-    // applying a rate would cost an uninterruptible native close.
+    // 10.10.0 either. A test cannot catch the SDK *adding* a platform -
+    // nothing can, short of the upstream API - but it can pin the shape, so a
+    // careless edit does not silently hide the row on a phone, or show it on a
+    // desktop where applying a rate would cost a native close for nothing.
     tearDown(() {
       debugDefaultTargetPlatformOverride = null;
       DiagnosticsSettings.debugIosVersion = null;

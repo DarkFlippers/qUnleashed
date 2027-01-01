@@ -23,6 +23,7 @@ import 'services/windows_setup/uninstall.dart';
 import 'services/localization/controller.dart';
 import 'services/assembler/controller.dart';
 import 'services/connection/foreground_service.dart';
+import 'services/connection/link_service.dart';
 import 'services/guarded.dart';
 import 'services/location/position_feed.dart';
 import 'services/permissions/center.dart';
@@ -300,6 +301,7 @@ Future<void> widgetMain() async {
   await BleForegroundService.instance.start(
     core.client,
     permissions: core.permissions,
+    links: LinkService.instance,
   );
 }
 

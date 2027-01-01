@@ -5,7 +5,7 @@
 // each file once, so this forwarder #includes the shared C sources (one level
 // up) into a single translation unit - the same approach ChameleonUltraGUI uses.
 // hn_namespace.h is force-included via the podspec's OTHER_CFLAGS, so the
-// crapto1 symbols are renamed here too (needed for the single Apple binary).
+// crapto1 symbols are renamed here too.
 //
 // The CMake platforms (Windows/Linux/Android) compile the files individually
 // instead; this file is Apple-only and not part of the CMake target.

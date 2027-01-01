@@ -30,6 +30,9 @@ target_include_directories(qunleashed_faaccrack PRIVATE
 
 set_target_properties(qunleashed_faaccrack PROPERTIES
   C_STANDARD 11
+  # The `_Static_assert`s in faaccrack.h need C11. Without this CMake may decay
+  # to an older standard and fail on them instead of on the standard.
+  C_STANDARD_REQUIRED ON
   POSITION_INDEPENDENT_CODE ON
 )
 
@@ -120,6 +123,7 @@ function(faaccrack_add_variant variant)
   )
   set_target_properties(faaccrack_${variant} PROPERTIES
     C_STANDARD 11
+    C_STANDARD_REQUIRED ON
     # Explicit rather than left to default: a toolchain file setting
     # CMAKE_C_EXTENSIONS OFF would compile this -std=c11, and __STRICT_ANSI__
     # hides clock_gettime and nanosleep behind glibc's feature-test macros.

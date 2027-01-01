@@ -9,14 +9,47 @@ import 'package:window_manager/window_manager.dart';
 import '../guarded.dart';
 import '../localization/l10n.dart';
 import '../notifications/notification_center.dart';
+import '../notifications/push_service.dart';
 import '../permissions/center.dart';
 import '../permissions/permission.dart';
+import 'link_service.dart';
 
+/// Says that the connection to the Flipper is lost, while the app is in the
+/// background.
+///
+/// Lost, and not only dropped: flipperlib tries once to get a dropped link
+/// back, and one that comes back is nothing to report (#805). iOS is the
+/// exception, and [_onState] says why. What the app does after that, waiting
+/// for the Flipper to come in range, can take any time, so the notification
+/// does not wait for it and is taken down again when the link is up. Windows
+/// keeps it in the Action Center all the same: cancelling there removes a
+/// notification only for an app with a package identity, and the installed
+/// app has none.
 class ConnectionNotificationService
     with WidgetsBindingObserver, WindowListener {
   static final ConnectionNotificationService instance =
       ConnectionNotificationService._();
-  ConnectionNotificationService._();
+  ConnectionNotificationService._({
+    bool? isDesktop,
+    bool? isIOS,
+    bool? pushRuns,
+  }) : _isDesktop =
+           isDesktop ??
+           (Platform.isMacOS || Platform.isWindows || Platform.isLinux),
+       _isIOS = isIOS ?? Platform.isIOS,
+       _pushRuns = pushRuns ?? PushService.isSupported;
+
+  /// A service of its own, on a phone unless [isDesktop], where push runs: it
+  /// leaves [NotificationCenter] alone, so a test brings it up itself.
+  @visibleForTesting
+  factory ConnectionNotificationService.forTest({
+    bool isIOS = false,
+    bool isDesktop = false,
+  }) => ConnectionNotificationService._(
+    isDesktop: isDesktop,
+    isIOS: isIOS,
+    pushRuns: true,
+  );
 
   static const int _notificationId = 2001;
   static const _channelId = 'connection_errors';
@@ -55,10 +88,15 @@ class ConnectionNotificationService
 
   StreamSubscription<FlipperConnectionState>? _sub;
   Timer? _debounceTimer;
-  bool _wasConnected = false;
 
-  static bool get _isDesktop =>
-      Platform.isMacOS || Platform.isWindows || Platform.isLinux;
+  /// The Flipper of the last link that was up, until its loss has been dealt
+  /// with. Kept because the state that reports the loss names no device.
+  FlipperDevice? _device;
+
+  final bool _isDesktop;
+  final bool _isIOS;
+
+  final bool _pushRuns;
 
   /// The notification permission, read at post time and not cached here.
   ///
@@ -71,13 +109,18 @@ class ConnectionNotificationService
   /// the bug this gate exists to fix.
   late PermissionCenter _permissions;
 
+  late LinkService _links;
+
+  /// [links] says whether it was the user who ended the link.
   Future<void> start(
     FlipperClient client, {
     required PermissionCenter permissions,
+    required LinkService links,
   }) async {
     if (_started) return;
     _started = true;
     _permissions = permissions;
+    _links = links;
 
     WidgetsBinding.instance.addObserver(this);
 
@@ -87,7 +130,19 @@ class ConnectionNotificationService
       _windowFocused = await windowManager.isFocused();
     }
 
+    // A home-screen widget can have connected it before the app was opened.
+    _device = client.connectedDevice;
     _sub = client.connectionStream.listen(_onState);
+
+    // Where push runs, `PushService.start` brings the center up, and it has to
+    // be the one: it passes the tap handler, and the center keeps the settings
+    // of its first caller only. It gets there only once Firebase is up, so
+    // where Firebase fails, as on a checkout without secrets, nothing brings
+    // the center up and nothing is posted. Where push does not run, on Windows
+    // and Linux, this does. #865. A throw here reaches bootstrap's `guarded`.
+    if (!_pushRuns) {
+      await NotificationCenter.instance.initialize();
+    }
   }
 
   void stop() {
@@ -126,10 +181,8 @@ class ConnectionNotificationService
   void onWindowBlur() => _windowFocused = false;
 
   void _onState(FlipperConnectionState state) {
-    final prev = _wasConnected;
-    _wasConnected = state.connected;
-
     if (state.connected) {
+      _device = state.device;
       _debounceTimer?.cancel();
       if (NotificationCenter.instance.isReady) {
         unawaited(
@@ -142,12 +195,21 @@ class ConnectionNotificationService
       return;
     }
 
-    // Only notify on connected → disconnected transition
-    if (!prev) return;
+    final device = _device;
+    if (device == null) return;
 
-    _debounceTimer?.cancel();
+    // The app is getting the link back. Not waited out on iOS, which suspends
+    // the app seconds after the drop: it would then say so only when it is
+    // opened again, if at all.
+    if (!_isIOS && (state.reconnecting || state.connecting)) {
+      _debounceTimer?.cancel();
+      return;
+    }
+
+    if (_debounceTimer?.isActive ?? false) return;
     _debounceTimer = Timer(_debounce, () {
-      if (!_isInForeground && !_wasConnected) {
+      _device = null;
+      if (!_isInForeground && !_links.letGoByUser(device)) {
         // The timer callback is the last frame there is, so a rejection from
         // `show` has no call site left to catch it and goes to the zone as a
         // fatal (QUNLEASHED-1Y).
@@ -155,17 +217,17 @@ class ConnectionNotificationService
         // What is left for `guarded` to catch is the *residue*: a plugin bug, a
         // channel that failed, an authorisation revoked after we asked. The
         // one refusal that was producing all the volume - the user having said
-        // no - never reaches here any more, because `_show` returns early on
-        // `NotificationCenter.postingRefused`. That matters for the level:
-        // `guarded` fixes it at `error`, which `Telemetry._reportGuarded` turns
-        // into a `captureEvent` fingerprinted on the label, so a predictable
+        // no - never reaches here any more, because `_show` returns early on a
+        // denied permission. That matters for the level: `guarded` fixes it at
+        // `error`, which `Telemetry._reportGuarded` turns into a
+        // `captureEvent` fingerprinted on the label, so a predictable
         // per-disconnect refusal arriving here would be a permanently-open
         // issue accruing an event per disconnect. The residue genuinely earns
         // that level; the refusal never did.
         unawaited(
           guarded(
             '[Notifications] show the connection-lost notification',
-            () => _show(state.device?.name ?? 'Flipper Zero'),
+            () => _show(device.name),
           ),
         );
       }

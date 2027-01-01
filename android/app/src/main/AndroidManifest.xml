@@ -195,6 +195,17 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- The icon of the pushes Firebase shows itself, which are the ones that
+             arrive while the app is in the background. The service that keeps the
+             Bluetooth link takes its icon from here too, by this name. Without it
+             Android refuses the service's next update, and the service stops.
+
+             Naming it here is also what keeps the file in a release build. The
+             resource shrinker cannot see the name the Dart side gives. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_notification" />
+
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

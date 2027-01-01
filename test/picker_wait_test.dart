@@ -17,6 +17,7 @@ import 'package:qunleashed/pages/devices/widgets/firmware_update_button.dart';
 import 'package:qunleashed/pages/tools/paint/editor/page.dart';
 import 'package:qunleashed/pages/tools/plotter/page.dart';
 import 'package:qunleashed/pages/tools/remote/save_text.dart';
+import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -146,6 +147,7 @@ void main() {
             selectedChannelId: kCustomFirmwareChannelId,
             selectedVariant: UnleashedVariant.extraPacks,
             client: client,
+            links: LinkService.instance,
             install: ({
               required source,
               required client,
@@ -320,14 +322,11 @@ void main() {
   }, variant: windows);
 
   testWidgets('a key whose save threw can be saved again', (tester) async {
+    recordKeptLines();
     _Keys.failures = 1;
     await pumpPage(tester, _keyButton('door'));
-    final thrown = <Object>[];
-    await runZonedGuarded(
-      () => tapIn(tester, find.text('door'), l10nGlobal.fmDownload),
-      (e, _) => thrown.add(e),
-    );
-    expect(thrown, hasLength(1), reason: 'premise');
+    await tapIn(tester, find.text('door'), l10nGlobal.fmDownload);
+    expect(keptAbout('[Archive] saving a copy'), hasLength(1));
 
     await tapIn(tester, find.text('door'), l10nGlobal.fmDownload);
     await tester.pump(_limit);

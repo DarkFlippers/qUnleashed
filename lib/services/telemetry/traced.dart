@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:sentry_flutter/sentry_flutter.dart';
 
 import 'scrub.dart';
@@ -108,6 +112,19 @@ class _SpanScope implements TraceScope {
   SpanStatus? _verdict;
 }
 
+/// The zone value [operationSpan] reads.
+final Object _operation = Object();
+
+/// The operation this call is made from, or null outside of one.
+///
+/// Null once it has finished, too: a timer or a listener made during an
+/// operation keeps its zone for as long as it lives. The no-op span given past
+/// `maxSpans` never counts as finished, so what it contains is dropped with it.
+ISentrySpan? operationSpan() {
+  final span = Zone.current[_operation] as ISentrySpan?;
+  return span == null || span.finished ? null : span;
+}
+
 /// Times [body] as one operation a user waited on, and reports it.
 ///
 /// [ADR 0013 §2](../../../docs/adr/0013-observability-with-sentry.md) names
@@ -118,20 +135,16 @@ class _SpanScope implements TraceScope {
 /// ## Its own transaction, not a child span
 ///
 /// `SentryNavigatorObserver` finishes a screen's transaction a few seconds
-/// after the route settles, so a two-minute firmware install started from that
-/// screen would have no parent left to attach to and the span would be
-/// dropped. A transaction of its own also matches what these are: a unit of
-/// work the user started, not part of a screen load.
+/// after the route settles. An operation started later would have no parent,
+/// and one started sooner would make the screen last as long as it does. A
+/// transaction of its own also matches what these are: a unit of work the user
+/// started, not part of a screen load.
 ///
-/// A child span *is* created when something else is already tracing, which is
-/// how "install" can contain "transfer".
-///
-/// "Already tracing" means the hub's scope, not this call stack:
-/// `Sentry.getSpan()` reads the span bound by `bindToScope: true`, which is
-/// process-global. So a `file.transfer` that merely *overlaps* a
-/// `firmware.install` becomes its child even though neither called the other.
-/// Nesting is the ordinary case and the one worth having; concurrency is what
-/// actually decides.
+/// A child span *is* created when [body] of another operation makes the call,
+/// which is how `file.batch` contains `file.transfer`. The zone says so, see
+/// [operationSpan], and not the SDK's scope, which is one for the whole app: an
+/// operation that only overlapped another became its child, and a child is not
+/// counted. #771
 ///
 /// ## It does not change what the caller sees
 ///
@@ -142,9 +155,9 @@ class _SpanScope implements TraceScope {
 ///
 /// Cheap with no DSN rather than free: `startTransaction` on an unconfigured
 /// hub returns a no-op span, so every `setData` goes nowhere, but the scope
-/// object and its counter map are still built. These are operations measured
-/// in seconds — one allocation each is not the thing to optimise, and a second
-/// code path to avoid it would be a second code path nothing exercises.
+/// object, its counter map and a zone are still made. These are operations
+/// measured in seconds — one allocation each is not the thing to optimise, and
+/// a second code path to avoid it would be one that nothing exercises.
 Future<T> traced<T>(
   String operation,
   Future<T> Function(TraceScope trace) body, {
@@ -155,9 +168,18 @@ Future<T> traced<T>(
   // whether something else happened to be tracing - a trap rather than a
   // rule. No call site passes one today, which is why it was not visible.
   final clean = description == null ? null : Scrub.outbound(description);
-  final parent = Sentry.getSpan();
+  final parent = operationSpan();
+  final onScope = Sentry.getSpan();
   final span = parent == null
-      ? Sentry.startTransaction(operation, operation, bindToScope: true)
+      ? Sentry.startTransaction(
+          operation,
+          operation,
+          // The SDK links errors and logs to the span on the scope, also those
+          // made inside [body]. What is there already stays, a screen included,
+          // unless it is an operation that has ended. Its `finished` says so
+          // too late for one that starts straight after it.
+          bindToScope: onScope == null || onScope.endTimestamp != null,
+        )
       : parent.startChild(operation, description: clean);
   if (clean != null && parent == null) {
     span.setData('description', clean);
@@ -165,7 +187,10 @@ Future<T> traced<T>(
 
   final scope = _SpanScope(span);
   try {
-    final value = await body(scope);
+    final value = await runZoned(
+      () => body(scope),
+      zoneValues: {_operation: span},
+    );
     // The body's own verdict wins over "it returned normally", which is what
     // `failed()` exists for.
     span.status = scope.verdict ?? const SpanStatus.ok();
@@ -182,19 +207,26 @@ Future<T> traced<T>(
     span.throwable = e;
     rethrow;
   } finally {
-    // Awaited, so `await traced(...)` returning means the operation has been
-    // recorded. Unawaited it was fire-and-forget, which is fine in a shipped
-    // build and unobservable in a test - the first version of
-    // `traced_test.dart` captured nothing because `Sentry.close()` ran before
-    // the finish landed. A test that cannot see the thing it is about is not
-    // the price of saving a microtask here: `finish` enqueues, it does not
-    // wait for the network.
+    // Awaited where the native SDK takes the report, which is quick, so
+    // `await traced(...)` returning means it was handed over; a test that
+    // closes the hub next would miss it otherwise. On Windows and Linux the
+    // native SDK takes none from Dart, so there it is the request to Sentry. A
+    // connection that failed must not wait for that before the user is told.
+    // #771
+    //
+    // Only a transaction is sent. A child is awaited everywhere: one that is
+    // still ending when its parent ends has the SDK send the parent twice.
     //
     // `catchError` and not `guarded`: this file is imported by feature code,
     // and `guarded` logs through `LogService`, which reports *through*
     // telemetry - a cycle. The guarantee is the same one, that this never
     // rejects, because it sits in a `finally` and a throw here would replace
     // the caller's own exception.
-    await span.finish().catchError((_) {});
+    final finished = span.finish().catchError((_) {});
+    if (parent != null || !_finishIsARequest) await finished;
   }
 }
+
+bool get _finishIsARequest =>
+    defaultTargetPlatform == TargetPlatform.windows ||
+    defaultTargetPlatform == TargetPlatform.linux;

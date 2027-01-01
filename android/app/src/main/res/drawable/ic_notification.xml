@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The small icon of every notification: in the status bar, and in the shade.
+
+     Android reads only its transparency and paints the rest one colour, which is
+     why this is a file of its own. The launcher icon has no transparent part, and
+     the status bar drew it as a white circle. #745.
+
+     The Unleashed head on a 24x24 grid, a dp to a square: the logo's own lines
+     would be half of that, and lost at this size. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M8,1H16V2H18V3H19V4H20V6H21V9H20V10H19V11H18V12H17V15H20V14H21V9H22V16H21V19H20V20H18V21H6V20H4V19H3V16H2V9H3V14H4V15H7V12H6V11H5V10H4V9H3V6H4V4H5V3H6V2H8Z M9,9V10H8V16H9V18H10V19H14V18H15V16H16V10H15V9Z M9,10H15V16H14V18H10V16H9Z M1,18H2V19H3V20H4V21H6V22H18V21H20V20H21V19H22V18H23V23H1Z" />
+</vector>

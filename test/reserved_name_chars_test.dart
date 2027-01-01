@@ -11,8 +11,10 @@
 // So this file does two jobs. It restates the nine literally - a test is where
 // an expectation is allowed to be spelled a second time, which is what makes a
 // change to the constant a deliberate edit in two files rather than a typo. And
-// it holds every rule that reads the constant to the same answer, over every
-// character rather than a sample.
+// it holds both rules that read the constant to that set and the control range,
+// over every ASCII character rather than a sample. To the set and not to each
+// other: where a name may start and end, and what else it may hold, is each
+// rule's own. #276
 //
 // What it cannot see: the paint editor's `_sanitizeName`, which refuses far
 // more (`[^A-Za-z0-9_-]`) and then collapses runs of `_`. That is a different
@@ -21,9 +23,9 @@
 // limit - so #266 leaves it where it is.
 //
 // What it also cannot see, structurally: whether a rule holds its own private
-// copy of an identical regex. Giving `deviceNameProblem` back its old
-// `_illegalInName` leaves every test here green, because an identical copy
-// gives identical answers. These tests catch divergence, which is the failure
+// copy of the set. Giving `deviceNameProblem` back its old `_illegalInName`
+// leaves every test here green, because an identical copy gives identical
+// answers. These tests catch divergence, which is the failure
 // that matters; the single-sourcing itself is held by review.
 import 'dart:convert';
 import 'dart:io';
@@ -35,28 +37,6 @@ import 'package:qunleashed/services/localization/l10n.dart';
 /// The nine, spelled out. Windows reserves them and a FAT volume cannot hold
 /// them, which is why one list serves a host path and a path on the Flipper.
 const _nine = [r'\', '/', ':', '*', '?', '"', '<', '>', '|'];
-
-/// Characters a name is allowed to carry, each of which has been a candidate
-/// for over-refusal at some point: the dash because the Flipper's own keyboard
-/// cannot type one, the dot because a `.sub` has one, the tilde and the
-/// brackets because Windows tolerates them and some sanitizers do not. The
-/// space is here because it looks like a candidate and is not one - the
-/// device keyboard's shifted `_` produces it.
-const _legal = [
-  ' ',
-  '-',
-  '_',
-  '.',
-  '~',
-  '(',
-  ')',
-  '[',
-  ']',
-  '+',
-  '=',
-  ',',
-  ';',
-];
 
 /// Characters outside ASCII, which the host rule keeps and the device rule
 /// refuses. One list, because the two tests that use it assert *opposite*
@@ -96,58 +76,38 @@ void main() {
     });
   });
 
-  group('the pattern built from it', () {
-    test('matches every reserved character and no legal one', () {
-      // Every code unit below 0x80, not a sample. A character class is one
-      // typo away from a range - a `-` added to the constant would silently
-      // swallow everything between its neighbours - and the escaping is
-      // generated, so this is the thing that notices.
-      for (var unit = 0; unit < 0x80; unit++) {
-        final char = String.fromCharCode(unit);
-        final reserved =
-            unit <= 0x1f || unit == 0x7f || reservedNameChars.contains(char);
-        expect(
-          reservedNameCharsPattern.hasMatch(char),
-          reserved,
-          reason: reserved
-              ? '${_u(unit)} must be refused'
-              : '"$char" (${_u(unit)}) is a '
-                    'legal character and must not be refused',
-        );
-      }
-    });
-
-    test('agrees with isControlNameChar about the control range', () {
-      // The pattern writes the range as `\x00-\x1f\x7f` and
-      // `isControlNameChar` writes it in Dart. Two spellings of one rule, and
-      // the device rule reports a different problem depending on which one
-      // answers - so a drift between them is a name refused with the wrong
-      // sentence.
-      for (var unit = 0; unit < 0x80; unit++) {
-        final char = String.fromCharCode(unit);
-        if (reservedNameChars.contains(char)) continue;
-        expect(
-          reservedNameCharsPattern.hasMatch(char),
-          isControlNameChar(unit),
-          reason: _u(unit),
-        );
-      }
-    });
-
-    test('leaves non-ASCII alone, which the host rule needs and the device '
-        'rule does not', () {
-      // The pattern serves both rules, and only one of them refuses a Cyrillic
-      // letter. A host filename holds one perfectly well, and this pattern is
-      // what `sanitizePathSegment` replaces with `_` - so a pattern that
-      // started matching would mangle names on the phone that were never a
-      // problem there, in both locales this app is translated into.
-      //
-      // The device's refusal is `isNonAsciiNameChar` instead, applied by
-      // `deviceNameProblem` alone. #282
-      for (final char in _nonAscii) {
-        expect(reservedNameCharsPattern.hasMatch(char), isFalse, reason: char);
-      }
-    });
+  test('both rules cover that set and the control range, and no other ASCII '
+      'character', () {
+    // Every code unit below 0x80, not a sample. Refusing too much is as much a
+    // fault as refusing too little - a dash, a bracket, a space - and in a rule
+    // written as a character class a `-` added to the constant would open a
+    // range and swallow everything between its neighbours.
+    //
+    // A control character is a problem of its own on the device, because the
+    // message for the nine lists what it refuses: a user who pasted a newline
+    // and is shown that list has been told nothing about what they typed.
+    //
+    // In the middle of a name, because that is where the rules are about
+    // characters alone.
+    for (var unit = 0; unit < 0x80; unit++) {
+      final char = String.fromCharCode(unit);
+      final control = unit <= 0x1f || unit == 0x7f;
+      final reserved = _nine.contains(char);
+      expect(
+        sanitizePathSegment('gate${char}1'),
+        control || reserved ? 'gate_1' : 'gate${char}1',
+        reason: 'the host rule on ${_u(unit)}',
+      );
+      expect(
+        deviceNameProblem('gate${char}1', maxBytes: deviceNameMaxBytes),
+        control
+            ? DeviceNameProblem.controlCharacter
+            : reserved
+            ? DeviceNameProblem.illegalCharacter
+            : null,
+        reason: 'the device rule on ${_u(unit)}',
+      );
+    }
   });
 
   group('isNonAsciiNameChar', () {
@@ -214,33 +174,11 @@ void main() {
   });
 
   group('the host rule', () {
-    test('replaces every reserved character', () {
-      for (final bad in _nine) {
-        expect(
-          sanitizePathSegment('a${bad}b'),
-          'a_b',
-          reason: '$bad should not survive into a host file name',
-        );
-      }
-    });
-
-    test('replaces a control character too, which is the #266 fix', () {
-      // What the host rule did not do on any of its eleven call sites, while
-      // the device rule did. These segments are device names, app folder names
-      // and release tags rather than anything the user typed, so a control
-      // character in one means something upstream is wrong; `_` is the answer
-      // that keeps the path writable on every host.
-      expect(sanitizePathSegment('a\u0000b'), 'a_b');
-      expect(sanitizePathSegment('a\nb'), 'a_b');
-      expect(sanitizePathSegment('a\u001fb'), 'a_b');
-      expect(sanitizePathSegment('a\u007fb'), 'a_b');
-    });
-
     test('trims a control character off the ends rather than leaving a '
         'stand-in for it', () {
-      // The edge case widening the class introduced. `.trim()` used to remove
-      // a trailing newline because the old class did not match it; replacing
-      // first would leave `name_` instead - and two of these call sites derive
+      // The edge case that covering the control range introduced (#266).
+      // `.trim()` used to remove a trailing newline that nothing else touched;
+      // replacing first would leave `name_` instead - and some call sites derive
       // a persistent per-device folder, so an install made under the old
       // spelling would look up a directory that no longer matches and read
       // empty. Trimming first keeps the old answer.
@@ -254,75 +192,30 @@ void main() {
       expect(sanitizePathSegment('name\u0000'), 'name_');
     });
 
-    test('keeps a legal character', () {
-      for (final good in _legal) {
-        expect(
-          sanitizePathSegment('a${good}b'),
-          'a${good}b',
-          reason: '"$good" should survive',
-        );
-      }
+    test('replaces a dot at the end, which Windows would drop', () {
+      // One is enough: the dots before it are no longer at the end.
+      expect(sanitizePathSegment('gate.'), 'gate_');
+      expect(sanitizePathSegment('gate...'), 'gate.._');
+      expect(sanitizePathSegment('gate. '), 'gate_');
+      // Neither may be left for a path to act on.
+      expect(sanitizePathSegment('.'), '_');
+      expect(sanitizePathSegment('..'), '._');
+    });
+
+    test('keeps every other dot', () {
+      // An archive holds names like `.gitignore`, and is unpacked by this rule.
+      expect(sanitizePathSegment('.gate'), '.gate');
+      expect(sanitizePathSegment('gate..v2.sub'), 'gate..v2.sub');
     });
   });
 
   group('the device rule', () {
-    test('reports every reserved character', () {
-      for (final bad in _nine) {
-        expect(
-          deviceNameProblem('gate${bad}1', maxBytes: deviceNameMaxBytes),
-          DeviceNameProblem.illegalCharacter,
-          reason: '"$bad" should be refused',
-        );
-      }
-    });
-
-    test('reports a control character as its own problem', () {
-      // Separate from the nine because the message for the nine lists what it
-      // refuses and a control character has no printable form to list. A user
-      // who pastes a newline and is shown the list of nine has been told
-      // nothing about what they typed.
-      for (final bad in ['\u0000', '\t', '\n', '\u001f', '\u007f']) {
-        expect(
-          deviceNameProblem('gate${bad}1', maxBytes: deviceNameMaxBytes),
-          DeviceNameProblem.controlCharacter,
-          reason:
-              'U+${bad.codeUnitAt(0).toRadixString(16)} should be refused as '
-              'a control character, not as one of the nine',
-        );
-      }
-    });
-
-    test('agrees with the host rule on every ASCII character', () {
-      // Not a claim that the device rule reads the shared constant - an
-      // identical private copy would pass this too. What it catches is the two
-      // rules *diverging*, over the whole range rather than a sample, which is
-      // the failure that reaches a user: a name the host rule would have
-      // written and the device rule refuses, or the reverse.
-      for (var unit = 0; unit < 0x80; unit++) {
-        final char = String.fromCharCode(unit);
-        final problem = deviceNameProblem(
-          'gate${char}1',
-          maxBytes: deviceNameMaxBytes,
-        );
-        final refused =
-            problem == DeviceNameProblem.illegalCharacter ||
-            problem == DeviceNameProblem.controlCharacter;
-        expect(
-          refused,
-          reservedNameCharsPattern.hasMatch(char),
-          reason:
-              '"$char" (${_u(unit)}) is '
-              'judged differently by the two rules',
-        );
-      }
-    });
-
     test('parts company with the host rule above ASCII, on purpose', () {
-      // The one place the two rules are *meant* to disagree, so it is pinned
+      // A place where the two rules are *meant* to disagree, so it is pinned
       // rather than left to the reader: the firmware's RPC layer refuses the
       // name and a host filesystem does not. Asserting both halves, because a
       // "fix" that shared the refusal would quietly start replacing these
-      // with `_` at every `sanitizePathSegment` call site - two of which
+      // with `_` at every `sanitizePathSegment` call site - some of which
       // derive a persistent per-device folder, so the rename would strand an
       // existing install. #282
       for (final char in _nonAscii) {

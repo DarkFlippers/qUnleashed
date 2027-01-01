@@ -8,17 +8,42 @@
 // dart` had it and `guarded_replay_test.dart` was about to copy it. The repo's
 // convention for shared test code is a plain unsuffixed file in `test/`.
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/services/build_identity.dart';
 import 'package:qunleashed/services/connection/connect_report.dart';
 import 'package:qunleashed/services/guarded.dart';
+import 'package:qunleashed/services/telemetry/options.dart';
+import 'package:qunleashed/services/telemetry/plan.dart';
 import 'package:qunleashed/services/telemetry/settings.dart';
 import 'package:qunleashed/services/telemetry/telemetry.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
+import 'app_update_fakes.dart' show fakeStamp;
 import 'quiet_log.dart';
 import 'telemetry_sinks.dart';
 
 /// The project a test reports to, which no test reads back.
 const String _testDsn = 'https://key@o0.ingest.sentry.io/0';
+
+/// Options as `configureOptions` leaves them, for a test that runs one of
+/// the app's hooks, or reads one of its settings, rather than a copy of it.
+SentryFlutterOptions appOptions() {
+  final options = SentryFlutterOptions();
+  configureOptions(
+    options,
+    TelemetryPlan(
+      dsn: _testDsn,
+      consent: true,
+      shareReplay: false,
+      stamp: fakeStamp('0.0.0', '1', BuildChannel.local),
+    ),
+  );
+  return options;
+}
+
+/// The trace lifecycle the app runs. Under 10's default no span is made at
+/// all, so a hub brought up here with another one than the app's would test
+/// spans the app never sends - or pass while the app sends none.
+SentryTraceLifecycle get appTraceLifecycle => appOptions().traceLifecycle;
 
 /// A transport that accepts everything and sends nothing.
 class NowhereTransport implements Transport {
@@ -34,12 +59,25 @@ class NowhereTransport implements Transport {
 /// that asserts before the close may be reading an empty list. The teardown is
 /// the net for a test that fails before its own close, so the next one does not
 /// inherit a live hub.
-Future<List<SentryTransaction>> captureTransactions() async {
+///
+/// [maxSpans] stands in for the app's own limit, for a test that goes past it,
+/// and [transport] for one that answers late.
+Future<List<SentryTransaction>> captureTransactions({
+  int? maxSpans,
+  Transport? transport,
+}) async {
   final sent = <SentryTransaction>[];
   await Sentry.init((options) {
     options.dsn = _testDsn;
     options.tracesSampleRate = 1.0;
-    options.transport = NowhereTransport();
+    options.traceLifecycle = appTraceLifecycle;
+    if (maxSpans != null) options.maxSpans = maxSpans;
+    options.transport = transport ?? NowhereTransport();
+    // As `SentryFlutter.init` does, for its thread info. With a callback a span
+    // counts as finished one step later, and without one a test would not see
+    // what goes wrong in between.
+    // ignore: invalid_use_of_internal_member
+    options.lifecycleRegistry.registerCallback<OnSpanFinish>((_) {});
     options.beforeSendTransaction = (transaction, hint) {
       sent.add(transaction);
       return transaction;
@@ -92,13 +130,18 @@ extension CapturedTransaction on SentryTransaction {
 
 /// Everything the other three channels handed over while a test ran.
 ///
-/// Metrics, issues and breadcrumbs, which sentry 9 routes to three different
+/// Metrics, issues and breadcrumbs, which the SDK routes to three different
 /// hooks - so a test that cares which channel a thing went down has to watch
 /// all three at once or it cannot tell "counted" from "raised".
 class CapturedSignals {
   final List<SentryMetric> metrics = [];
   final List<SentryEvent> events = [];
   final List<Breadcrumb> crumbs = [];
+
+  /// Sentry Logs, as `beforeSendLog` was handed them. Not in [count]: a wired
+  /// hub logs its own start, so a test that waits on logs names them in
+  /// `until`.
+  final List<SentryLog> logs = [];
 
   /// The one counter, for the ordinary case of expecting exactly one.
   SentryMetric get metric => metrics.single;
@@ -130,7 +173,11 @@ Future<CapturedSignals> captureSignals() async {
   await Sentry.init((options) {
     options.dsn = _testDsn;
     options.transport = NowhereTransport();
-    options.beforeSendMetric = (metric) {
+    options.beforeSendLog = (log, hint) {
+      seen.logs.add(log);
+      return log;
+    };
+    options.beforeSendMetric = (metric, hint) {
       seen.metrics.add(metric);
       return metric;
     };
@@ -147,7 +194,14 @@ Future<CapturedSignals> captureSignals() async {
   return seen;
 }
 
-/// Brings a hub up with the production sinks installed over it.
+/// [captureSignals], with the production sinks installed over it.
+Future<CapturedSignals> wiredHub() async {
+  final seen = await captureSignals();
+  await wireSinks();
+  return seen;
+}
+
+/// Installs the production sinks over a hub that is up.
 ///
 /// `Telemetry.start` wires six sinks - `_wireSinks` is the list - and going
 /// through it rather than assigning one by hand is what keeps a test honest:
@@ -163,8 +217,9 @@ Future<CapturedSignals> captureSignals() async {
 /// `SentryFlutter.init` would replace it with one nothing can read. Quiet
 /// because `start()` reports the missing `path_provider` plugin at `caught`,
 /// which is a stack per case in a talking build.
-Future<CapturedSignals> wiredHub() async {
-  final seen = await captureSignals();
+///
+/// Nothing is wired without a yes in the preferences: `answeredYes`.
+Future<void> wireSinks() async {
   final telemetry = Telemetry(
     settings: DiagnosticsSettings(),
     dsn: 'https://key@o1.ingest.de.sentry.io/2',
@@ -180,7 +235,6 @@ Future<CapturedSignals> wiredHub() async {
   expect(guardedFailureSink, isNotNull);
   expect(connectFailureSink, isNotNull);
   addTearDown(resetTelemetrySinks);
-  return seen;
 }
 
 /// Lets the SDK finish what the app handed it, then closes the hub.
@@ -219,9 +273,30 @@ Future<CapturedSignals> wiredHub() async {
 /// is what makes the absence worth asserting. It is also why the quiet window
 /// still runs after [until] is satisfied: a case that asserts one channel is
 /// empty has to give a late signal on that channel the chance to disprove it.
-Future<void> settleAndClose(
-  CapturedSignals seen, {
-  bool Function()? until,
+Future<void> settleAndClose(CapturedSignals seen, {bool Function()? until}) =>
+    _settleAndClose(
+      () => seen.count,
+      until: until,
+      arrived: () =>
+          '${seen.metrics.length} metric(s), ${seen.events.length} event(s), '
+          '${seen.crumbs.length} breadcrumb(s). If nothing is meant to '
+          'arrive, call settleAndClose without `until`',
+    );
+
+/// [settleAndClose] for [captureTransactions], where the code under test does
+/// not wait for its reports. Returns once [expected] of them have arrived and
+/// one too many has had its chance.
+Future<void> settleTransactions(List<SentryTransaction> sent, int expected) =>
+    _settleAndClose(
+      () => sent.length,
+      until: () => sent.length >= expected,
+      arrived: () => '${sent.length} of $expected transaction(s)',
+    );
+
+Future<void> _settleAndClose(
+  int Function() count, {
+  required bool Function()? until,
+  required String Function() arrived,
 }) async {
   final deadline = DateTime.now().add(_deadline);
   if (until != null) {
@@ -232,21 +307,19 @@ Future<void> settleAndClose(
       await Sentry.close();
       fail(
         'Waited $_deadline and what this case asserts on never arrived: '
-        '${seen.metrics.length} metric(s), ${seen.events.length} event(s), '
-        '${seen.crumbs.length} breadcrumb(s). If nothing is meant to arrive, '
-        'call settleAndClose without `until`.',
+        '${arrived()}.',
       );
     }
   }
   var quiet = 0;
-  var last = seen.count;
+  var last = count();
   while (quiet < _quietTicks && DateTime.now().isBefore(deadline)) {
     // A real delay and not `Duration.zero`: this has to yield the whole event
     // loop *and* let wall-clock time pass, because the SDK's own chain crosses
     // timers and the point is to outlast it rather than to out-hop it.
     await Future<void>.delayed(_tick);
-    quiet = seen.count == last ? quiet + 1 : 0;
-    last = seen.count;
+    quiet = count() == last ? quiet + 1 : 0;
+    last = count();
   }
   await Sentry.close();
 }

@@ -163,8 +163,7 @@ void main() {
       // the console is a developer's own machine and wants the real path.
       //
       // `Telemetry._reportKept` runs `Scrub.outbound` before it sends, which
-      // `telemetry_lifecycle_test.dart` and `scrub_test.dart` cover between
-      // them.
+      // `kept_log_report_test.dart` covers.
       Scrub.debugUseHomes([r'C:\Users\Myte']);
       addTearDown(() => Scrub.debugUseHomes(null));
       quietly(() => LogService.error(r'could not open C:\Users\Myte\x.ir'));

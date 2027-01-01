@@ -7,6 +7,7 @@ import '../../../services/permissions/permission.dart';
 import '../../../services/permissions/scope.dart';
 import '../../../theme/theme.dart';
 import '../../../components/dialogs/storage_permission.dart';
+import '../../../components/navigation.dart';
 import '../../../components/notice.dart';
 import '../../../components/notification.dart';
 import '../../../components/permission_notice.dart';
@@ -87,7 +88,8 @@ class _IrLibSettingsDialogState extends State<IrLibSettingsDialog> {
     }
     setState(() => _urlError = null);
     final cur = widget.controller.settings;
-    if (cur.owner == ref.owner &&
+    if (widget.controller.settingsKept &&
+        cur.owner == ref.owner &&
         cur.repo == ref.repo &&
         cur.branch == ref.branch &&
         cur.githubToken == _tokenCtrl.text.trim()) {
@@ -101,6 +103,15 @@ class _IrLibSettingsDialogState extends State<IrLibSettingsDialog> {
         githubToken: _tokenCtrl.text.trim(),
       ),
     );
+    if (!widget.controller.settingsKept && mounted) {
+      context.showNotification(
+        context.l10n.fmFailedBecause(
+          context.l10n.editorSaveFailed,
+          widget.controller.lastFailure ?? '',
+        ),
+        type: QNotificationType.error,
+      );
+    }
     return true;
   }
 
@@ -144,7 +155,7 @@ class _IrLibSettingsDialogState extends State<IrLibSettingsDialog> {
     final ok = await _persistFields();
     if (!mounted) return;
     setState(() => _saving = false);
-    if (ok) Navigator.of(context).pop();
+    if (ok) closeOwnRoute(context);
   }
 
   @override

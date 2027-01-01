@@ -43,21 +43,37 @@ Matcher _allocationFailure(String fragment) => _throwsStateError(
 );
 
 void main() {
-  group('nestedKeyWith', () {
+  group('nestedKeysWith', () {
     List<int>? handed;
-    BigInt? crackWith(int found) => nestedKeyWith(
-      (uid, nt0, ks0, nt1, ks1, hasSecond, out) {
-        handed = [uid, nt0, ks0, nt1, ks1, hasSecond];
-        out.value = found;
-        return _key;
+    final rooms = <int>[];
+    final buffers = <int>{};
+
+    /// An engine that finds [keys], or answers [status] instead.
+    List<BigInt> crackWith(List<int> keys, {int? status}) => nestedKeysWith(
+      (uid, nt0, ks0, nt1, ks1, out, room) {
+        handed = [uid, nt0, ks0, nt1, ks1];
+        rooms.add(room);
+        // A loop that never stops asking would hang the suite: a timeout cannot
+        // fire inside a synchronous loop.
+        if (rooms.length > 3) throw StateError('asked ${rooms.length} times');
+        buffers.add(out.address);
+        for (var i = 0; i < keys.length && i < room; i++) {
+          out[i] = keys[i];
+        }
+        return status ?? keys.length;
       },
       0x9DAEF650,
       _first,
       _second,
     );
 
+    setUp(() {
+      rooms.clear();
+      buffers.clear();
+    });
+
     test('hands the engine both samples, in order', () {
-      crackWith(1);
+      crackWith([_key]);
 
       expect(handed, [
         0x9DAEF650,
@@ -65,24 +81,51 @@ void main() {
         0x05060708,
         0x090A0B0C,
         0x0D0E0F10,
-        1,
       ]);
     });
 
-    test('reads found 1 as the key', () {
-      expect(crackWith(1), BigInt.from(_key));
+    test('reads one key as that key', () {
+      expect(crackWith([_key]), [BigInt.from(_key)]);
     });
 
-    test('reads found 0 as no key, whatever the key', () {
-      expect(crackWith(0), isNull);
+    test('reads every key that fits, in order', () {
+      expect(crackWith([_key, 1, 2]), [
+        BigInt.from(_key),
+        BigInt.one,
+        BigInt.two,
+      ]);
     });
 
-    test('reads found -1 as a failed attack, not as no key', () {
-      expect(() => crackWith(-1), _allocationFailure('nested'));
+    test('reads none as no key', () {
+      expect(crackWith([]), isEmpty);
     });
 
-    test('reads a found it has no meaning for as a failure, not as a key', () {
-      expect(() => crackWith(2), _throwsStateError(contains('found=2')));
+    test('asks once when they fill the room exactly', () {
+      final full = List.generate(nestedKeysRoom, (i) => i + 1);
+
+      expect(crackWith(full), hasLength(nestedKeysRoom));
+      expect(rooms, [nestedKeysRoom]);
+    });
+
+    test('asks again with room for all of them when there are more', () {
+      final many = List.generate(nestedKeysRoom + 3, (i) => i + 1);
+
+      expect(crackWith(many), [for (final key in many) BigInt.from(key)]);
+      expect(rooms, [nestedKeysRoom, nestedKeysRoom + 3]);
+      // The second call writes 67 keys; into the first buffer it would run past
+      // its end.
+      expect(buffers, hasLength(2));
+    });
+
+    test('reads -1 as a failed attack, not as no key', () {
+      expect(() => crackWith([], status: -1), _allocationFailure('nested'));
+    });
+
+    test('reads a status it has no meaning for as a failure, not as keys', () {
+      expect(
+        () => crackWith([_key], status: -2),
+        _throwsStateError(contains('returned -2')),
+      );
     });
   });
 

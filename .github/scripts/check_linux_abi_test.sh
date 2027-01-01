@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Covers check_linux_abi.sh. Two of its three modes run only in
-# auto-release.yml's Linux job, which only ever builds on a push or a dispatch -
-# so their logic would otherwise be first exercised on the run that matters.
+# Covers check_linux_abi.sh. All its modes but --check-runner and
+# --print-floor meet a real build only in auto-release.yml's Linux job, which
+# only ever builds on a push or a dispatch - so their logic would otherwise be
+# first exercised on the run that matters.
 #
 # The failure worth pinning is the quiet one. #280 shipped because nothing was
 # looking; a guard that looks and always says yes leaves the project exactly
@@ -72,15 +73,20 @@ printf '%s\n' "$STUB_GLIB"
 EOF
 
 # Keyed on the image, so a guard that reads only one file is caught.
-# STUB_SYMBOLS_<sanitised basename> wins over STUB_SYMBOLS_DEFAULT, and
-# STUB_FAIL_<sanitised basename> makes objdump fail for that one file.
+# STUB_SYMBOLS_<sanitised basename> wins over STUB_SYMBOLS_DEFAULT for -T, and
+# STUB_SECTIONS_<sanitised basename> over STUB_SECTIONS_DEFAULT for -h - a
+# list of section names. STUB_FAIL_<sanitised basename> makes objdump fail for
+# that one file.
 #
-# The argument check holds the guard to `objdump -T <image>`: without it
-# nothing says the guard passes -T, or passes a file at all.
+# The argument check holds the guard to `objdump -T <image>` and
+# `objdump -h <image>`: without it nothing says which table the guard asks
+# for, or that it passes a file at all. -h prints the file's path first, as
+# the real one does, which is what a guard matching anywhere in the output
+# would trip on.
 cat >"$STUBS/objdump" <<'EOF'
 #!/usr/bin/env bash
-if [[ "$1" != "-T" || $# -ne 2 ]]; then
-  echo "objdump stub: expected -T <image>, got: $*" >&2
+if [[ "$1" != -[Th] || $# -ne 2 ]]; then
+  echo "objdump stub: expected -T or -h and an image, got: $*" >&2
   exit 2
 fi
 name="${2##*/}"
@@ -89,6 +95,18 @@ fail="STUB_FAIL_$key"
 if [[ -n "${!fail-}" ]]; then
   echo "objdump: $2: file format not recognized" >&2
   exit 1
+fi
+if [[ "$1" == -h ]]; then
+  sections="STUB_SECTIONS_$key"
+  printf '\n%s:     file format elf64-x86-64\n\nSections:\n' "$2"
+  echo 'Idx Name          Size      VMA               LMA               File off  Algn'
+  i=0
+  for section in ${!sections-${STUB_SECTIONS_DEFAULT-}}; do
+    printf '%3d %-13s 00000010  0000000000001000  0000000000001000  00001000  2**4\n' "$i" "$section"
+    echo '                  CONTENTS, ALLOC, LOAD, READONLY, CODE'
+    i=$((i + 1))
+  done
+  exit 0
 fi
 symbols="STUB_SYMBOLS_$key"
 if [[ -n "${!symbols-}" ]]; then
@@ -108,13 +126,13 @@ elf() {
 }
 
 # A bundle in the shape `flutter build linux` leaves behind: the binary at the
-# root, libraries under lib/, and sentry's crash handler beside them - which
-# the guard requires by name, so every bundle here carries a working one.
+# root and libraries under lib/, sentry-native's among them. No program, as in
+# the real one since sentry_flutter 10.
 make_bundle() {
   elf "$1/qunleashed" 755
   elf "$1/lib/libflutter_linux_gtk.so" 644
   elf "$1/lib/libjni.so" 644
-  elf "$1/lib/crashpad_handler" 755
+  elf "$1/lib/libsentry.so" 644
 }
 
 BUNDLE="$TMP/bundle"
@@ -140,10 +158,13 @@ ON_FLOOR="$(
 )"
 
 # What varies between invocations, as section-scoped defaults rather than four
-# runner functions: the script to run, and the bundle argument ("" means pass
-# none, which is the release path).
+# runner functions: the script to run, the mode ("" for none), the bundle
+# argument ("" means pass none, which is the release path), and variables for
+# every case of a section, which a case's own come after.
 SUT="$SCRIPT"
+SUT_MODE=""
 SUT_BUNDLE="$BUNDLE"
+SUT_ENV=()
 
 # run <glib> <symbols> [VAR=VALUE ...] - trailing assignments reach the stub,
 # and `env` applies them in order so one can override a default above.
@@ -152,11 +173,23 @@ run() {
   shift 2
   env -i PATH="$PATH" QU_REPO_ROOT="$REPO_ROOT" \
     OBJDUMP="$STUBS/objdump" PKG_CONFIG="$STUBS/pkg-config" \
-    STUB_GLIB="$glib" STUB_SYMBOLS_DEFAULT="$symbols" "$@" \
-    bash "$SUT" ${SUT_BUNDLE:+"$SUT_BUNDLE"} 2>&1
+    STUB_GLIB="$glib" STUB_SYMBOLS_DEFAULT="$symbols" \
+    "${SUT_ENV[@]+"${SUT_ENV[@]}"}" "$@" \
+    bash "$SUT" ${SUT_MODE:+"$SUT_MODE"} ${SUT_BUNDLE:+"$SUT_BUNDLE"} 2>&1
+}
+
+# says <out> <needle> - whether the output says it, or for a needle that
+# starts with `!`, whether it does not.
+says() {
+  if [[ "$2" == '!'* ]]; then
+    ! grep -qF -- "${2#!}" <<<"$1"
+  else
+    grep -qF -- "$2" <<<"$1"
+  fi
 }
 
 # expect_green <name> [needle...] -- <glib> <symbols> [VAR=VALUE ...]
+# A needle that starts with `!` must not be said, in this and in expect_red.
 expect_green() {
   local name="$1" needles=()
   shift
@@ -171,8 +204,8 @@ expect_green() {
     return
   fi
   for needle in "${needles[@]+"${needles[@]}"}"; do
-    if ! grep -qF "$needle" <<<"$out"; then
-      fail "$name" "passed, but did not say '$needle':"$'\n'"$out"
+    if ! says "$out" "$needle"; then
+      fail "$name" "passed, but the output fails '$needle':"$'\n'"$out"
       return
     fi
   done
@@ -194,8 +227,8 @@ expect_red() {
     return
   fi
   for needle in "${needles[@]+"${needles[@]}"}"; do
-    if ! grep -qF "$needle" <<<"$out"; then
-      fail "$name" "refused, but not for '$needle':"$'\n'"$out"
+    if ! says "$out" "$needle"; then
+      fail "$name" "refused, but the output fails '$needle':"$'\n'"$out"
       return
     fi
   done
@@ -306,10 +339,10 @@ expect_red "objdump failing on a library is refused" \
 
 # --- programs the app starts ------------------------------------------------
 
-# sentry_flutter's crashpad_handler, in the place the real bundle has it, which
-# shipped without its execute bit (#625). Each scenario gets a fresh bundle, so
-# that what one leaves behind cannot be what makes the next pass; the cases
-# inside one share it on purpose.
+# A program in lib/, where sentry_flutter 9's crash handler shipped without its
+# execute bit (#625). None ships now, so this one is made up. Each scenario
+# gets a fresh bundle, so that what one leaves behind cannot be what makes the
+# next pass; the cases inside one share it on purpose.
 #
 # The other half - that a library or the app binary is not taken for a program
 # - is held by make_bundle: it writes both as ELF images, the app binary with
@@ -320,38 +353,39 @@ expect_red "objdump failing on a library is refused" \
 programs_bundle() {
   PROGRAMS="$TMP/programs-$1"
   make_bundle "$PROGRAMS"
+  elf "$PROGRAMS/lib/helper" 755
   SUT_BUNDLE="$PROGRAMS"
 }
 
 programs_bundle no-bit
-chmod 644 "$PROGRAMS/lib/crashpad_handler"
+chmod 644 "$PROGRAMS/lib/helper"
 expect_red "a program without its execute bit is refused, and names it" \
-  "lib/crashpad_handler is a program without its execute bit" \
+  "lib/helper is a program without its execute bit" \
   -- 2.72.4 "$ON_FLOOR"
 expect_red "a program without its bit does not hide a too-new symbol" \
-  "lib/crashpad_handler is a program without its execute bit" \
+  "lib/helper is a program without its execute bit" \
   "needs GLIBC_2.38" -- 2.72.4 "$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
 
 # Not merely "not refused", which a guard that never saw the program would
-# also manage: the summary can only name the handler if it was read.
+# also manage: the summary can only name the helper if it was read.
 programs_bundle read
 expect_green "a program with its execute bit is accepted, and is read" \
-  "Programs checked for their execute bit: lib/crashpad_handler." \
-  "CURL_OPENSSL via lib/crashpad_handler" \
+  "Programs checked for their execute bit: lib/helper." \
+  "CURL_OPENSSL via lib/helper" \
   -- 2.72.4 "$(undef GLIBC_2.35 memcpy)" \
-  "STUB_SYMBOLS_crashpad_handler=$(undef CURL_OPENSSL_4 curl_easy_init)"
+  "STUB_SYMBOLS_helper=$(undef CURL_OPENSSL_4 curl_easy_init)"
 
 # Read for the floor like a library, so it is named when it is the only image
 # asking for too much.
 expect_red "a too-new symbol in a program only is refused, and names it" \
-  "lib/crashpad_handler needs GLIBC_2.38" -- 2.72.4 "$ON_FLOOR" \
-  "STUB_SYMBOLS_crashpad_handler=$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
+  "lib/helper needs GLIBC_2.38" -- 2.72.4 "$ON_FLOOR" \
+  "STUB_SYMBOLS_helper=$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
 
 expect_red "objdump failing on a program is refused, and names it" \
-  "could not read $PROGRAMS/lib/crashpad_handler" -- 2.72.4 "$ON_FLOOR" \
-  "STUB_FAIL_crashpad_handler=1"
+  "could not read $PROGRAMS/lib/helper" -- 2.72.4 "$ON_FLOOR" \
+  "STUB_FAIL_helper=1"
 
-# The handler sorts first; the one without its bit comes after it.
+# The helper sorts first; the one without its bit comes after it.
 programs_bundle every
 elf "$PROGRAMS/lib/zz_helper" 644
 expect_red "every program is checked for its bit, not only the first" \
@@ -359,7 +393,7 @@ expect_red "every program is checked for its bit, not only the first" \
 # And the summary names what was found, not what was expected.
 chmod 755 "$PROGRAMS/lib/zz_helper"
 expect_green "the summary names every program it checked" \
-  "Programs checked for their execute bit: lib/crashpad_handler lib/zz_helper." \
+  "Programs checked for their execute bit: lib/helper lib/zz_helper." \
   -- 2.72.4 "$ON_FLOOR"
 
 # The mode, not whether the user running the guard may execute it. 744 only
@@ -368,9 +402,9 @@ expect_green "the summary names every program it checked" \
 # realistic one.
 for mode in 744 655 745 750; do
   programs_bundle "mode-$mode"
-  chmod "$mode" "$PROGRAMS/lib/crashpad_handler"
+  chmod "$mode" "$PROGRAMS/lib/helper"
   expect_red "a program with mode $mode is refused" \
-    "lib/crashpad_handler is a program without its execute bit for" \
+    "lib/helper is a program without its execute bit for" \
     "everyone (mode $mode)" -- 2.72.4 "$ON_FLOOR"
 done
 
@@ -397,9 +431,9 @@ link_case() {
   expect_red "$4" "::error::$2 is a link" "needs GLIBC_2.38" \
     -- 2.72.4 "$ON_FLOOR$(undef GLIBC_2.38 strlcpy)" "${@:5}"
 }
-link_case link-out bin/crashpad_handler "$TMP/outside-elf" \
+link_case link-out bin/helper "$TMP/outside-elf" \
   "a link out of the bundle is refused, however good its target"
-link_case link-in bin/crashpad_handler ../lib/crashpad_handler \
+link_case link-in bin/helper ../lib/helper \
   "a link inside the bundle is refused too"
 link_case app-link qunleashed "$TMP/outside-elf" \
   "the app binary as a link is refused too"
@@ -410,22 +444,44 @@ link_case lib-link lib/libplugin.so "$TMP/outside-elf" \
   STUB_FAIL_libplugin_so=1
 link_case dir-link lib/extra . \
   "a link to a directory is refused, not walked"
-link_case link-dangling bin/crashpad_handler "$TMP/nowhere" \
+link_case link-dangling bin/helper "$TMP/nowhere" \
   "a dangling link is refused"
 
-# sentry looks for its handler beside the app and in bin/ as well as in lib/,
-# so a program in either is the same program.
+# --- the libraries the bundle has to carry, or must not -------------------
+
+# Each with a symbol fault beside it, to show the one does not hide the other.
+programs_bundle no-sentry
+rm "$PROGRAMS/lib/libsentry.so"
+expect_red "a bundle without libsentry.so is refused" \
+  "lib/libsentry.so is missing from the bundle" "needs GLIBC_2.38" \
+  -- 2.72.4 "$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
+programs_bundle sentry-elsewhere
+mkdir -p "$PROGRAMS/bin"
+mv "$PROGRAMS/lib/libsentry.so" "$PROGRAMS/bin/"
+expect_red "libsentry.so outside lib/ is refused as missing" \
+  "lib/libsentry.so is missing from the bundle" "needs GLIBC_2.38" \
+  -- 2.72.4 "$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
+for place in lib/libdartjni.so bin/libdartjni.so; do
+  programs_bundle "dartjni-${place%%/*}"
+  elf "$PROGRAMS/$place" 644
+  expect_red "a bundle with $place is refused" \
+    "$place is in the bundle and must not be" "needs GLIBC_2.38" \
+    -- 2.72.4 "$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
+done
+
+# sentry_flutter 9 looked for its handler beside the app and in bin/ as well
+# as in lib/, so a program in either is the same program.
 programs_bundle bin
-elf "$PROGRAMS/bin/crashpad_handler" 644
+elf "$PROGRAMS/bin/helper" 644
 expect_red "a program in bin/ is checked too" \
-  "bin/crashpad_handler is a program without its execute bit" \
+  "bin/helper is a program without its execute bit" \
   -- 2.72.4 "$ON_FLOOR"
 
 # The error prefix is what tells this one from lib/'s message.
 programs_bundle beside
-elf "$PROGRAMS/crashpad_handler" 644
+elf "$PROGRAMS/helper" 644
 expect_red "a program beside the app is checked too" \
-  "::error::crashpad_handler is a program without its execute bit" \
+  "::error::helper is a program without its execute bit" \
   -- 2.72.4 "$ON_FLOOR"
 
 # What else a bundle carries beside the programs: ICU data, assets, and the
@@ -437,7 +493,7 @@ printf 'icu' >"$PROGRAMS/data/icudtl.dat"
 printf 'manifest' >"$PROGRAMS/data/flutter_assets/AssetManifest.bin"
 printf '{}' >"$PROGRAMS/lib/native_assets.json"
 expect_green "a data file is not taken for a program" \
-  "Programs checked for their execute bit: lib/crashpad_handler." \
+  "Programs checked for their execute bit: lib/helper." \
   -- 2.72.4 "$ON_FLOOR"
 
 # A versioned soname is still a library: matching `*.so` alone would take it
@@ -455,43 +511,26 @@ expect_red "a versioned shared library is still read for the floor" \
 # A library's name ends in `.so` or a version after it; `.so` elsewhere in a
 # program's name does not make it one, nor excuse its bit.
 programs_bundle so-names
-elf "$PROGRAMS/lib/crashpad_handler.sock-helper" 644
+elf "$PROGRAMS/lib/helper.sock-helper" 644
 elf "$PROGRAMS/lib/helper_also" 644
 expect_red "a program with .so inside its name, or ending in so, is a program" \
-  "lib/crashpad_handler.sock-helper is a program without its execute bit" \
+  "lib/helper.sock-helper is a program without its execute bit" \
   "lib/helper_also is a program without its execute bit" \
   -- 2.72.4 "$ON_FLOOR"
 
-# Required by name, or a bundle with no program at all checks nothing and
-# passes.
-programs_bundle missing
-rm "$PROGRAMS/lib/crashpad_handler"
-expect_red "a bundle without the crash handler is refused" \
-  "lib/crashpad_handler is not in the bundle as an ELF program" \
-  -- 2.72.4 "$ON_FLOOR"
-expect_red "a missing crash handler does not hide a too-new symbol" \
-  "lib/crashpad_handler is not in the bundle as an ELF program" \
-  "needs GLIBC_2.38" -- 2.72.4 "$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
-
-# By path, not by name, and not by any program at all: a handler somewhere
-# else means the layout moved, and EXPECTED_PROGRAMS has to move with it.
-programs_bundle moved
-mkdir -p "$PROGRAMS/bin"
-mv "$PROGRAMS/lib/crashpad_handler" "$PROGRAMS/bin/crashpad_handler"
-expect_red "another program does not stand in for the crash handler" \
-  "lib/crashpad_handler is not in the bundle as an ELF program" \
-  -- 2.72.4 "$ON_FLOOR"
-
-programs_bundle not-elf
-printf 'not a program' >"$PROGRAMS/lib/crashpad_handler"
-chmod 755 "$PROGRAMS/lib/crashpad_handler"
-expect_red "a crash handler that is not an ELF image is refused" \
-  "lib/crashpad_handler is not in the bundle as an ELF program" \
-  -- 2.72.4 "$ON_FLOOR"
+# No program at all is the real bundle's shape, and passes (the green case
+# above) without claiming something was checked.
+SUT_BUNDLE="$BUNDLE"
+out="$(run 2.72.4 "$ON_FLOOR")" || true
+if grep -qF "Programs checked" <<<"$out"; then
+  fail "a bundle with no program names none" "$out"
+else
+  pass "a bundle with no program names none"
+fi
 
 # Tab completion adds a trailing slash, and a bundle can be reached through a
 # link. Taken as given, a slash breaks the guard's comparison of what find
-# prints with "$bundle/...", so the handler goes unmatched and the summary
+# prints with "$bundle/...", so the helper goes unmatched and the summary
 # carries absolute paths; a link is listed as itself rather than walked,
 # so the bundle is refused as a link with no libraries. Hence green runs, and
 # the message from its first character.
@@ -499,18 +538,18 @@ programs_bundle slash
 for given in "$PROGRAMS/" "$PROGRAMS//"; do
   SUT_BUNDLE="$given"
   expect_green "a good bundle given as ${given#"$TMP"/} is accepted" \
-    "Programs checked for their execute bit: lib/crashpad_handler." \
+    "Programs checked for their execute bit: lib/helper." \
     -- 2.72.4 "$ON_FLOOR"
 done
 ln -s "$PROGRAMS" "$TMP/linked-bundle"
 SUT_BUNDLE="$TMP/linked-bundle"
 expect_green "a bundle given through a link is walked, not refused as a link" \
-  "Programs checked for their execute bit: lib/crashpad_handler." \
+  "Programs checked for their execute bit: lib/helper." \
   -- 2.72.4 "$ON_FLOOR"
-chmod 644 "$PROGRAMS/lib/crashpad_handler"
+chmod 644 "$PROGRAMS/lib/helper"
 SUT_BUNDLE="$PROGRAMS/"
 expect_red "a trailing slash on a bad bundle names the program as usual" \
-  "::error::lib/crashpad_handler is a program without its execute bit" \
+  "::error::lib/helper is a program without its execute bit" \
   -- 2.72.4 "$ON_FLOOR"
 
 # Stripped of its slash, / is the empty argument, which means "find the bundle
@@ -527,7 +566,7 @@ mkdir -p "$TMP/cdpath-decoy/programs-cdpath"
 SUT_BUNDLE="programs-cdpath"
 cd "$TMP"
 expect_green "a relative bundle is not looked up through CDPATH" \
-  "Programs checked for their execute bit: lib/crashpad_handler." \
+  "Programs checked for their execute bit: lib/helper." \
   -- 2.72.4 "$ON_FLOOR" "CDPATH=$TMP/cdpath-decoy"
 cd "$OLDPWD"
 
@@ -653,13 +692,14 @@ fi
 # The only path auto-release.yml takes, so the program check has to be seen
 # running on it, not merely the run staying green.
 make_bundle "$ROOT/build/linux/x64/release/bundle"
+elf "$ROOT/build/linux/x64/release/bundle/lib/helper" 755
 expect_green "the bundle is found from the repository root" \
-  "Programs checked for their execute bit: lib/crashpad_handler." \
+  "Programs checked for their execute bit: lib/helper." \
   -- 2.72.4 "$ON_FLOOR" "QU_REPO_ROOT=$ROOT"
 
-chmod 644 "$ROOT/build/linux/x64/release/bundle/lib/crashpad_handler"
+chmod 644 "$ROOT/build/linux/x64/release/bundle/lib/helper"
 expect_red "the release path refuses a program without its bit" \
-  "::error::lib/crashpad_handler is a program without its execute bit" \
+  "::error::lib/helper is a program without its execute bit" \
   -- 2.72.4 "$ON_FLOOR" "QU_REPO_ROOT=$ROOT"
 
 make_bundle "$ROOT/build/linux/arm64/release/bundle"
@@ -960,6 +1000,197 @@ if out="$(env -i PATH="$PATH" QU_REPO_ROOT="$REPO_ROOT" \
 else
   fail "this repository's Linux job is pinned" "$out"
 fi
+
+# --- --check-debug-info: what Sentry gets ----------------------------------
+
+# build/linux.sh's checks on the bundle the Sentry step reads, moved here so
+# that something runs them before a release does (#340).
+#
+# A repository whose native.dart opens three libraries, so the names in each
+# refusal are this suite's own rather than a copy of the real list.
+FFI_ROOT="$TMP/ffi-root"
+mkdir -p "$FFI_ROOT/lib/services"
+cat >"$FFI_ROOT/lib/services/native.dart" <<'EOF'
+DynamicLibrary openNativeLibrary(String base) => DynamicLibrary.open(base);
+
+final alpha = openNativeLibrary('alpha');
+final beta = openNativeLibrary('beta');
+final gamma = openNativeLibrary('gamma');
+EOF
+
+# The sections of an image built with -g, and of one built without.
+DWARF=".text .dynsym .debug_info"
+NO_DWARF=".text .dynsym"
+
+# A bundle with the three libraries beside libapp.so, which carries no DWARF
+# in a real one and is not asked to.
+ffi_bundle() {
+  make_bundle "$1"
+  elf "$1/lib/libapp.so" 644
+  local name
+  for name in alpha beta gamma; do
+    elf "$1/lib/lib$name.so" 644
+  done
+}
+
+FFI_BUNDLE="$TMP/ffi-bundle"
+ffi_bundle "$FFI_BUNDLE"
+SUT_MODE=--check-debug-info
+SUT_BUNDLE="$FFI_BUNDLE"
+SUT_ENV=("QU_REPO_ROOT=$FFI_ROOT" "STUB_SECTIONS_DEFAULT=$DWARF")
+
+# Four images, the app and the three libraries, and not the two that are not
+# built here.
+expect_green "the app and every library native.dart opens carry DWARF" \
+  "4 image(s) carry DWARF" "lib/libgamma.so" "!libapp.so" \
+  -- "" "" "STUB_SECTIONS_libapp_so=$NO_DWARF" \
+  "STUB_SECTIONS_libflutter_linux_gtk_so=$NO_DWARF"
+
+# objdump failing is not an answer. Read as "no section" it is a wrong
+# message here, and in --check-stripped below a clean bill for a file nobody
+# read.
+expect_red "objdump failing is refused, not read as no DWARF" \
+  "could not read $FFI_BUNDLE/lib/libbeta.so" "!No .debug_info" \
+  -- "" "" "STUB_FAIL_libbeta_so=1"
+
+# #310: a toolchain that wrote no DWARF, the app the only image to keep any.
+# Each library is named, and the reader is sent to -g, not to the install.
+expect_red "with DWARF in the app alone, each library is named, and -g" \
+  "No .debug_info" "information block in linux/CMakeLists.txt. (#310)" \
+  "  lib/libalpha.so" "  lib/libbeta.so" "  lib/libgamma.so" \
+  "!  qunleashed" "!missing from" \
+  -- "" "" "STUB_SECTIONS_DEFAULT=$NO_DWARF" "STUB_SECTIONS_qunleashed=$DWARF"
+
+# The app is read like the libraries, not taken as given.
+expect_red "the app without DWARF is named, not only the libraries" \
+  "No .debug_info" "  qunleashed" "!  lib/libalpha.so" \
+  -- "" "" "STUB_SECTIONS_qunleashed=$NO_DWARF"
+
+# #338: the libraries never reached the bundle. Not "no .debug_info", which
+# is what the first version of this guard said, sending its reader to look for
+# a strip.
+NO_FFI="$TMP/no-ffi-bundle"
+make_bundle "$NO_FFI"
+SUT_BUNDLE="$NO_FFI"
+expect_red "libraries missing from the bundle are named, and the install loop" \
+  "missing from $NO_FFI" \
+  "loop over the" "lib/modules/cpp targets in linux/CMakeLists.txt" \
+  "  lib/libalpha.so" "  lib/libbeta.so" "  lib/libgamma.so" "!No .debug_info" \
+  -- "" ""
+
+# The real native.dart, so that a call there this guard cannot read fails on
+# its pull request: refused for the libraries this bundle lacks, not for that.
+expect_red "the real native.dart is read" \
+  "missing from" "!Does openNativeLibrary still read" \
+  -- "" "" "QU_REPO_ROOT=$REPO_ROOT"
+
+MIXED="$TMP/mixed-bundle"
+ffi_bundle "$MIXED"
+printf 'not a library' >"$MIXED/lib/libbeta.so"
+SUT_BUNDLE="$MIXED"
+expect_red "a library that is not an ELF image is told apart" \
+  "not ELF images" "  lib/libbeta.so" "!missing from" "!No .debug_info" \
+  -- "" ""
+rm "$MIXED/lib/libalpha.so"
+# All three in one run, since each sends its reader somewhere else.
+expect_red "each kind of fault is reported in one run" \
+  "missing from" "not ELF images" "No .debug_info" "  lib/libgamma.so" \
+  -- "" "" "STUB_SECTIONS_libgamma_so=$NO_DWARF"
+
+SUT_BUNDLE="$FFI_BUNDLE"
+ODD_ROOT="$TMP/odd-root"
+mkdir -p "$ODD_ROOT/lib/services"
+cat >"$ODD_ROOT/lib/services/native.dart" <<'EOF'
+DynamicLibrary openNativeLibrary(String base) => DynamicLibrary.open(base);
+
+final alpha = openNativeLibrary('alpha');
+final beta = openNativeLibrary(betaName);
+EOF
+expect_red "a call the pattern cannot read is refused, not skipped" \
+  "Found 1 native libraries" "and 2 calls" -- "" "" "QU_REPO_ROOT=$ODD_ROOT"
+expect_red "a repository with no native.dart is refused" \
+  "native.dart not found" -- "" "" "QU_REPO_ROOT=$TMP/empty"
+
+ffi_bundle "$FFI_ROOT/build/linux/x64/release/bundle"
+SUT_BUNDLE=""
+expect_green "--check-debug-info finds the bundle from the repository root" \
+  "4 image(s) carry DWARF" -- "" ""
+
+# --- --list-elf and --check-stripped: the strip -----------------------------
+
+# What build/linux.sh strips is what --list-elf prints, so it has to print
+# every ELF image and nothing else. A data file does not start with the magic.
+STAGED="$TMP/staged"
+make_bundle "$STAGED"
+mkdir -p "$STAGED/data"
+printf 'icu data' >"$STAGED/data/icudtl.dat"
+# Stdout alone, and its status: build/linux.sh strips what it reads from there,
+# under `set -e`.
+expected="$(printf '%s\n' "$STAGED/lib/libflutter_linux_gtk.so" \
+  "$STAGED/lib/libjni.so" "$STAGED/lib/libsentry.so" "$STAGED/qunleashed")"
+if ! listed="$(env -i PATH="$PATH" bash "$SCRIPT" --list-elf "$STAGED" 2>"$TMP/list-elf.err")"; then
+  fail "--list-elf prints every ELF image and nothing else" \
+    "exited non-zero:"$'\n'"$(cat "$TMP/list-elf.err")"
+elif [[ "$listed" == "$expected" ]]; then
+  pass "--list-elf prints every ELF image and nothing else"
+else
+  fail "--list-elf prints every ELF image and nothing else" \
+    "expected:"$'\n'"$expected"$'\n'"got:"$'\n'"$listed"
+fi
+SUT_MODE=--list-elf
+SUT_BUNDLE="$STAGED/data"
+expect_red "--list-elf refuses a directory with no ELF image" \
+  "Found no ELF images" -- "" ""
+
+SUT_MODE=--check-stripped
+SUT_BUNDLE="$STAGED"
+SUT_ENV=("STUB_SECTIONS_DEFAULT=$NO_DWARF")
+expect_green "a stripped copy is accepted" "4 ELF image(s) stripped" -- "" ""
+
+expect_red "debug information left by the strip is refused, and named" \
+  "survived the strip" "  lib/libjni.so" "!  lib/libsentry.so" \
+  -- "" "" "STUB_SECTIONS_libjni_so=$DWARF"
+
+expect_red "debug information left in the app is refused, and named" \
+  "survived the strip" "  qunleashed" "!  lib/libjni.so" \
+  -- "" "" "STUB_SECTIONS_qunleashed=$DWARF"
+
+expect_red "an image the strip took .dynsym from is refused" \
+  "dynamic symbol table" "  lib/libsentry.so" "!  lib/libjni.so" \
+  -- "" "" "STUB_SECTIONS_libsentry_so=.text"
+
+# The direction that ships: objdump failing read as "no .debug_info" is a
+# clean bill for a file nobody read.
+expect_red "objdump failing on the stripped copy is refused, not read as clean" \
+  "could not read $STAGED/lib/libjni.so" -- "" "" "STUB_FAIL_libjni_so=1"
+
+# The first line of `objdump -h` is the file's path. Matched anywhere in the
+# output, a directory named like a section would read as a leak, or stand in
+# for the section itself.
+NAMED="$TMP/stage.debug_info.dynsym"
+make_bundle "$NAMED"
+SUT_BUNDLE="$NAMED"
+expect_green "a path holding .debug_info is not a leak" \
+  "4 ELF image(s) stripped" -- "" ""
+expect_red "a path holding .dynsym does not stand in for the section" \
+  "dynamic symbol table" -- "" "" "STUB_SECTIONS_DEFAULT=.text"
+
+# Against a rewrite of the staging: a directory of the wrong shape would be
+# swept, found clean, and reported green.
+RESHAPED="$TMP/reshaped"
+make_bundle "$RESHAPED/bundle"
+SUT_BUNDLE="$RESHAPED"
+expect_red "a staged copy with no app at its root is refused" \
+  "has no qunleashed at its root" -- "" ""
+APP_ONLY="$TMP/app-only"
+elf "$APP_ONLY/qunleashed" 755
+SUT_BUNDLE="$APP_ONLY"
+expect_red "a staged copy with the app alone is refused" \
+  "has 1 ELF image(s)" -- "" ""
+
+SUT_MODE=""
+SUT_BUNDLE="$BUNDLE"
+SUT_ENV=()
 
 # --- --print-floor, and the README that quotes it ---------------------------
 

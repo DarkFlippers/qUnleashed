@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
@@ -94,11 +95,14 @@ object HomeWidgetChannel {
         KeyWidgetStore.setPending(context, key)
         val done = Intent(context, KeyWidgetReceiver::class.java)
             .setAction(KeyWidgetReceiver.ACTION_PIN_DONE)
+        // Android writes the id of the new widget into this intent, and leaves an
+        // immutable one as it is: the widget would then never get its key.
+        val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
         val callback = PendingIntent.getBroadcast(
             context,
             0,
             done,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            mutable or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val provider = ComponentName(context, KeyWidgetProvider::class.java)
         return manager.requestPinAppWidget(provider, null, callback)

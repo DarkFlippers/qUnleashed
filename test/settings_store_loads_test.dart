@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'kept_lines.dart';
 import 'refusing_prefs.dart';
+import 'source_code.dart';
 import 'unopenable_prefs.dart';
 
 /// What a settings store does with a read it cannot complete — #123.
@@ -467,16 +468,12 @@ void main() {
       expect(widgets.loaded, isFalse);
     });
 
-    // What each setter leaves in the store, which nothing asserted before:
-    // the push cases below read `pushed` and the in-memory fields, and both
-    // are filled before the write is even attempted. Every arm could have
-    // written nothing - or written its neighbour's key - and the suite stayed
-    // green. All five rather than one of each, because the five writes are
-    // five copies of one line whose only difference is the key, and a wrong
-    // key is the mistake that shape makes.
+    // What each setter leaves in the store. Most push cases below read only
+    // `pushed` and the look on screen, and neither says which key was written:
+    // a setter that wrote its neighbour's key would pass them. All five rather
+    // than one of each kind, because each setter spells its key by hand.
     //
-    // `setCaptionShown` is also the only `setBool` of the five, and `setBool`
-    // is where #313's refused write arrives from on Android.
+    // `setCaptionShown` is also the only `setBool` of the five.
     test('every setter writes its own key', () async {
       SharedPreferences.setMockInitialValues(stored);
       await widgets.load();
@@ -513,6 +510,48 @@ void main() {
         expect(pushed.single['theme'], 'material');
       });
 
+      // With a default changed on one side only, a widget placed before the
+      // app's first start changes its look at that start. With a name on one
+      // side only, that setting never reaches the launcher: `save` keeps the
+      // old value for a name it is not sent, and drops one it does not know.
+      test('nothing stored pushes what the native store ships with', () async {
+        final kotlin = SourceCode(
+          'android/app/src/main/kotlin/com/darkflippers/qunleashed/widget/'
+          'WidgetSettings.kt',
+        ).text;
+        final shipped = RegExp(
+          r'DEFAULT = WidgetSettings\((.*?)\)',
+          dotAll: true,
+        ).firstMatch(kotlin)![1]!;
+
+        await widgets.sync();
+
+        expect(pushed.single, {
+          for (final m in RegExp(
+            r'(\w+) = (?:"(\w+)"|(true|false))',
+          ).allMatches(shipped))
+            m[1]!: m[2] ?? (m[3] == 'true'),
+        });
+        expect(
+          RegExp(r'map\["(\w+)"\]').allMatches(kotlin).map((m) => m[1]),
+          unorderedEquals(pushed.single.keys),
+        );
+      });
+
+      test('picking what is already set changes nothing', () async {
+        SharedPreferences.setMockInitialValues(stored);
+        await widgets.load();
+        var notifications = 0;
+        void count() => notifications++;
+        widgets.addListener(count);
+        addTearDown(() => widgets.removeListener(count));
+
+        await widgets.setBorder(WidgetBorder.accent);
+
+        expect(pushed, isEmpty);
+        expect(notifications, 0);
+      });
+
       test('a read that failed pushes nothing', () async {
         useUnopenablePrefs();
 
@@ -537,7 +576,7 @@ void main() {
         expect(notifications, 1, reason: 'the page reads its state from here');
         // The whole map, by the names the native side reads. WidgetSettings.kt
         // takes each one as `map["iconStyle"] as? String ?: base.iconStyle`,
-        // so a key spelled wrong in _fieldFor is read as absent and the
+        // so a key spelled wrong in toMap() is read as absent and the
         // launcher silently keeps the look it already had. Asserting field by
         // field left `iconStyle` and `captionSize` unpinned.
         expect(pushed.single, {
@@ -549,9 +588,30 @@ void main() {
         });
       });
 
-      // The half that gating the push does not reach. toMap() read the
-      // fields, and apply() puts a refused value there on purpose, so it rode
-      // out on the *next* accepted setter - the launcher showing a look that
+      // Each setting is stored after a wait, so the second one is picked while
+      // the first is still being written. Neither may take the other back.
+      test('two settings changed together both reach the launcher', () async {
+        SharedPreferences.setMockInitialValues(stored);
+        await widgets.load();
+
+        await Future.wait([
+          widgets.setBorder(WidgetBorder.thin),
+          widgets.setCaptionShown(true),
+        ]);
+
+        expect(pushed, hasLength(2));
+        expect(pushed.last, {
+          'theme': 'material',
+          'iconStyle': 'tinted',
+          'border': 'thin',
+          'captionShown': true,
+          'captionSize': 'large',
+        });
+      });
+
+      // The half that gating the push does not reach. A refused value stays on
+      // screen on purpose, so a push made from the look on screen carried it
+      // out with the *next* accepted setter - the launcher showing a look that
       // is on no disk, for sync() to take back at the next launch. Which is
       // #120, arriving one gesture later than the gate looks for.
       test('a refused write does not ride out on the next one', () async {
@@ -581,6 +641,32 @@ void main() {
           isTrue,
           reason: 'the control still stays where the user put it; #120',
         );
+
+        await widgets.sync();
+        expect(pushed, hasLength(2));
+        expect(pushed.last['captionShown'], isFalse, reason: 'nor here');
+      });
+
+      // Read from the stored look, a control would not move when tapped: the
+      // page is told before the write is answered, and never again after.
+      test('a refused write leaves every control where it was put', () async {
+        useRefusingPrefs(stored);
+        await widgets.load();
+
+        await widgets.setTheme(WidgetTheme.system);
+        await widgets.setIconStyle(WidgetIconStyle.plain);
+        await widgets.setBorder(WidgetBorder.thin);
+        await widgets.setCaptionShown(true);
+        await widgets.setCaptionSize(WidgetCaptionSize.small);
+
+        expect(snapshot(), {
+          'theme': WidgetTheme.system,
+          'iconStyle': WidgetIconStyle.plain,
+          'border': WidgetBorder.thin,
+          'captionShown': true,
+          'captionSize': WidgetCaptionSize.small,
+        });
+        expect(pushed, isEmpty);
       });
 
       // #120's claim, which the ordering alone never kept: a write the store
@@ -605,10 +691,10 @@ void main() {
         );
       });
 
-      // Because the control keeps the refused choice, `changed` against the
-      // field alone makes re-picking it a no-op - so one refusal would lock
-      // the setting out for the session, and the user's only way back would
-      // be picking another value and picking this one again.
+      // The control keeps the refused choice, so comparing with the look on
+      // screen alone would make picking it again a no-op: one refusal would
+      // lock the setting out for the session, and the user's only way back
+      // would be picking another value and then this one.
       test('a refused write is retried when the user picks it again', () async {
         useRefusingPrefs(stored);
         await widgets.load();
@@ -623,6 +709,19 @@ void main() {
         expect(pushed.single['captionShown'], isTrue);
         final prefs = await SharedPreferences.getInstance();
         expect(prefs.getBool('home_widget.caption'), isTrue);
+      });
+
+      // The other half of that comparison: what is stored is what the user
+      // now asks for, and the control still has to move.
+      test('going back after a refused write moves the control', () async {
+        useRefusingPrefs(stored);
+        await widgets.load();
+        await widgets.setCaptionShown(true);
+
+        SharedPreferences.setMockInitialValues(stored);
+        await widgets.setCaptionShown(false);
+
+        expect(widgets.captionShown, isFalse);
       });
 
       test(
@@ -640,6 +739,21 @@ void main() {
             keptLines.where((l) => l.contains('not applied')),
             hasLength(1),
           );
+        },
+      );
+
+      test(
+        'picking what is already shown after a failed read is silent',
+        () async {
+          useUnopenablePrefs();
+          await widgets.load();
+          expect(widgets.loaded, isFalse);
+          clearKeptLines();
+
+          await widgets.setTheme(WidgetTheme.categories);
+
+          expect(pushed, isEmpty);
+          expect(keptLines, isEmpty);
         },
       );
     });

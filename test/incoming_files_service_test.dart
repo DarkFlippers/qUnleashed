@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/components/path.dart';
 import 'package:qunleashed/services/incoming_file/service.dart';
 
 import 'incoming_fakes.dart';
@@ -15,14 +16,14 @@ void main() {
 
   test('a file that was copied is handed out', () async {
     final phone = FakePhone()
-      ..waiting.add({'name': 'Gate.sub', 'path': '/cache/1/content'});
+      ..waiting.add({'name': 'Gate.sub', 'copy': '/cache/1/content'});
     final files = IncomingFiles();
 
     final file = await files.take();
-    expect(file, isA<ReadableFile>());
-    file as ReadableFile;
+    expect(file, isA<CopiedFile>());
+    file as CopiedFile;
     expect(file.name, 'Gate.sub');
-    expect(file.copy.path, File('/cache/1/content').path);
+    expect(file.path, '/cache/1/content');
     expect(await files.take(), isNull);
     expect(phone.waiting, isEmpty);
   });
@@ -61,9 +62,45 @@ void main() {
     final files = IncomingFiles();
     var heard = 0;
     files.addListener(() => heard++);
-    await phone.send({'name': 'a.sub', 'path': '/cache/1/content'});
-    await phone.send({'name': 'b.sub', 'path': '/cache/2/content'});
+    await phone.send({'name': 'a.sub', 'copy': '/cache/1/content'});
+    await phone.send({'name': 'b.sub', 'copy': '/cache/2/content'});
     expect(heard, 2);
+  });
+
+  group('once nothing needs it', () {
+    late Directory folder;
+    late File file;
+    setUp(() {
+      folder = Directory.systemTemp.createTempSync('qunleashed_incoming');
+      file = File(pathJoin([folder.path, 'content']))..createSync();
+    });
+    tearDown(() {
+      if (folder.existsSync()) folder.deleteSync(recursive: true);
+    });
+
+    test('a copy is deleted, and the folder it was alone in', () async {
+      await CopiedFile(name: 'Gate.sub', path: file.path).release();
+      expect(folder.existsSync(), isFalse);
+      expect(keptLines, isEmpty);
+    });
+
+    test('a folder that holds more is left', () async {
+      final other = File(pathJoin([folder.path, 'thesis.txt']))..createSync();
+      await CopiedFile(name: 'Gate.sub', path: file.path).release();
+      expect(other.existsSync(), isTrue);
+    });
+
+    test('an original stays', () async {
+      await OriginalFile(file.path).release();
+      expect(file.existsSync(), isTrue);
+    });
+  });
+
+  test('an original is called what its path ends with', () {
+    final folder = Directory.current.path;
+    expect(OriginalFile('$folder/Gate.sub').name, 'Gate.sub');
+    // As Windows writes it.
+    expect(OriginalFile('$folder\\Gate.sub').name, 'Gate.sub');
   });
 
   test('a word it does not know is refused, not ignored', () async {

@@ -21,6 +21,9 @@ String pathJoin(Iterable<String> parts) {
 /// twice, in two files, with the English ARB sentence spelling it a third
 /// time and nothing checking any of the three against each other. #266
 ///
+/// What else each of them refuses is its own, because the two have different
+/// names to judge and different people to answer. #276
+///
 /// "Cannot carry" is the volume's rule here: `create_name` in
 /// `lib/fatfs/ff.c` rejects seven of the nine plus DEL, while `/` and `\`
 /// break the segment instead of being rejected. The RPC layer above it
@@ -40,52 +43,28 @@ const reservedNameChars = r'\/:*?"<>|';
 /// Derived rather than typed into a translatable string, so that adding a
 /// tenth character cannot leave the sentence behind.
 ///
-/// It lists only the nine. [reservedNameCharsPattern] also refuses the control
-/// range, which this cannot say — a name is refused for a control character
-/// through its own message rather than this list. See [DeviceNameProblem].
+/// It lists only the nine. Both rules also cover the control range, which this
+/// cannot say — a name is refused for a control character through its own
+/// message rather than this list. See [DeviceNameProblem].
 final reservedNameCharsSpelled = reservedNameChars.split('').join(' ');
 
-/// [reservedNameChars] plus the C0 range and DEL, as one character class.
-///
-/// The control range is here rather than only in the device rule because these
-/// segments are machine-supplied — release tags, app folder names, device
-/// names — so a control character in one means something upstream is wrong,
-/// and `_` is the answer that keeps the path writable on every host. Windows
-/// refuses such a name outright; a POSIX host accepts it and then nothing can
-/// comfortably quote it. The device rule already refused them and the eleven
-/// host call sites let them through, which is the half of #266 worth having
-/// on its own.
-///
-/// Built from [reservedNameChars] rather than typed again, escaped per
-/// character so that a `]`, `^` or `$` added to the set needs no thought. A
-/// `-` is the one addition `RegExp.escape` leaves alone, and in a non-final
-/// position it would open a range: `test/reserved_name_chars_test.dart` walks
-/// every code unit below 0x80 against the constant, which is what catches that.
-final reservedNameCharsPattern = RegExp(
-  '[\\x00-\\x1f\\x7f'
-  '${reservedNameChars.split('').map(RegExp.escape).join()}]',
-);
+/// Whether [unit] is one of the nine [reservedNameChars].
+bool isReservedNameChar(int unit) => reservedNameChars.codeUnits.contains(unit);
 
 /// Whether [unit] is a character no name may carry and
 /// [reservedNameCharsSpelled] cannot name: a C0 control, or DEL.
 ///
-/// [reservedNameCharsPattern] refuses these as well. This exists beside it so
-/// that a rule reporting a problem to a user can tell the two apart and say
-/// something they can act on — "a name cannot contain \ / : * ? " < > |" names
-/// nothing a user who pasted a newline typed.
-///
-/// `test/reserved_name_chars_test.dart` holds the two spellings of the range
-/// to each other, since the pattern writes it as `\x00-\x1f\x7f` and this
-/// writes it in Dart.
+/// Apart from [isReservedNameChar] so that a rule reporting a problem to a user
+/// can tell the two apart and say something they can act on — "a name cannot
+/// contain \ / : * ? " < > |" names nothing a user who pasted a newline typed.
 bool isControlNameChar(int unit) => unit <= 0x1f || unit == 0x7f;
 
 /// Whether [unit] is outside ASCII, which a path on the **Flipper** may not
 /// carry and a path on the host may.
 ///
-/// Not part of [reservedNameCharsPattern], and deliberately not applied by
-/// [sanitizePathSegment]: a host filename holds a Cyrillic letter perfectly
-/// well, and replacing one with `_` would mangle names this app has no reason
-/// to touch. The device is the one with the rule.
+/// Deliberately not applied by [sanitizePathSegment]: a host filename holds a
+/// Cyrillic letter perfectly well, and replacing one with `_` would mangle names
+/// this app has no reason to touch. The device is the one with the rule.
 ///
 /// The rule is `path_contains_only_ascii` in the firmware's
 /// `lib/toolbox/path.c`, which takes the segment after the last `/` and
@@ -113,7 +92,7 @@ bool isControlNameChar(int unit) => unit <= 0x1f || unit == 0x7f;
 /// code unit above `0x7f` exactly when its UTF-8 has a byte above `0x7f`.
 /// Both halves of a surrogate pair are above it, so an emoji is caught by
 /// either spelling. Nothing can hand either predicate a value above `0xffff`,
-/// because the only caller walks `codeUnits` and those are UTF-16.
+/// because every caller walks `codeUnits`, and those are UTF-16.
 ///
 /// What this is *not* about is FatFS, which would take such a name: the
 /// firmware sets `_LFN_UNICODE 0` and `_CODE_PAGE 850`, and the CP850 table
@@ -122,17 +101,28 @@ bool isControlNameChar(int unit) => unit <= 0x1f || unit == 0x7f;
 /// layer's, one above the volume, and it is the only layer this app talks to.
 bool isNonAsciiNameChar(int unit) => unit > 0x7f;
 
-/// Replaces the characters Windows rejects in a path segment with `_`.
+/// Makes [input], a name some machine supplied - a release tag, an app folder, a
+/// device name - into one the host can write, with `_` for what it cannot.
 ///
-/// Not every rule Windows has: a segment of `CON` or `NUL`, or one ending in a
-/// dot, is still refused by the platform and is not touched here.
+/// That is the nine [reservedNameChars]; the control range, because Windows
+/// refuses all of it but DEL, and on a POSIX host nothing can comfortably quote
+/// such a name (#266); and a dot at the end, because Windows drops it. There
+/// `gate.` is written as `gate`, over a `gate` that is there already, and
+/// nothing can be written into a folder called `...`. #276
+///
+/// Not every rule Windows has: it still refuses `CON`, `NUL` and the other names
+/// it keeps for its own devices, with an extension too. #823
 ///
 /// Trimmed before replacing, not after. A name ending in a newline used to
 /// have it trimmed away, and replacing first would turn it into a trailing `_`
 /// — a different directory from the one an existing install already has, for
-/// the two call sites that derive a persistent per-device folder.
+/// the call sites that derive a persistent per-device folder.
 String sanitizePathSegment(String input) {
-  return input.trim().replaceAll(reservedNameCharsPattern, '_');
+  final name = String.fromCharCodes([
+    for (final unit in input.trim().codeUnits)
+      isReservedNameChar(unit) || isControlNameChar(unit) ? 0x5f : unit,
+  ]);
+  return name.endsWith('.') ? '${name.substring(0, name.length - 1)}_' : name;
 }
 
 /// Resolves an archive entry name under [rootPath]. Returns `null` when the
@@ -144,6 +134,12 @@ String sanitizePathSegment(String input) {
 /// instead of being normalized away. A Windows drive prefix is not a
 /// separator and survives splitting, so `C:` is defused by
 /// [sanitizePathSegment] into a plain `C_` rather than reaching another volume.
+///
+/// A segment is trimmed before it is compared, so `'.. '` is refused like
+/// `'..'`. #29
+///
+/// `dartufbt` has a rule of its own for the zip of an SDK or a toolchain: it
+/// renames nothing, because one renamed file breaks either of them.
 ///
 /// The containment check is lexical: it does not resolve symlinks, so a caller
 /// that turns entries into links can still escape [rootPath].
@@ -194,6 +190,28 @@ String basename(String path) {
 String dirname(String path) {
   final slash = path.lastIndexOf('/');
   return slash < 0 ? '' : path.substring(0, slash);
+}
+
+/// [name] as the card keeps it, without the dots and spaces at its end: to the
+/// card, `gate.sub.` is `gate.sub` (`create_name` in the firmware's
+/// `lib/fatfs/ff.c`).
+///
+/// A name with nothing else in it is left as it is, for the Flipper to refuse.
+String nameOnCard(String name) {
+  final kept = name.replaceFirst(RegExp(r'[. ]+$'), '');
+  return kept.isEmpty ? name : kept;
+}
+
+/// [name] with the lowest number, from 2 up, that makes it free:
+/// `gate (2).sub`.
+String numberedName(String name, bool Function(String name) isTaken) {
+  final dot = name.lastIndexOf('.');
+  final stem = dot > 0 ? name.substring(0, dot) : name;
+  final ext = dot > 0 ? name.substring(dot) : '';
+  for (var n = 2; ; n++) {
+    final candidate = '$stem ($n)$ext';
+    if (!isTaken(candidate)) return candidate;
+  }
 }
 
 /// [path] on the Flipper, spelled one way for every name the card has for it.
@@ -325,8 +343,9 @@ int deviceNameBudgetFor(String extension) =>
 /// `browser_filter_by_name` in `file_browser_worker.c` skips any name starting
 /// with one while `hide_dot_files` is set - so the file writes and the user
 /// then cannot find what they just saved, which is worse than being told no. A
-/// trailing dot is refused for the weaker reason that it reads as a mistake,
-/// costs nothing to fix, and keeps the rule one sentence rather than two.
+/// trailing dot is dropped by the volume (`create_name`), so the saved name is
+/// not the typed one. It is refused before an extension too, to keep one rule
+/// for every prompt.
 ///
 /// Takes one segment, not a path: a `/` in [raw] is one of
 /// [reservedNameChars] and is refused rather than read as a separator.
@@ -356,7 +375,7 @@ DeviceNameProblem? deviceNameProblem(String raw, {required int maxBytes}) {
   if (name.codeUnits.any(isNonAsciiNameChar)) {
     return DeviceNameProblem.nonAscii;
   }
-  if (reservedNameCharsPattern.hasMatch(name)) {
+  if (name.codeUnits.any(isReservedNameChar)) {
     return DeviceNameProblem.illegalCharacter;
   }
   if (name.startsWith('.') || name.endsWith('.')) {

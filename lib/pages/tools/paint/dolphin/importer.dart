@@ -58,9 +58,12 @@ class RemoteAnimationFile {
 abstract final class DolphinImporter {
   static const Duration _listTimeout = Duration(seconds: 60);
 
-  /// Returns how many files were written. [onFolder] fires after each animation
-  /// folder is complete, so the library can surface it right away.
-  static Future<int> run({
+  /// Returns how many files were written, and how many folders could not be
+  /// listed: those are passed over, so that one bad folder does not keep the
+  /// others from being imported, and nothing is known about what is in them.
+  /// [onFolder] fires after each animation folder is complete, so the library
+  /// can surface it right away.
+  static Future<({int written, int unread})> run({
     required FlipperClient client,
     required String localRoot,
     required void Function(ImportProgress) onProgress,
@@ -68,10 +71,11 @@ abstract final class DolphinImporter {
   }) async {
     final sep = io.Platform.pathSeparator;
     final folders = await _listFolders(client);
-    if (folders.isEmpty) return 0;
 
     // Phase 1 — walk the folders one by one, hashing on the device as we go.
     final files = <RemoteAnimationFile>[];
+    var unread = 0;
+    Object? firstError;
     for (var i = 0; i < folders.length; i++) {
       final folder = folders[i];
       onProgress(
@@ -83,9 +87,24 @@ abstract final class DolphinImporter {
           ratio: (i + 1) / folders.length,
         ),
       );
-      files.addAll(await _listFiles(client, folder));
+      try {
+        files.addAll(await _listFiles(client, folder));
+      } catch (e) {
+        // With the link lost, the folders after it would fail the same way
+        // until it is back. Answered at once when it is up.
+        if (!await client.waitForRpcSession(client.reconnectWindow)) rethrow;
+        unread++;
+        firstError ??= e;
+        // One per folder. The tally below is what a release keeps.
+        LogService.info('[DolphinImporter] list "$folder" failed: $e');
+      }
     }
-    if (files.isEmpty) return 0;
+    if (unread > 0) {
+      LogService.warn(
+        '[DolphinImporter] $unread of ${folders.length} folders could not be '
+        'listed, the first: $firstError',
+      );
+    }
 
     // Phase 2 — skip whatever is already mirrored byte-for-byte.
     final pending = <RemoteAnimationFile>[];
@@ -104,7 +123,6 @@ abstract final class DolphinImporter {
       if (await _localMatches(localPath, f.md5)) continue;
       pending.add(f);
     }
-    if (pending.isEmpty) return 0;
 
     // Phase 3 — download what is left, grouped so a folder lands complete.
     final order = <String>[];
@@ -163,7 +181,7 @@ abstract final class DolphinImporter {
       }
       if (key.isNotEmpty) await onFolder();
     }
-    return pending.length;
+    return (written: pending.length, unread: unread);
   }
 
   /// Top-level animation folders; the empty string stands for files sitting
@@ -183,8 +201,7 @@ abstract final class DolphinImporter {
     return folders;
   }
 
-  /// Files inside one folder, with the device's md5 for each. A failed listing
-  /// yields nothing rather than aborting the whole import.
+  /// Files inside one folder, with the device's md5 for each.
   static Future<List<RemoteAnimationFile>> _listFiles(
     FlipperClient client,
     String folder,
@@ -192,32 +209,25 @@ abstract final class DolphinImporter {
     final remoteDir = folder.isEmpty
         ? kDeviceDolphinPath
         : '$kDeviceDolphinPath/$folder';
-    try {
-      final batch = await client.storageList(
-        ListRequest(path: remoteDir, includeMd5: true),
-        timeout: _listTimeout,
-      );
-      final out = <RemoteAnimationFile>[];
-      for (final r in batch.items) {
-        for (final f in r.file) {
-          if (f.name.isEmpty || f.type != File_FileType.FILE) continue;
-          out.add(
-            RemoteAnimationFile(
-              remotePath: '$remoteDir/${f.name}',
-              relPath: folder.isEmpty ? f.name : '$folder/${f.name}',
-              size: f.size,
-              md5: f.md5sum,
-            ),
-          );
-        }
+    final batch = await client.storageList(
+      ListRequest(path: remoteDir, includeMd5: true),
+      timeout: _listTimeout,
+    );
+    final out = <RemoteAnimationFile>[];
+    for (final r in batch.items) {
+      for (final f in r.file) {
+        if (f.name.isEmpty || f.type != File_FileType.FILE) continue;
+        out.add(
+          RemoteAnimationFile(
+            remotePath: '$remoteDir/${f.name}',
+            relPath: folder.isEmpty ? f.name : '$folder/${f.name}',
+            size: f.size,
+            md5: f.md5sum,
+          ),
+        );
       }
-      return out;
-    } catch (e) {
-      // One per folder of the walk, so it wants a tally at the caller
-      // rather than a level here - see the unpack report in local_repo.
-      LogService.info('[DolphinImporter] list $remoteDir failed: $e');
-      return const [];
     }
+    return out;
   }
 
   /// True when the local copy is byte-for-byte the file on the device.

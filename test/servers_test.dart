@@ -265,27 +265,24 @@ void main() {
       expect(mirror.requests, 0);
     });
 
-    test(
-      'a remembered mirror that slows down still answers within the full deadline',
-      () async {
-        router = testRouter();
-        AppHttp.serverRouter = router;
-        original.status = 503;
-        await AppHttp.getJson(uriFor('127.0.0.1'));
-        expect(router.prefersMirror('127.0.0.1'), isTrue);
+    test('a remembered mirror that slows down still answers within the full deadline', () async {
+      router = testRouter();
+      AppHttp.serverRouter = router;
+      original.status = 503;
+      await AppHttp.getJson(uriFor('127.0.0.1'));
+      expect(router.prefersMirror('127.0.0.1'), isTrue);
 
-        original.status = 200;
-        mirror.delay = const Duration(milliseconds: 300);
-        original.requests = 0;
-        mirror.requests = 0;
-        final json = await AppHttp.getJson(uriFor('127.0.0.1'));
+      original.status = 200;
+      mirror.delay = const Duration(milliseconds: 300);
+      original.requests = 0;
+      mirror.requests = 0;
+      final json = await AppHttp.getJson(uriFor('127.0.0.1'));
 
-        expect(json, <String, String>{'from': '::1'});
-        expect(original.requests, 0);
-        expect(mirror.requests, 1);
-        expect(router.prefersMirror('127.0.0.1'), isTrue);
-      },
-    );
+      expect(json, <String, String>{'from': '::1'});
+      expect(original.requests, 0);
+      expect(mirror.requests, 1);
+      expect(router.prefersMirror('127.0.0.1'), isTrue);
+    });
 
     test(
       'a remembered mirror that fails is forgotten and the original is asked',
@@ -309,36 +306,42 @@ void main() {
       },
     );
 
-    test('the mirror gets the full deadline, and there is no third try', () async {
-      router = testRouter();
-      AppHttp.serverRouter = router;
-      AppHttp.failoverDeadline = const Duration(milliseconds: 100);
-      original.delay = const Duration(milliseconds: 250);
-      mirror.delay = const Duration(milliseconds: 250);
+    test(
+      'the mirror gets the full deadline, and there is no third try',
+      () async {
+        router = testRouter();
+        AppHttp.serverRouter = router;
+        AppHttp.failoverDeadline = const Duration(milliseconds: 100);
+        original.delay = const Duration(milliseconds: 250);
+        mirror.delay = const Duration(milliseconds: 250);
 
-      final json = await AppHttp.getJson(uriFor('127.0.0.1'));
+        final json = await AppHttp.getJson(uriFor('127.0.0.1'));
 
-      expect(json, <String, String>{'from': '::1'});
-      expect(original.requests, 1);
-      expect(mirror.requests, 1);
-      expect(router.prefersMirror('127.0.0.1'), isTrue);
-    });
+        expect(json, <String, String>{'from': '::1'});
+        expect(original.requests, 1);
+        expect(mirror.requests, 1);
+        expect(router.prefersMirror('127.0.0.1'), isTrue);
+      },
+    );
 
-    test('two stalled servers fail after the two deadlines, not three', () async {
-      router = testRouter();
-      AppHttp.serverRouter = router;
-      AppHttp.failoverDeadline = const Duration(milliseconds: 100);
-      AppHttp.headersDeadline = const Duration(milliseconds: 300);
-      original.stall = true;
-      mirror.stall = true;
+    test(
+      'two stalled servers fail after the two deadlines, not three',
+      () async {
+        router = testRouter();
+        AppHttp.serverRouter = router;
+        AppHttp.failoverDeadline = const Duration(milliseconds: 100);
+        AppHttp.headersDeadline = const Duration(milliseconds: 300);
+        original.stall = true;
+        mirror.stall = true;
 
-      await expectLater(
-        AppHttp.getJson(uriFor('127.0.0.1')),
-        throwsA(isA<TimeoutException>()),
-      );
-      expect(original.requests, 1);
-      expect(mirror.requests, 1);
-    });
+        await expectLater(
+          AppHttp.getJson(uriFor('127.0.0.1')),
+          throwsA(isA<TimeoutException>()),
+        );
+        expect(original.requests, 1);
+        expect(mirror.requests, 1);
+      },
+    );
 
     test('when both fail the error is the first attempt\'s', () async {
       router = testRouter();

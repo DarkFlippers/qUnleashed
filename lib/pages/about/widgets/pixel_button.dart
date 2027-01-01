@@ -108,7 +108,6 @@ class _PixelButtonState extends State<PixelButton>
     final fontSize = widget.large ? 28.0 : 16.0;
     final hPad = widget.large ? 40.0 : 20.0;
     final vPad = widget.large ? 20.0 : 8.0;
-    final fontFamily = widget.large ? 'GravityBold8' : kPixelFontFamily;
 
     return GestureDetector(
       onTapDown: (_) => setState(() => _pressed = true),
@@ -144,8 +143,8 @@ class _PixelButtonState extends State<PixelButton>
         },
         child: Text(
           widget.label,
-          style: TextStyle(
-            fontFamily: fontFamily,
+          style: kPixelTextStyle.copyWith(
+            fontFamily: widget.large ? 'GravityBold8' : null,
             fontSize: fontSize,
             color: widget.textColor,
             height: 1.0,

@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/connection/device_settings.dart';
 import 'package:qunleashed/services/connection/known_devices.dart';
 import 'package:qunleashed/services/connection/link_service.dart';
+import 'package:qunleashed/services/flipper_activity.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -631,6 +632,27 @@ void main() {
       await expectLater(links.connect(entry), throwsStateError);
     });
 
+    // An install over USB waits for its Flipper to come back on the cable,
+    // and the app may dial it over Bluetooth meanwhile. #750.
+    test('calls the dial off during a firmware install too', () async {
+      final install = Completer<void>();
+      final running = client.activity.run(
+        FlipperWork.firmwareUpdate,
+        () => install.future,
+      );
+      await dialling();
+
+      client.present = [usb('A')];
+      client.plugged();
+      await settle();
+      await settle();
+
+      expect(client.disconnects, ['ble:b1']);
+      expect(client.dialled, ['ble:b1', 'usb:A']);
+      install.complete();
+      await running;
+    });
+
     // The reconcile that would see it go is the one awaiting the dial.
     test('calls it off for a failed cable plugged in again', () async {
       links = await serviceWith(usbAuto: true, bleAuto: false);
@@ -820,6 +842,45 @@ void main() {
       client.connectThrows = StateError('out of range');
       final entry = links.entries.firstWhere((e) => e.key == 'ble:b1');
       await expectLater(links.connect(entry), throwsStateError);
+    });
+
+    // The work runs on the session that is coming back. #750.
+    for (final work in [FlipperWork.firmwareUpdate, FlipperWork.fileTransfer]) {
+      test('leaves the reconnect to a ${work.name}, and takes the cable '
+          'after it', () async {
+        final done = Completer<void>();
+        final running = client.activity.run(work, () => done.future);
+        await reconnecting();
+
+        client.present = [usb('A')];
+        client.plugged();
+        await settle();
+        expect(client.disconnects, isEmpty);
+
+        await dropped();
+        expect(client.dialled, ['usb:A']);
+        done.complete();
+        await running;
+      });
+    }
+
+    // An install over USB waits for the cable, not for this session: one the
+    // app made over Bluetooth while the Flipper was away. #750.
+    test('calls it off for a USB install that waits for its cable', () async {
+      await reconnecting();
+      final running = client.activity.run(
+        FlipperWork.firmwareUpdate,
+        () => links.awaitUsbReturn(usb('A')),
+      );
+
+      client.present = [usb('A')];
+      client.plugged();
+      await settle();
+      expect(client.disconnects, ['ble:b1']);
+
+      await dropped();
+      client.reportSessions([connected(usb('A'))]);
+      await running.timeout(const Duration(seconds: 5));
     });
 
     test('leaves a Bluetooth connect the user asked for', () async {

@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "../qunleashed_export.h"
 #include "hardnested.h"  // mfnestedhard
 #include "qunleashed_hn_progress.h"
 
@@ -24,16 +25,6 @@
 #if TARGET_OS_IPHONE
 #include <os/proc.h>  // os_proc_available_memory
 #endif
-#endif
-
-// Kept identical to qunleashed_mfkey32's copy, which carries the explanation -
-// see lib/modules/cpp/mfkey32/nested_bridge.c. `used` costs nothing in the
-// framework this lib ships as on Apple, and the two macros not drifting is
-// worth more than the one line saved.
-#if defined(_WIN32)
-#define QUNLEASHED_EXPORT __declspec(dllexport)
-#else
-#define QUNLEASHED_EXPORT __attribute__((visibility("default"), used))
 #endif
 
 // Bytes the engine has resident at once before it looks at a single nonce.
@@ -114,6 +105,11 @@ QUNLEASHED_EXPORT uint64_t qunleashed_hn_available_bytes(void) {
 #else
   return 0;
 #endif
+}
+
+// Checked by requireNativeSizes before an attack; see qunleashed_hn_progress.h.
+QUNLEASHED_EXPORT uint32_t qunleashed_hn_progress_size(void) {
+  return (uint32_t)sizeof(qunleashed_hn_progress);
 }
 
 static void put_be32(uint8_t *p, uint32_t v) {

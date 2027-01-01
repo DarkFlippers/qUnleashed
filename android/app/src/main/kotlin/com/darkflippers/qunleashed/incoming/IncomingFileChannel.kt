@@ -14,29 +14,34 @@ import java.util.UUID
 import kotlin.concurrent.thread
 
 /**
- * Files other apps open or share with this one, on their way to Dart.
+ * Files other apps open or share with this one, on their way to Dart, and the
+ * documents the user picks for an upload.
  *
  * A file is copied into the app's cache first: the right to read it is lent for
  * a moment (see [CopyFileService]), and Dart opens paths, not `content://` URIs.
  *
- * What is copied waits here until Dart calls `take`. On a cold start that is
- * long after the file came, and `arrived` is only the word that there is
+ * What another app sent waits here until Dart calls `take`. On a cold start that
+ * is long after the file came, and `arrived` is only the word that there is
  * something to take. The name and the contents are another app's: the copy has
  * a name of this class's own, and Dart cleans theirs before it uses it.
+ *
+ * A picked document is copied when Dart calls `copyPicked`.
  */
 object IncomingFileChannel {
     private const val NAME = "qunleashed/incoming_file"
     private const val FOLDER = "qunleashed_incoming"
 
     /**
-     * The most that is copied. The largest Flipper files are raw Sub-GHz
-     * captures of a few megabytes, and the editor holds a file in memory.
+     * The most that is copied of a file another app sent. The largest Flipper
+     * files are raw Sub-GHz captures of a few megabytes, and the editor holds a
+     * file in memory.
      */
     private const val MAX_BYTES = 32L * 1024 * 1024
 
     /**
-     * How long the other app has. A cloud drive may download the file only now,
-     * and one that never answers would leave the user with nothing on screen.
+     * How long an app that sent a file has. A cloud drive may download it only
+     * now, and one that never answers would leave the user with nothing on
+     * screen. For a picked document it is Dart that stops waiting.
      */
     private const val DEADLINE_MS = 60_000L
 
@@ -48,15 +53,51 @@ object IncomingFileChannel {
     /** Does nothing after the first time: there is one engine per process. */
     fun attach(context: Context, engine: FlutterEngine) {
         if (channel != null) return
+        val appContext = context.applicationContext
         channel = MethodChannel(engine.dartExecutor.binaryMessenger, NAME).apply {
             setMethodCallHandler { call, result ->
                 when (call.method) {
                     "take" -> result.success(ready.removeFirstOrNull())
+                    "copyPicked" -> copyPicked(
+                        appContext,
+                        call.argument<String>("uri")!!,
+                        call.argument<String>("name")!!,
+                        result,
+                    )
                     else -> result.notImplemented()
                 }
             }
         }
-        removeLeftovers(context.applicationContext)
+        removeLeftovers(appContext)
+    }
+
+    /**
+     * Copies the document at [uri] under its own [name], which is what it will
+     * be called on the Flipper, and answers with the path of the copy. An error's
+     * code is the type of what was thrown, and nothing says more: a message can
+     * hold the file's name.
+     */
+    private fun copyPicked(
+        context: Context,
+        uri: String,
+        name: String,
+        result: MethodChannel.Result,
+    ) {
+        val folder = newFolder(context)
+        thread(name = "picked-file") {
+            try {
+                val document = Uri.parse(uri)
+                if (document.scheme != ContentResolver.SCHEME_CONTENT) throw IOException("not content")
+                // Another app chose the name. Its last part alone, so that
+                // `../` cannot lead out of the folder.
+                val target = File(folder, File(name).name)
+                write(context, document, target, Long.MAX_VALUE)
+                main.post { result.success(target.path) }
+            } catch (e: Exception) {
+                folder.deleteRecursively()
+                main.post { result.error(e.javaClass.simpleName, null, null) }
+            }
+        }
     }
 
     /**
@@ -66,7 +107,7 @@ object IncomingFileChannel {
     fun receive(context: Context, uri: Uri?, done: () -> Unit = {}) {
         val appContext = context.applicationContext
         removeLeftovers(appContext)
-        val folder = File(root(appContext), UUID.randomUUID().toString())
+        val folder = newFolder(appContext)
         var answered = false
         fun answer(file: Map<String, Any?>) {
             answered = true
@@ -96,26 +137,9 @@ object IncomingFileChannel {
         if (uri.scheme != ContentResolver.SCHEME_CONTENT) return unreadable(null, "NotContent")
         val name = nameOf(context, uri)
         return try {
-            if (!folder.mkdirs()) throw IOException("no folder")
             val target = File(folder, "content")
-            val input = context.contentResolver.openInputStream(uri)
-                ?: throw IOException("no stream")
-            val whole = input.use { from ->
-                target.outputStream().use { to ->
-                    val buffer = ByteArray(64 * 1024)
-                    var total = 0L
-                    while (true) {
-                        val read = from.read(buffer)
-                        if (read < 0) break
-                        total += read
-                        if (total > MAX_BYTES) break
-                        to.write(buffer, 0, read)
-                    }
-                    total <= MAX_BYTES
-                }
-            }
-            if (whole) {
-                mapOf("name" to name, "path" to target.path)
+            if (write(context, uri, target, MAX_BYTES)) {
+                mapOf("name" to name, "copy" to target.path)
             } else {
                 folder.deleteRecursively()
                 mapOf("name" to name, "error" to "tooLarge", "maxBytes" to MAX_BYTES)
@@ -128,6 +152,30 @@ object IncomingFileChannel {
         }
     }
 
+    /**
+     * Copies what is at [uri] to [target], in a folder that is not there yet.
+     * False when it is more than [maxBytes], and then the copy is cut short.
+     */
+    private fun write(context: Context, uri: Uri, target: File, maxBytes: Long): Boolean {
+        if (target.parentFile?.mkdirs() != true) throw IOException("no folder")
+        val input = context.contentResolver.openInputStream(uri)
+            ?: throw IOException("no stream")
+        return input.use { from ->
+            target.outputStream().use { to ->
+                val buffer = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    val read = from.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    if (total > maxBytes) break
+                    to.write(buffer, 0, read)
+                }
+                total <= maxBytes
+            }
+        }
+    }
+
     private fun nameOf(context: Context, uri: Uri): String? = try {
         context.contentResolver
             .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
@@ -137,6 +185,9 @@ object IncomingFileChannel {
     } ?: uri.lastPathSegment
 
     private fun root(context: Context) = File(context.cacheDir, FOLDER)
+
+    /** Where one copy goes, alone. Not made yet. */
+    private fun newFolder(context: Context) = File(root(context), UUID.randomUUID().toString())
 
     /**
      * Copies that an earlier process did not delete. Once per process, and the

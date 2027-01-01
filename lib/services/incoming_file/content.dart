@@ -6,7 +6,7 @@ import '../../components/archive/category.dart';
 import '../../components/codec/fap/info.dart';
 import '../../components/path.dart';
 
-/// What a file from another app is, to this one.
+/// What kind of file this app takes a file from outside for.
 sealed class IncomingContent {
   const IncomingContent(this.name);
 
@@ -53,15 +53,15 @@ const Map<String, String> _extensionByType = {
   'IR library file': 'ir',
 };
 
-/// What [bytes] are, called [rawName] by the app they came from; null for
-/// what is no Flipper file.
+/// What kind of file [bytes] are, called [rawName] where they came from. Null
+/// for what is no Flipper file.
 ///
 /// The extension decides, except where another app has changed it: a
 /// messenger may drop the name altogether, and a browser may add `.txt` to a
 /// file of a type it does not know. There the contents decide, and the name
 /// gets the extension back.
 IncomingContent? identifyIncoming(String? rawName, Uint8List bytes) {
-  final name = _safeName(rawName);
+  final name = _bareName(rawName);
   final extension = _extensionOf(name);
   final named = _content(name, extension);
   // Not for the others: a `.sub` with a broken first line is what the editor
@@ -72,9 +72,12 @@ IncomingContent? identifyIncoming(String? rawName, Uint8List bytes) {
 }
 
 IncomingContent? _content(String name, String extension) {
-  if (extension == 'fap') return AppFile(name);
+  // Only here, where the name has its extension. A dot at the end of a name
+  // that lost it is for [_withExtension], and the rule would make it a `_`.
+  final safe = sanitizePathSegment(name);
+  if (extension == 'fap') return AppFile(safe);
   final category = ArchiveCategory.fromExtension(extension);
-  return category == null ? null : ArchiveFile(name, category);
+  return category == null ? null : ArchiveFile(safe, category);
 }
 
 /// In small letters, and empty when there is none.
@@ -101,11 +104,11 @@ String _withExtension(String name, String extension) {
   return stem.toLowerCase().endsWith('.$extension') ? stem : '$stem.$extension';
 }
 
-/// [raw] as one name: another app chose it, so it can hold a path or be a
-/// path's `..`.
-String _safeName(String? raw) {
+/// [raw] as one name: another app may have chosen it, so it can hold a path or
+/// be a path's `..`. What else a file system refuses is [_content]'s to replace.
+String _bareName(String? raw) {
   final last = (raw ?? '').split(RegExp(r'[/\\]')).last;
   // A name that starts with a dot is hidden, here and on the Flipper.
-  final name = sanitizePathSegment(last).replaceFirst(RegExp(r'^[.\s]+'), '');
+  final name = last.trim().replaceFirst(RegExp(r'^[.\s]+'), '');
   return name.isEmpty ? 'file' : name;
 }

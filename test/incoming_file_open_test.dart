@@ -49,19 +49,19 @@ void main() {
   Map<String, Object?> copied(String name, List<int> bytes) {
     final folder = cache.createTempSync();
     final copy = io.File('${folder.path}/content')..writeAsBytesSync(bytes);
-    return {'name': name, 'path': copy.path};
+    return {'name': name, 'copy': copy.path};
   }
 
-  Future<void> shows(WidgetTester tester, Finder what) async {
+  /// Each copy is deleted when what it was opened in closes.
+  Future<void> copiesGone(WidgetTester tester) async {
     await runUntil(
       tester,
-      () => what.evaluate().isNotEmpty,
-      reason: '${what.describeMatch(Plurality.one)} should come up',
+      () => cache.listSync().isEmpty,
+      reason: 'the copy should be deleted',
       steps: 400,
       frame: const Duration(milliseconds: 20),
     );
     await tester.pump(const Duration(seconds: 1));
-    expect(what, findsOneWidget);
   }
 
   Future<void> start(WidgetTester tester) async {
@@ -92,6 +92,10 @@ void main() {
     await shows(tester, find.byType(IncomingFilePage));
     await shows(tester, find.byType(CodeEditor));
     expect(find.text('Gate.sub'), findsOneWidget);
+    expect(cache.listSync(), hasLength(1));
+
+    await tester.pageBack();
+    await copiesGone(tester);
     await closeDevice(tester, device);
   });
 
@@ -149,7 +153,8 @@ void main() {
     await start(tester);
     await shows(tester, find.byType(InstallFilePage));
     expect(find.byType(CodeEditor), findsNothing);
-    expect(cache.listSync(), isEmpty, reason: 'the page has the bytes');
+    await tester.pageBack();
+    await copiesGone(tester);
     await closeDevice(tester, device);
   });
 
@@ -161,7 +166,8 @@ void main() {
     await shows(tester, find.text(l10nGlobal.incomingUnsupportedTitle));
     expect(find.text('Invoice.pdf'), findsOneWidget);
     expect(find.textContaining('.sub, '), findsOneWidget);
-    expect(cache.listSync(), isEmpty);
+    await tester.tap(find.text(l10nGlobal.commonOk));
+    await copiesGone(tester);
     await closeDevice(tester, device);
   });
 
@@ -188,7 +194,7 @@ void main() {
   ) async {
     phone.waiting.add({
       'name': 'My garage.sub',
-      'path': '${cache.path}/gone/content',
+      'copy': '${cache.path}/gone/content',
     });
     await start(tester);
     await shows(tester, find.text(l10nGlobal.incomingUnreadable));

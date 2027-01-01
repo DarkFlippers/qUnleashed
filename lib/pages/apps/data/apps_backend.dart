@@ -18,13 +18,15 @@ import '../../../services/guarded.dart';
 export 'catalog_context.dart' show kAppsRoot, kManifestsRoot, kTaskCooldown;
 
 class AppsBackend {
-  AppsBackend._() {
+  AppsBackend({required this.client}) {
     client.connectionStream.listen(_onConnection);
   }
 
-  static final AppsBackend instance = AppsBackend._();
+  static final AppsBackend instance = AppsBackend(
+    client: FlipperOneClient().get(),
+  );
 
-  final FlipperClient client = FlipperOneClient().get();
+  final FlipperClient client;
   final AppsCatalogApi api = AppsCatalogApi();
   final AtpSource atp = AtpSource.instance;
 
@@ -131,8 +133,9 @@ class AppsBackend {
       device.handleConnect();
       engine.handleConnect();
     }
-    if (catalog.resolvedForDeviceId != client.scopedDeviceId &&
-        !catalog.isResolving) {
+    // Also while an older pass still runs: it hands over to a new one, and the
+    // mode is not known until that ends.
+    if (catalog.resolvedForDeviceId != client.scopedDeviceId) {
       catalog.mode.value = CatalogMode.resolving;
       unawaited(
         guarded(

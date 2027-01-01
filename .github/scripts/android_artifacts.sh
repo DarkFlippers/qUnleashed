@@ -11,15 +11,14 @@
 # writes and the ones the gate checks cannot drift apart. ADR 0017 is the
 # decision that produced two kinds in the first place.
 #
-# `auto-release.yml` spells three of these literally and cannot help it: a
+# `auto-release.yml` spells two of these literally and cannot help it: a
 # workflow cannot source a shell file. So the globs there are a fourth copy by
 # necessity, which is worth knowing before concluding this file failed at its
 # job.
 
 # The dist filenames, as globs. `_android.aab` deliberately has no second
 # underscore, which is the whole reason `*_android_*` cannot reach the bundle -
-# in this repository, in the release-asset upload, and in
-# `action-gh-release`'s file list. ADR 0017 §3.
+# in this repository, and in the release-asset upload. ADR 0017 §3.
 # shellcheck disable=SC2034
 ANDROID_APK_GLOB='*_android_*.apk'
 # shellcheck disable=SC2034

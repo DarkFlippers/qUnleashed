@@ -7,8 +7,8 @@ The app calls three native libraries of its own — `qunleashed_mfkey32`,
 `qunleashed_hardnested` and `qunleashed_faaccrack`, under
 [`lib/modules/cpp/`](../../lib/modules/cpp/). Every `Struct` and every
 `typedef` that reaches them is typed out by hand in
-[`lib/services/native.dart`](../../lib/services/native.dart) and in the two
-recoverers.
+[`lib/services/native_progress.dart`](../../lib/services/native_progress.dart)
+and in the recoverers.
 
 Nothing in the toolchain connects the two sides. Add a field to a C struct and
 Dart reads the wrong offsets with no compile error, no link error, and a
@@ -33,8 +33,8 @@ Three facts shaped the decision rather than the general problem:
 
 ## Decision
 
-Bindings stay hand-written. One Dart mirror, `NativeProgress`, serves both
-progress channels and declares the longer shape — all four words — so under
+Bindings stay hand-written. One Dart mirror, `NativeProgress`, serves every
+progress channel and declares the longer shape — all four words — so under
 hardnested the fourth is slack the engine cannot reach.
 
 The C structs stay separate. The guard is layered, and each layer closes a hole
@@ -42,15 +42,15 @@ the others cannot see:
 
 | Layer | What it pins | Where |
 |---|---|---|
-| `_Static_assert` per offset | the compiler laid the C struct out as the declaration reads | both headers |
-| exported size + release-path check | the shipped binary matches the header it was built from | faaccrack only |
+| `_Static_assert` per offset | the compiler laid the C struct out as the declaration reads | every header |
+| exported size + `requireNativeSizes` before the engine is started | the loaded binary matches the header it was built from | every library that shares a struct |
 | source-text field comparison | the Dart mirror names the same fields in the same order | `test/native_struct_mirror_test.dart` |
 | `sizeOf` and a write-through | the Dart mirror's real layout, the one the engine is handed | `test/native_progress_layout_test.dart` |
 
-The source-text layer carries the asymmetry explicitly: faaccrack's struct must
-**equal** the mirror, hardnested's must be a **prefix** of it. A field added to
-the hardnested struct would otherwise land on `threads_started` and be read as
-it.
+The source-text layer carries the asymmetry explicitly: faaccrack's struct and
+ulcbrute's must **equal** the mirror, hardnested's must be a **prefix** of it. A
+field added to the hardnested struct would otherwise land on `threads_started`
+and be read as it.
 
 ## Rejected alternatives (and why)
 
@@ -117,20 +117,33 @@ reads `threadsStarted` — today none does, in `lib/`, `tool/` or `test/` — an
 costs the mirror test a notion of seeing fields through an embedded member.
 Deferred, not refused.
 
+**Update, 2026-12-29: a caller reads it, and the answer is still one struct.**
+Ultralight-C's page shows how many workers are searching. What the nested struct
+would prevent is a hardnested caller reading a word its engine never writes, and
+that read already has a true answer: 0, which on every engine means "not said".
+The recoverers also no longer read or write the struct's fields.
+`NativeProgressChannel` in the same file owns the allocation, the timer that
+reads it, the Stop and the check for a figure already reported, so a second Dart
+type would have one reader, and that reader does not care which engine it has.
+
 ## Consequences
 
-- Adding a field to a C struct is a four-file change: the struct, its
-  `_Static_assert`s, the Dart mirror, and — for faaccrack — nothing else,
-  because the exported size check is already generic.
-- A field added to `faaccrack_progress` must be added to `NativeProgress`.
-  A field added to `qunleashed_hn_progress` must be added to `NativeProgress`
-  **and** to `faaccrack_progress`, or the prefix rule breaks. The test says so
-  when it fails.
+- Adding a field to a C struct changes the struct, its `_Static_assert`s and
+  the Dart mirror, and for hardnested `hardnestedProgressBytes` too, the size
+  its binding expects. faaccrack and ulcbrute expect `sizeOf` the mirror.
+- A field added to `faaccrack_progress` or `ulcbrute_progress` must be added to
+  the other one and to `NativeProgress`. A field added to
+  `qunleashed_hn_progress` must be added to all three, or the prefix rule
+  breaks. The test says so when it fails.
+- A library that shares a struct exports its size and its binding checks it.
+  hardnested did not until 2026-12-29 (#272). `test/native_struct_mirror_test.dart`
+  finds the structs and the bindings in the code, so a new one cannot leave it
+  out. `qunleashed_mfkey32` shares no struct and needs none.
 - `test/native_struct_mirror_test.dart` reads C headers with a regex, so it sees
   only `uint32_t` and `uint64_t` members. Its own "What it cannot see" section
   is part of the guard and is kept current.
-- CI compiles no native code except the faaccrack engine probe
-  (`.github/scripts/check_faaccrack_engine.sh`), so hardnested's
+- None of the native builds on a pull request
+  (`.github/scripts/check_*_engine.sh`) includes hardnested's headers, so its
   `_Static_assert`s first fire on a local build or a release job. On a pull
   request the two test files above are the whole of that library's cover, which
   is why the source-text layer checks that the assertions are present and say
@@ -141,5 +154,4 @@ Deferred, not refused.
 Nothing to migrate. The three duplicated progress mirrors this ADR replaced
 (`_HnProgress`, `tool/hn_bench.dart`'s `HnProgress`, `_FaaccrackProgress`) are
 already gone. `_FaaccrackResult` stays private to its recoverer: it has one
-reader and faaccrack's release-path size check covers it, which is the asymmetry
-that made the progress channel the one needing a published mirror.
+reader, where the progress channel has three.

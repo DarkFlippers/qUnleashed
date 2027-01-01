@@ -41,12 +41,12 @@ for tool in dpkg-deb dpkg rpm rpm2cpio cpio zstd vercmp mksquashfs unsquashfs cu
   }
 done
 
-# Records the path it is handed and the crash handler's mode there. FAIL_CHECK
+# Records the path it is handed and the program's mode there. FAIL_CHECK
 # makes it fail, to show the script stops on a bundle that fails.
 STUB="$TMP/check"
 cat >"$STUB" <<'EOF'
 #!/usr/bin/env bash
-echo "$1 $(stat -c %a "$1/lib/crashpad_handler")" >>"$CHECK_LOG"
+echo "$1 $(stat -c %a "$1/lib/helper")" >>"$CHECK_LOG"
 [[ -z "${FAIL_CHECK:-}" ]]
 EOF
 chmod 0755 "$STUB"
@@ -57,7 +57,7 @@ BUNDLE="$TMP/bundle"
 mkdir -p "$BUNDLE/lib" "$BUNDLE/data/flutter_assets"
 printf '#!/bin/sh\necho "qunleashed started: $*"\n' >"$BUNDLE/qunleashed"
 chmod 0755 "$BUNDLE/qunleashed"
-printf 'handler' >"$BUNDLE/lib/crashpad_handler" && chmod 0755 "$BUNDLE/lib/crashpad_handler"
+printf 'helper' >"$BUNDLE/lib/helper" && chmod 0755 "$BUNDLE/lib/helper"
 printf 'library' >"$BUNDLE/lib/libapp.so" && chmod 0644 "$BUNDLE/lib/libapp.so"
 printf '{}' >"$BUNDLE/data/flutter_assets/version.json"
 # A mode a 022 umask would narrow, so an extraction that applies the umask -
@@ -130,7 +130,7 @@ else
   deb_files="$(dpkg-deb -c "$base.deb" | names)"
   rpm_files="$(rpm -qp --qf '[%{FILENAMES} -> %{FILELINKTOS}\n]' "$base.rpm" 2>/dev/null)"
   arch_files="$(tar --zstd -tvf "$base.pkg.tar.zst" | names)"
-  for file in /opt/qunleashed/lib/crashpad_handler \
+  for file in /opt/qunleashed/lib/helper \
     /usr/share/applications/com.darkflippers.qunleashed.desktop \
     /usr/share/metainfo/com.darkflippers.qunleashed.metainfo.xml \
     /usr/share/icons/hicolor/512x512/apps/com.darkflippers.qunleashed.png \
@@ -159,9 +159,9 @@ else
     pass "the Arch package runs no script of its own" ||
     fail "the Arch package runs no script of its own" "$arch_files"
 
-  # Every package opened again and its bundle checked, with the handler's mode
+  # Every package opened again and its bundle checked, with the program's mode
   # intact in each.
-  expect "the bundle in each package is checked, its handler still 755" \
+  expect "the bundle in each package is checked, its program still 755" \
     "deb/opt/qunleashed 755|rpm/opt/qunleashed 755|archlinux/opt/qunleashed 755|appimage/usr/lib/qunleashed 755" \
     "$(checked "$CHECK_LOG")"
 

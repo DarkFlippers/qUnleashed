@@ -8,7 +8,9 @@ screen - §5. Amended 2026-12-08 for #581: the download no longer remembers
 Just run, and goes through §9's choice on every start - §9. Amended again the
 same day: an installed copy of this version or newer is offered Open beside
 Reinstall rather than started without asking - §9. Amended 2026-12-24: the
-download puts back what went missing from its unpacked copy - §9.
+download puts back what went missing from its unpacked copy - §9. Amended
+2026-12-30 for #863: the setup inside the download is `qunleashed_setup.exe`,
+not `setup.exe` - §9.
 
 Implemented, apart from §7: the installer is `windows/packaging/qunleashed.iss`,
 built by `.github/scripts/build/windows.ps1` in the Windows job of
@@ -43,8 +45,8 @@ job, ships beside the existing EXE and ZIP as
 `qunleashed_<version>_windows_x64_setup.exe`.
 
 **Amended 2026-12-06 (#538): the setup is no longer an asset of its own.** It
-ships inside the one Windows download as `setup.exe`, and the download hands it
-the arguments it is started with when any of them starts with `/` (§9).
+ships inside the one Windows download, and the download hands it the
+arguments it is started with when any of them starts with `/` (§9).
 Everything below about the setup holds for the download.
 
 - **Per user** (`PrivilegesRequired=lowest`, so `{autopf}` is
@@ -289,7 +291,9 @@ someone wants it.
 A release carries one Windows file, `qunleashed_<version>_windows_x64.exe`.
 It is the self-extracting launcher the portable EXE always was
 (`windows/packaging/launcher.cs`), and the ZIP it carries now holds the setup
-beside the app, as `setup.exe`.
+beside the app, as `qunleashed_setup.exe`: not `setup.exe`, which Windows'
+application compatibility shims to load DLLs such as `version.dll` unsafely,
+as Inno Setup warns (#863).
 
 - **Started with a switch** - any argument that begins with `/` - it
   unpacks only the setup, runs it with the same arguments, waits, and exits
@@ -312,9 +316,10 @@ beside the app, as `setup.exe`.
   checks that every file it unpacked is still there at its size, and puts
   back those that an antivirus or a cleaner took. One that cannot be put back
   does not stop the start: when the app then fails, a box names it, and
-  without `setup.exe` it opens with no window to choose in. The app finds
-  `setup.exe` beside itself - nothing else puts one there - and, between
-  `_initCore` and `_runApp`, opens a small fixed window in place of itself
+  without `qunleashed_setup.exe` it opens with no window to choose in. The
+  app finds `qunleashed_setup.exe` beside itself - nothing else puts one
+  there - and, between `_initCore` and `_runApp`, opens a small fixed window
+  in place of itself
   (`lib/pages/windows_setup/setup_window.dart`), in the app's theme and
   language under the About screen's header:
   - nothing installed: **Install**, Just run, Cancel;
@@ -327,8 +332,8 @@ beside the app, as `setup.exe`.
     or Windows refuses it - the window says why and offers **Reinstall**,
     Just run, Cancel.
 
-  An installed copy never asks: it has no `setup.exe` beside it, and its §1
-  marker rules it out even if one appeared there.
+  An installed copy never asks: it has no `qunleashed_setup.exe` beside it,
+  and its §1 marker rules it out even if one appeared there.
 
   Install runs the setup silently with `/CLOSEAPPLICATIONS` and waits, then
   offers to open the installed copy. Just run starts the app in the same
@@ -405,6 +410,11 @@ beside the app, as `setup.exe`.
 - **Every pull request runs the launcher over a stand-in for the app**
   (`windows_launcher_test.ps1`), and so does the release job before it builds
   the download: both ways of starting the app, and what is put back.
+- **Every pull request runs `windows.ps1` past its Flutter call**
+  (`windows_build_test.ps1`), with a stand-in Flutter and an Inno Setup the
+  real ISCC checks: its refusals on the build - a missing library, runtime DLL
+  or PDB, a build-only file in the ZIP - and `qunleashed.iss`'s own are met
+  there before a release meets them (#858).
 - **The release job smoke-tests the download** (`windows_smoke_test.ps1`) before anything
   is uploaded: install, reinstall with the update's `/CLOSEAPPLICATIONS` and
   `/WAITPID`, a silent uninstall that keeps the data, and the app's uninstall

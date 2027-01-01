@@ -9,13 +9,19 @@ data class WidgetKeyData(
     val category: String,
     val remotePath: String,
     val holdToSend: Boolean,
+    /** The button of an infrared remote; null for every other file. */
+    val buttonName: String? = null,
+    /** Its place in the file, when the name alone would not find it. */
+    val buttonIndex: Int? = null,
 ) {
-    fun toMap(): Map<String, Any> = mapOf(
+    fun toMap(): Map<String, Any> = listOfNotNull(
         "name" to name,
         "category" to category,
         "remotePath" to remotePath,
         "holdToSend" to holdToSend,
-    )
+        buttonName?.let { "buttonName" to it },
+        buttonIndex?.let { "buttonIndex" to it },
+    ).toMap()
 
     fun toJson(): String = JSONObject(toMap()).toString()
 
@@ -25,7 +31,14 @@ data class WidgetKeyData(
             val name = map["name"] as? String ?: return null
             val category = map["category"] as? String ?: return null
             val remotePath = map["remotePath"] as? String ?: return null
-            return WidgetKeyData(name, category, remotePath, map["holdToSend"] == true)
+            return WidgetKeyData(
+                name,
+                category,
+                remotePath,
+                map["holdToSend"] == true,
+                map["buttonName"] as? String,
+                map["buttonIndex"] as? Int,
+            )
         }
 
         fun fromJson(raw: String): WidgetKeyData? = try {
@@ -35,6 +48,9 @@ data class WidgetKeyData(
                 json.getString("category"),
                 json.getString("remotePath"),
                 json.optBoolean("holdToSend", false),
+                // Absent in what was stored before widgets could hold a button.
+                if (json.has("buttonName")) json.getString("buttonName") else null,
+                if (json.has("buttonIndex")) json.getInt("buttonIndex") else null,
             )
         } catch (_: Exception) {
             null

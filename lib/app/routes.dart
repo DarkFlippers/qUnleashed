@@ -58,7 +58,7 @@ void registerAppRoutes() {
     final file = args as IncomingFileArgs;
     return IncomingFilePage(
       client: file.client,
-      localPath: file.localPath,
+      file: file.file,
       name: file.name,
       category: file.category,
     );

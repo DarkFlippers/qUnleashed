@@ -3,19 +3,26 @@ import 'package:flipperlib/flipperlib.dart';
 /// Whether [client]'s Flipper has a file or a folder at [path]. Blind to case,
 /// as the card is.
 ///
-/// Throws when the Flipper does not say. That is not a no: what the callers do
-/// next replaces the file that is there. #268 retires this.
-Future<bool> existsOnFlipper(FlipperClient client, String path) async {
+/// Throws when the Flipper does not say. That is not a no: a caller that takes
+/// it for one replaces the file that is there, or tells the user that there is
+/// none. The firmware says no by refusing the stat, and this is the one place
+/// that has to know (#268).
+Future<bool> existsOnFlipper(FlipperClient client, String path) async =>
+    await sizeOnFlipper(client, path) != null;
+
+/// The size of the file at [path] on [client]'s Flipper, 0 for a folder, or
+/// null when there is neither. Throws as [existsOnFlipper] does.
+Future<int?> sizeOnFlipper(FlipperClient client, String path) async {
   try {
-    await client.storageStat(
+    final batch = await client.storageStat(
       StatRequest(path: path),
       // As for a rename: both wait in line behind a file being written, and
       // that wait counts.
       timeout: const Duration(seconds: 30),
     );
-    return true;
+    return batch.items.firstOrNull?.file.size ?? 0;
   } on FlipperRpcStorageNotExistException {
-    return false;
+    return null;
   }
 }
 

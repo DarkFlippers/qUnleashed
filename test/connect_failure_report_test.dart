@@ -2,7 +2,7 @@
 //
 // Through a real hub with its transport replaced, for the reason
 // `sentry_capture.dart` gives: a metric, a breadcrumb and an issue are three
-// different channels in sentry 9, so a fake in front of `Telemetry` would
+// different channels in the SDK, so a fake in front of `Telemetry` would
 // assert that this file's own arithmetic is right rather than that anything
 // reaches Sentry. The hooks in `captureSignals` are where the SDK itself hands
 // each one over.

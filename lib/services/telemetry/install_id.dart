@@ -33,10 +33,10 @@ import '../logging.dart';
 /// setting one on Android, iOS or macOS would replace the ID every report from
 /// those has carried.
 ///
-/// Mirrors sentry_flutter 9.30.1 by hand, the way
+/// Mirrors sentry_flutter by hand, the way
 /// `DiagnosticsSettings.replaySupported` does and for the same reason: the
-/// binding is `@internal`. ADR 0013 §7's bump to 10 is the moment to check it
-/// again. [defaultTargetPlatform] so a test can set it with
+/// binding is `@internal`. Checked again at 10.10.0, whose C binding still
+/// loads no contexts. [defaultTargetPlatform] so a test can set it with
 /// `debugDefaultTargetPlatformOverride`.
 bool get installIdNeeded =>
     !kIsWeb &&
@@ -44,14 +44,20 @@ bool get installIdNeeded =>
         defaultTargetPlatform == TargetPlatform.linux);
 
 /// sentry-native's own database folder when it is given none: `.sentry-native`
-/// in the working directory (`sentry_options.c` in 0.16.6).
+/// in the working directory (`sentry_options.c` in 0.16.6 and 0.17.8).
 const String _nativeDefaultDatabase = '.sentry-native';
 
 /// The installation ID sentry-native keeps in [databasePath], or null when it
 /// cannot be read. **Never throws.**
 ///
-/// Read after the SDK is up, because sentry-native's init is what makes the
-/// file: `sentry__run_load_installation_id` keeps a UUIDv4 on line 1 and the
+/// Read after `tagScope`, because sentry-native's init is what makes the
+/// file, and on Windows sentry_flutter 10 runs that init on a worker it does
+/// not wait for (`sentry_native_worker.dart`, since 10.6.0). Every native
+/// scope call queues behind it, so a `setTag` that has returned means init
+/// has, and the file is whole - sentry-native writes it in place, so before
+/// that it could exist and be empty. Linux inits on the calling isolate.
+/// `sentry__run_load_installation_id` keeps the ID on line 1 - a UUIDv4,
+/// as no integration of sentry_flutter's supplies one of its own - and the
 /// DSN's public key on line 2, and writes a new UUID when the key differs.
 /// Line 2 is not checked here, so this trusts that rewrite to have landed. The
 /// format is documented in sentry-native's own `sentry_database.h` but is not
@@ -65,7 +71,10 @@ const String _nativeDefaultDatabase = '.sentry-native';
 /// changes.
 ///
 /// [databasePath] is what the SDK was given, so null means it used its own
-/// default, and that is read instead.
+/// default, and that is read instead. Not quite always: when that folder is
+/// not writable, 10 picks one under `%LOCALAPPDATA%` or the XDG cache, which
+/// this does not follow, and the read ends at `caught`. The app passes a path
+/// unless `path_provider` failed, so that takes both at once.
 ///
 /// A file that is missing or is not in this shape is logged at `caught`: what
 /// the Dart side sends still goes, without a user, as it did before. Once per

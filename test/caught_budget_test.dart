@@ -19,7 +19,7 @@
 // did not do what was asked.
 //
 // Blind spots, shared with every per-file syntactic ratchet here: a `caught`
-// behind a one-line wrapper. #103 holds those.
+// behind a one-line wrapper.
 //
 // An `onError:` closure used to be listed here too, and it was never true -
 // `_CaughtVisitor` counts a `caught` wherever it sits, as its own doc below
@@ -45,9 +45,9 @@ import 'ratchet.dart';
 ///
 /// The seventh is the replay switch's restart in `telemetry.dart`, and it is
 /// not a failure at all - it is the one line that makes a deliberate gap in
-/// reporting visible. 9.30.1 has no app-facing pause API, so applying a
-/// replay rate means taking the SDK down and bringing it back, and in that
-/// window all four sinks are off and the native handler is down. A crash lost
+/// reporting visible. The SDK reads the replay rates once, at `init`, so
+/// applying one means taking the SDK down and bringing it back, and in that
+/// window all six sinks are off and the native handler is down. A crash lost
 /// there is indistinguishable from no crash, so the gap is named once, at
 /// `caught`, and shows up in the timeline of the next report. Once per tap on
 /// one switch, which is as bounded as this level gets.
@@ -277,7 +277,7 @@ import 'ratchet.dart';
 /// archive category's folder pick and gains a second line in the file
 /// browser's *file* pick, which is #354.
 ///
-/// `components` is 6. Three are the shim's:
+/// `components` is 8. Three are the shim's:
 ///
 ///  * **the folder pick failed** - the four lines above arriving in one place.
 ///    The body is the caller's `what` plus `describe`, so the six surfaces
@@ -303,10 +303,10 @@ import 'ratchet.dart';
 /// swallowed it; the shim's own call sees it, so a refused tree URI on Android
 /// is as reportable as the file pick's. The desktop refusals are unchanged.
 ///
-/// The file browser's new line is the other half of #354: a multi-select that
-/// came back with none of the chosen files, which used to return silently
-/// beside the cancellation. Why those two are separable, and what is left of
-/// the issue, is in `_uploadFromPath` beside the code.
+/// The file browser's new line was the other half of #354: a pick that came
+/// back with none of the chosen files, which used to return silently beside the
+/// cancellation. It is gone since: files that could not be read are the
+/// forty-ninth in `services`.
 ///
 /// **The fourth is `icon.dart`'s** - *a raster the engine refused*, in
 /// `_RasterIconCache._keepOnce`, which both recorders go through. Rasterizing
@@ -331,6 +331,17 @@ import 'ratchet.dart';
 /// threw, so nothing went in; the cells say they could not read it, the line
 /// says why, under the area's own tag. Once per paste asked for: a held
 /// Ctrl+V reads once. It came from `pages/tools` with the hex input (#679).
+///
+/// **The seventh is `clipboard.dart`'s too** - *the clipboard could not be
+/// read* for a paste into the command line, either editor or the app
+/// builder's link, in `readClipboardText`. Nothing was pasted, and the user is
+/// told why. Once per paste asked for. It came from `pages/tools` as well,
+/// where only the command line had it (#594, #224).
+///
+/// **The eighth is `save_file.dart`'s** - *what the user asked to save could
+/// not be written*, in `saveToPickedFile`: the device logs, the command line's
+/// session, or a copy of a key from the archive. The toast has the reason, the
+/// line the exception. Once per save. From `pages/tools` too (#224).
 ///
 /// **`services` is 19.** The nineteenth is *Windows would not name Documents*,
 /// which lived in `storage/paths.dart` when it was written and moved to
@@ -570,8 +581,20 @@ import 'ratchet.dart';
 /// says only that; the line has the type of what the other app's side threw,
 /// which tells a refused permission from a file that is gone. Never the file's
 /// name. At most once per file.
+///
+/// The forty-eighth is `overwriteSync`, when the system refuses to put back
+/// what a file held after a save that failed. Only then can the user's file be
+/// left damaged, and the message on screen does not say so: the editor says
+/// only why the save failed, and the map does not say even that. By the type of
+/// the error, at most twice per failed save.
+///
+/// The forty-ninth is `PickedFiles.open`, for files picked for an upload that
+/// Android would not let the app read (#354). The message on screen names them
+/// and cannot say why; the line has the types of the causes and how many of the
+/// chosen files it was, and no names. Once per pick, and for a document that
+/// never comes as well.
 const Map<String, int> kBudget = {
-  'services': 47,
+  'services': 49,
   // `_openSetupWindow` unable to tell what the Windows download should do -
   // the uninstall entry or the build's own version would not read - so the
   // download runs the app, as it did before the setup window existed, instead
@@ -583,9 +606,9 @@ const Map<String, int> kBudget = {
   // string that is not a size this build would keep: written by hand, or by a
   // build that kept it in another shape. At most once per launch, on Linux.
   //
-  // The second is `openIncomingFile` unable to read the app's own copy of a
-  // file from another app, by the type of the error. The message on screen
-  // does not say why. At most once per file.
+  // The second is `openIncomingFile` unable to read a file from outside the
+  // app - its copy, or on a computer the user's own - by the type of the error.
+  // For a copy the message on screen does not say why. At most once per file.
   'app': 2,
   // The twenty-fifth is `_runJobs` stopping a batch whose Flipper is gone:
   // once per batch that had files left, naming the file it stopped after and
@@ -601,7 +624,11 @@ const Map<String, int> kBudget = {
   // service off or in error; a call while one runs joins it (#620).
   // The twenty-eighth is `IncomingFilePage` unable to save a file from another
   // app to the phone, by the type of the error, once per Save.
-  'pages/archive': 28,
+  // The twenty-ninth is the map's position stream failing, for example because
+  // location was switched off while the map was open. The position on the map
+  // then stands still and the page does not say why. An error that repeats is
+  // the same body, so it is one line until something else is kept (#103).
+  'pages/archive': 29,
   // The twelfth, thirteenth and fourteenth are Ultralight-C key recovery, one
   // each:
   //
@@ -633,21 +660,16 @@ const Map<String, int> kBudget = {
   //    the app's key hand-back land nothing on a card whose folder had never
   //    been created, with the card's key already erased.
   //
-  // 16. `saveTextToPickedFile` in `remote/save_text.dart` unable to write
-  //    what the user asked to save - the Device logs page's log, and since
-  //    #594 the CLI's session too, through the one site. The toast says it
-  //    failed; the line says why (permission, disk, picker).
-  //
-  // 17. `DeviceLogsPage._checkStarted`: a `log` command the device never
+  // 16. `DeviceLogsPage._checkStarted`: a `log` command the device never
   //    answered, so the log the user asked for did not start. Once per start.
   //
-  // 18. `_recoverReader`'s crack in `recover_controller.dart`: more than one
+  // 17. `_recoverReader`'s crack in `recover_controller.dart`: more than one
   //    key fits a pair of reader attempts, so none is reported. Not a
   //    failure, and to the user the same as no key - but the only record of a
   //    key the reader surely used and the run never gave. At most once per
   //    crack, naming the sector key (#577).
   //
-  // 19-26. Key Dictionaries, each an operation that did not do what was asked;
+  // 18-25. Key Dictionaries, each an operation that did not do what was asked;
   //    the line carries the exception the page's sentence cannot:
   //
   //    * `KeyDictsPage._list` unable to list the folders the dictionaries
@@ -680,16 +702,21 @@ const Map<String, int> kBudget = {
   //    the reload taking in the recovery tools' copy - and two otherwise; saves
   //    are coalesced to one per burst of edits.
   //
-  // 27. `_CliPageState._pasteFromClipboard`: the clipboard could not be read,
-  //    so nothing was pasted. Once per paste the user asked for (#594).
-  //
-  // The key sheet's paste moved to `components` with the hex input (#679).
-  'pages/tools': 27,
+  // The key sheet's paste moved to `components` with the hex input (#679), and
+  // the command line's paste and save with `readClipboardText` and
+  // `saveToPickedFile` (#224).
+  'pages/tools': 25,
   'pages/flibler': 0,
   // The second and third are `InstallFilePage`, when the Flipper did not say
   // which app folders it has, and when it did not say whether the app is there
   // already. The page offers another try and gives no reason. Once per try.
-  'pages/apps': 3,
+  //
+  // The fourth is `DeviceSource._settleCopies` stopped by the disk while it
+  // moved the saved copies of apps to the folders the apps are in. The scan
+  // goes on and downloads what is missing there, so nothing is shown, and an
+  // app can have two copies until the next one. At most once per scan or
+  // install (#807).
+  'pages/apps': 4,
   // `FirmwareInstaller` when the Flipper refuses to stage the update it was
   // sent, naming the reason the firmware gave. The sentence the user is shown
   // covers several reasons at once, so the exact one is kept here and on the
@@ -697,8 +724,12 @@ const Map<String, int> kBudget = {
   // for the Flipper's own storage; a feed package the Flipper refuses is
   // raised as an error instead. Nothing was flashed, and the exception
   // carries no stack. Once per install (#617).
-  'pages/devices': 1,
-  'components': 6,
+  //
+  // The second is the same installer when the user disconnected the Flipper
+  // while it was being installed on. The install did not finish, and it is
+  // their own doing, so it is not the error it was. Once per install (#752).
+  'pages/devices': 2,
+  'components': 8,
 };
 
 const String kAdr = 'docs/adr/0013-observability-with-sentry.md';

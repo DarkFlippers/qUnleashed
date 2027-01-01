@@ -1,6 +1,7 @@
 // The plumbing every native feature in this app needs: loading a bundled
 // library, looking a symbol up in it, spawning the isolate the call blocks in,
-// and the shared memory a running engine reports through.
+// and - from `native_progress.dart` - the shared memory a running engine reports
+// through.
 //
 // Outside any feature folder on purpose. It lived in `pages/tools/mifare/` for
 // as long as MIFARE key recovery was the only caller, and then SubGHz seed
@@ -12,6 +13,8 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'logging.dart';
+
+export 'native_progress.dart';
 
 /// Opens a bundled qUnleashed native FFI library by its base name (without the
 /// `lib` prefix / platform extension).
@@ -56,7 +59,7 @@ DynamicLibrary openNativeLibrary(String base) {
 /// broken.
 ///
 /// It has happened: the Apple builds shipped without these symbols at all. See
-/// the note on `QUNLEASHED_EXPORT` in `lib/modules/cpp/mfkey32/nested_bridge.c`.
+/// the note in `lib/modules/cpp/qunleashed_export.h`.
 /// Takes the lookup as a callback rather than the symbol name because
 /// `lookupFunction` will not accept a type variable for its native signature -
 /// the analyzer requires both types to be written out at the call site.
@@ -65,6 +68,36 @@ F lookupNativeFunction<F extends Function>(F Function() lookup) {
     return lookup();
   } on ArgumentError catch (e) {
     throw NativeEngineUnavailable(e);
+  }
+}
+
+/// Raises [NativeEngineUnavailable] unless [library] was built from the C
+/// structs this app mirrors by hand.
+///
+/// [sizes] has, for each struct that crosses, the function that exports its size
+/// and the bytes the Dart mirror expects. Nothing else notices a library from
+/// another build: on Windows [openNativeLibrary] falls back to the system search
+/// path, and one from there is read at the wrong offsets with no error at all -
+/// Stop does nothing, or a wrong word is handed out as the answer.
+///
+/// Asked in release too, before the engine is given a pointer. The same
+/// exception as a library that is missing or too old to export a size: either
+/// way this build cannot use it, and every caller already says so.
+void requireNativeSizes(DynamicLibrary library, Map<String, int> sizes) {
+  final wrong = [
+    for (final MapEntry(key: symbol, value: mirrored) in sizes.entries)
+      if (lookupNativeFunction(
+            () => library.lookupFunction<Uint32 Function(), int Function()>(
+              symbol,
+            ),
+          )()
+          case final native when native != mirrored)
+        '$symbol says $native bytes, the Dart mirror has $mirrored',
+  ];
+  if (wrong.isNotEmpty) {
+    throw NativeEngineUnavailable(
+      StateError('built from other structs: ${wrong.join('; ')}'),
+    );
   }
 }
 
@@ -95,10 +128,11 @@ DynamicLibrary openFaaccrackNativeLibrary() =>
 DynamicLibrary openUlcbruteNativeLibrary() =>
     openNativeLibrary('qunleashed_ulcbrute');
 
-/// A bundled native library, or a symbol in it, could not be loaded.
+/// A bundled native library could not be loaded, lacks a symbol, or was built
+/// from other structs ([requireNativeSizes]).
 ///
-/// Distinct from a failure while running an engine: this one means the build is
-/// missing a component, and nothing the user does will help.
+/// Distinct from a failure while running an engine: either way this build cannot
+/// use it, and nothing the user does will help.
 class NativeEngineUnavailable implements Exception {
   const NativeEngineUnavailable(this.cause);
 
@@ -108,78 +142,7 @@ class NativeEngineUnavailable implements Exception {
   String toString() => 'NativeEngineUnavailable: $cause';
 }
 
-/// The window a running native engine reports through, and the way to stop one.
-///
-/// Why it is polled shared memory and not an FFI callback, and why the C fields
-/// are `volatile` and not `_Atomic`, is in
-/// `lib/modules/cpp/hardnested/qunleashed_hn_progress.h`, which both headers
-/// treat as the canonical account. What matters on this side: the caller
-/// allocates it, **zeroed** - both headers state that as a requirement, not a
-/// courtesy, which is why every call site uses `calloc` - hands over the
-/// address, and reads it on a timer while the engine blocks in another isolate.
-///
-/// One Dart declaration for two C structs that stay separate.
-/// `qunleashed_hn_progress` is the first three words; `struct
-/// faaccrack_progress` is all four, and this mirror is deliberately the longer
-/// of the two. Under hardnested the fourth word is slack the engine *cannot*
-/// reach - it only ever holds a pointer to the three words its own header
-/// declares - so the extra four bytes are allocated and never touched. Under
-/// faaccrack all four are live in the ABI, and the bridge's exported
-/// `qunleashed_faaccrack_progress_size` is checked against `sizeOf` before any
-/// result is read, in release.
-///
-/// So adding a field here is free for hardnested and an ABI change for
-/// faaccrack. `docs/adr/0015-hand-written-ffi-bindings.md` is the decision and
-/// the alternatives; `test/native_struct_mirror_test.dart` and
-/// `test/native_progress_layout_test.dart` are what hold it.
-///
-/// The per-field notes below say what is *shared*. Where the two engines differ
-/// the difference is called out, because `faaccrack.h` is explicit that these
-/// semantics must not be carried across.
-final class NativeProgress extends Struct {
-  /// Engine -> caller. Completion in thousandths, 0..1000. What it is a
-  /// fraction *of* differs - faaccrack's is the seed space handed out,
-  /// hardnested's the brute-force phase only - and neither publishes a figure
-  /// before [started]. Each header says what its own covers.
-  @Uint32()
-  external int permille;
-
-  /// Caller -> engine. Set non-zero to ask it to stop; neither engine clears
-  /// it, so a channel reused after a stop refuses the next search.
-  ///
-  /// Neither stops instantly, and the two are not comparable. faaccrack reads
-  /// it once per claimed chunk, which is milliseconds. hardnested reads it per
-  /// block *once inside the brute force* and not at all during the phases
-  /// before it - table decompression, nonce ingestion, candidate generation -
-  /// so a stop during one of those waits it out. That has already reached a
-  /// user as a button that greyed out while the attack carried on.
-  @Uint32()
-  external int abort;
-
-  /// Engine -> caller. Latches once the engine begins publishing, so a caller
-  /// can tell "nothing has begun" from "zero percent of something that has".
-  /// Not a liveness signal, and not the same moment on both: faaccrack sets it
-  /// before the workers launch, hardnested when a percentage is first
-  /// published - which is after those long early phases.
-  @Uint32()
-  external int started;
-
-  /// Engine -> caller. Workers that actually started, which may be fewer than
-  /// the count asked for.
-  ///
-  /// Zero means no count has been published, on either engine: hardnested never
-  /// publishes one, and faaccrack publishes at least 1 once the sweep begins -
-  /// it sweeps on the calling thread if no worker could be created. So zero is
-  /// never "zero workers are sweeping", and nothing here has to know which
-  /// engine filled the struct.
-  ///
-  /// No Dart caller reads it yet. It is declared because it is what makes this
-  /// mirror the 16 bytes faaccrack's ABI requires.
-  @Uint32()
-  external int threadsStarted;
-}
-
-/// The one place a native engine's isolate is spawned.
+/// The one place the app spawns a native engine's isolate.
 ///
 /// Here rather than at each recoverer because the hazard is not obvious and has
 /// already shipped once. A Dart closure captures the *context of the scope it is

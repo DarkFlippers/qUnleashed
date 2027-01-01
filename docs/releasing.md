@@ -19,9 +19,10 @@ terminal open.
    is there to make you look at it. What CI also does is refuse a build whose
    version is wrong (below).
 3. **The build number is a counter and means nothing else:**
-   `100000 + commits on main × 10 + slot`, where the slot is `0` for a dev
+   `110000 + commits on main × 10 + slot`, where the slot is `0` for a dev
    build and the run attempt for a release. It carries all the ordering,
-   because every dev build in a cycle shares one version name.
+   because every dev build in a cycle shares one version name. Every file of a
+   build has the same one, on GitHub and on Google Play.
 4. **Three channels.** `dev` is every push to `main`; `release` is a tag you
    cut; `local` is anybody's own `flutter run`. The channel comes from the
    trigger, never from the tag's prefix.
@@ -30,20 +31,23 @@ A build says which of these it is in two places. The Tools screen reads
 `qUnleashed for Android v0.16.0-dev (108170 · abc1234)`, and tapping it copies
 the line; a release shows no suffix. And every event it reports to Sentry
 carries the same identity as its release name and `environment`, with the
-submodule commits as the `flipperlib` and `dartufbt` tags.
+submodule commits as the `flipperlib` and `dartufbt` tags. The `version` tag is
+the bare `0.16.0` for the release and all its dev builds, so that a chart can
+group by it.
 
 That second place used to be a copied log, opening with
 `qUnleashed 0.16.0-dev · 108170 · abc1234` and the submodule commits under it.
 ADR 0013 §1 removed the log and its Copy button, so the Tools screen is the
-only thing a user can read an identity off now - which is also why the tags
-matter: they are how a submodule revision reaches a bug report at all.
+only thing a user can read an identity off now - which is also why those two
+tags matter: they are how a submodule revision reaches a bug report at all.
 
 ## What happens without you
 
 **Every push to `main` builds all five platforms and replaces one rolling
 prerelease tagged `dev`.** One tag, one link to bookmark, no history — the
 assets are overwritten each time. A push notification goes to the `app_dev`
-topic.
+topic, and Google Play's closed track gets the same build - see
+[Google Play](#google-play).
 
 You do nothing for this. Three things worth knowing:
 
@@ -69,7 +73,8 @@ Four steps. The version is the only decision.
 1. **Decide the version** and make sure `pubspec.yaml` already holds it. If the
    cycle has been running toward `0.16.0` and that is what you are releasing,
    there is nothing to do. If you want a patch instead, change it to `0.16.1`
-   and push that commit to `main` first.
+   and push that commit to `main` first, and rename the cycle's milestone to
+   match — see [Milestones](#milestones).
 2. **Create the release in GitHub** with the tag set to the bare version —
    `0.16.0`. **No `dev-` prefix** (see the refusals below). A `v` prefix or any
    other letter prefix is accepted.
@@ -88,7 +93,8 @@ Four steps. The version is the only decision.
    changelog *before* tagging: it is the release body, and no check runs on a
    tag push — `ci.yml` triggers on a push to `main` and on pull requests only.
    It also **closes the milestone named after the released version**, if one
-   is open — see [Milestones](#milestones).
+   is open — see [Milestones](#milestones) — and **sends the App Bundle to
+   Google Play** — see [Google Play](#google-play).
 4. **Open the next cycle immediately.** The release run opens a draft pull
    request that bumps `pubspec.yaml` and resets the changelog; set the version
    and merge it. This is not optional — see below.
@@ -207,11 +213,12 @@ including that what it writes satisfies `check_changelog.sh`.
 **One open milestone per cycle, named after its version, plus `Backlog`.**
 This repository's decision, taken on 2026-10-13 and modelled on
 unleashed-firmware's milestones as they stood then. Two jobs in
-`auto-release.yml` hold the ends of a cycle so nobody has to remember:
+`auto-release.yml` hold the ends of a cycle so nobody has to remember, both
+through `cycle_milestone.sh`:
 
 | | |
 |---|---|
-| `close-release-milestone` | On a release, closes the milestone whose title is the released version. No such milestone, or one already closed, leaves the run green and says so in an annotation — the binaries are published and this is bookkeeping. Open items left in it are **named** in a `::warning::` and in the step summary, and it closes anyway. And if what it closed held **nothing at all**, it says so and lists what is still open: an empty milestone for the released version means the work is filed under another name — see the retarget below. |
+| `close-release-milestone` | On a release, closes the milestone whose title is the released version. No such milestone, or one already closed, leaves the run green and says so in an annotation — the binaries are published and this is bookkeeping. It closes with open items left in it too, and then **names** them in a `::warning::` and in the step summary. And if what it closed held **nothing at all**, and the warning below has not named the old milestone already, it says so and lists what is still open: an empty milestone for the released version means the work is filed under another name — see the change of version below. |
 | `ensure-cycle-milestone` | On every dev build that publishes, creates a milestone titled after the version in `pubspec.yaml`, with no description, unless one of that name already exists. One that exists but is **closed** gets a `::warning::` rather than being recreated: the close was somebody's decision, and a cycle with no open milestone has nowhere to file its work. |
 
 **Why the second runs per dev build rather than on the cycle pull request.**
@@ -230,18 +237,27 @@ moment: roughly an hour, and longer if a platform build fails, since the job
 hangs off `publish`. (The cycle opener always edits `pubspec.yaml`, which
 `paths-ignore` does not cover, so that push does always build.)
 
-**Retargeting a version mid-cycle leaves two milestones**, and the release says
-so rather than fixing it. Step 1 above has you push `0.16.1` to `main` before
-tagging it; that push is a dev build, so it creates an empty `0.16.1`
-alongside the `0.16.0` the cycle's work is already in, and the release closes
-the empty one. Renaming the old milestone instead would mean guessing which
-open milestone is the cycle's, which is wrong the first time somebody opens one
-early for triage — so the job warns, names what is still open, and leaves the
-move to you: file the work under the released version, or close the old
-milestone by hand. A Crowdin sync that runs between the push and the tag
-files its pull request in the new milestone, which is then not empty, so the
-release's warning that it held nothing stays quiet: after a retarget, check
-where the cycle's work is yourself.
+**If you change the version mid-cycle, rename the milestone right away.**
+`0.17.3` became `0.18.0` and `0.19.1` became `0.20.0` like that. The push that
+changes `pubspec.yaml` is a dev build like any other. If the milestone has its
+new name by the time that build publishes, `ensure-cycle-milestone` finds it and
+does nothing. If not, it creates a second, empty one, and the cycle's work stays
+under the old name.
+
+Both jobs **warn about an open milestone with a lower version than the one they
+published**. It has two possible causes, which look the same to the jobs, so
+nothing is renamed for you:
+
+- **The cycle changed its version.** Move what is already in the new milestone
+  to the old one - a Crowdin sync files its pull request there - delete the new
+  one, and give the old one its name. Close it if the release is already out.
+- **The lower version was released** and its milestone was never closed. Close
+  it.
+
+They say nothing about a milestone with a higher version, because that is
+usually a later cycle's, opened early to plan it. So after *lowering* a version,
+check yourself where the cycle's work is: only the release can notice, by a new
+milestone that held nothing, and one Crowdin pull request in it hides that.
 
 Nothing scheduled sits in a closed milestone, and nothing unscheduled sits in a
 version's one: that is `Backlog`.
@@ -327,20 +343,26 @@ other shallow build. The script refuses rather than produce one.
 
 **Re-run it.** Re-running a release increments the run attempt, which is the
 slot in the build number, so the retry produces a number the stores have not
-already refused — `100031` becomes `100032`.
+already refused — `110031` becomes `110032`.
 
 Re-running `publish` alone is safe: it reuses the artifacts from the first
 attempt, and the version and number it quotes come from the build job's
 outputs rather than from a fresh derivation, so the release cannot describe a
 build nobody made. That is the cheap option when the failure was in publishing
-itself. On a **dev** build what the page then says depends on how far the first
-attempt got, and all three outcomes are fine:
+itself. It does not help when the job stopped on a missing or an unknown file:
+the artifacts are the same, so it stops again.
+
+On a **dev** build what the page then says depends on how far the first attempt
+got, and all three outcomes are fine:
 
 - It published. The first attempt retagged `dev` at this very commit, so the
   re-run baselines against itself and the list is replaced by "Nothing new:
-  this is a rebuild of the commit the previous dev build came from".
+  this is a rebuild of the commit the previous dev build came from". Google
+  Play, if the first attempt did not get that far, says only "Full list on
+  GitHub".
 - It failed between clearing the old prerelease and publishing. `dev` is gone,
-  so the re-run publishes the whole changelog under a `::notice::`.
+  so the re-run publishes the whole changelog under a `::warning::`. Google Play
+  then shows the first entries that fit, which may not include this build's.
 - It failed before clearing. `dev` still names the previous build, and the
   re-run produces the ordinary `## New in this build` list.
 
@@ -351,16 +373,139 @@ Re-run the **whole workflow** when the failure was in a build, or when you do
 not know which it was — the binaries then get the new slot as well as the
 release text.
 
+`google-play` can be re-run alone too: it sends the bundle the first attempt
+built, and nothing reaches Google Play until its last call succeeds. GitHub also
+re-runs it after `publish`. If it then goes red because the number has already
+been used, that build is on Google Play and there is nothing to fix. Re-running
+the whole workflow of a release after a successful upload sends it again under
+the new number, so testers get one more update.
+
 A dev build is the opposite: re-running one produces the same number on
 purpose. It is disposable, and the fix for wanting a fresh one is another
-commit.
+commit. Google Play refuses a number it already has, so re-running all of a dev
+build that was sent there ends red at `google-play`, with nothing to fix.
+
+## Google Play
+
+Every build that is published on GitHub is also sent to Google Play. The tracks
+are two lines at the top of `auto-release.yml`:
+
+| Line | What goes there | Now | Later |
+|---|---|---|---|
+| `PLAY_TRACK_DEV` | every dev build, as `0.20.1-dev (121160)` | `alpha` | `alpha` |
+| `PLAY_TRACK_RELEASE` | releases, as `0.20.1` | `alpha` | `production` |
+
+They take the API's names, not Play Console's: `alpha` is the closed testing
+track called Alpha, `beta` is **open** testing, `production` is everyone. A
+name that does not exist fails the job, and the error lists the ones that do.
+
+"What's new" there is taken from the GitHub page of the same build, in the 500
+characters Google allows: for a dev build what is new since the previous one,
+and for a release the main changes with "Full list on GitHub" under them. A dev
+build with no new entry, or only ones about other platforms, says "Small
+internal changes. Full list on GitHub". It does not say that nothing changed,
+because code can change without an entry. What did not fit, or is not about
+Android, is listed in the log of the `publish` job. To change the text of one
+release, edit it in Play Console.
+
+Google can review an upload before testers get it, and with managed publishing
+on, somebody then has to publish it in Play Console. A new upload cancels a
+review that is still running and sends its own build instead, so on a busy day
+testers may only get the last one.
+
+**While both lines say the same track, tag a release after the dev build of its
+commit is done, and before the next push.** Google refuses a number lower than
+the track already has. A dev build that comes second is harmless: its run goes
+red and testers have the release. A release that comes second does not get to
+Google Play at all.
+
+The reasons for all of it are in [ADR 0020](adr/0020-google-play-from-ci.md).
+
+### Setting it up, once
+
+There is no key and no GitHub secret: Google is told to trust this repository's
+own runs. Until this is done dev builds skip Google Play, and a release goes red
+at the `google-play` job.
+
+**1. Google Cloud.** Any project will do, the Firebase one included. As its
+owner, open [Cloud Shell](https://shell.cloud.google.com), put the project's id
+in the first line and run:
+
+```bash
+PROJECT=your-project-id
+gcloud config set project "$PROJECT"
+gcloud services enable androidpublisher.googleapis.com iam.googleapis.com \
+  iamcredentials.googleapis.com sts.googleapis.com cloudresourcemanager.googleapis.com
+
+# The account that uploads. It gets no role in the project and no key.
+gcloud iam service-accounts create play-upload --display-name="qUnleashed Google Play upload"
+
+# Trust GitHub for pushes to main and for pushed tags, of this repository only.
+# The number is DarkFlippers/qUnleashed's id, which nobody can take over by
+# taking the name.
+gcloud iam workload-identity-pools create github --location=global --display-name="GitHub Actions"
+gcloud iam workload-identity-pools providers create-oidc qunleashed \
+  --location=global --workload-identity-pool=github \
+  --issuer-uri="https://token.actions.githubusercontent.com" \
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id" \
+  --attribute-condition="assertion.repository_id == '1223564890' && assertion.event_name == 'push' && (assertion.ref == 'refs/heads/main' || assertion.ref_type == 'tag')"
+
+# Let those runs use the account.
+NUMBER="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')"
+gcloud iam service-accounts add-iam-policy-binding "play-upload@$PROJECT.iam.gserviceaccount.com" \
+  --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/$NUMBER/locations/global/workloadIdentityPools/github/attribute.repository_id/1223564890"
+
+echo "PLAY_SERVICE_ACCOUNT = play-upload@$PROJECT.iam.gserviceaccount.com"
+echo "PLAY_WORKLOAD_IDENTITY_PROVIDER = projects/$NUMBER/locations/global/workloadIdentityPools/github/providers/qunleashed"
+```
+
+**2. Play Console**, as the owner or an admin: Users and permissions → Invite
+new users → the `play-upload@…` address. Under **App permissions** add
+qUnleashed and tick only **Release apps to testing tracks**. Nothing under
+Account permissions. If the upload answers with a permission error, add **View
+app information (read-only)**: Google's help does not say whether the first one
+includes it.
+
+**3. GitHub**: Settings → Secrets and variables → Actions → **Variables**, and
+add the two lines the script printed. They are not secrets.
+
+The next push to `main` that builds is the first real run. To try it without
+one, choose **Re-run all jobs** on the last `main` run, unless that build has
+already been sent. If the upload fails, the GitHub release is not affected: fix
+the setup and choose **Re-run failed jobs**.
+
+### The signing key, before open testing or production
+
+A phone can move between the GitHub APK and Google Play only if both are signed
+with the same key. The GitHub one's certificate is, as SHA-256:
+
+```
+A7:03:93:80:39:47:E7:9A:87:0B:8D:E1:47:40:1E:45:8C:B4:D4:F1:04:6B:25:39:6B:AF:E4:73:C2:E7:8A:EE
+```
+
+Compare it with **App signing key certificate** on Play Console's Play app
+signing page. If it is different, Google made a key of its own, and everybody
+who changes source has to uninstall first. It can be replaced with ours only
+**before the app is released to open testing or production**
+([Google's help](https://support.google.com/googleplay/android-developer/answer/9842756)).
+
+### Moving to production
+
+1. In Play Console, give the service account **Release to production, exclude
+   devices, and use Play App Signing** for qUnleashed.
+2. Set `PLAY_TRACK_RELEASE: production` in a pull request. A release uses the
+   workflow as it is in the tagged commit, so merge it before tagging.
+3. Decide in the same pull request whether everybody gets a release at once, and
+   what a dev build does while Google reviews a release - ADR 0020,
+   Consequences.
 
 ## Building locally with the things CI has
 
-CI passes a set of `--dart-define`s from its own secrets — the map key, the
-build server — plus the build identity `derive_version.sh` derives. A local
-build gets none of them unless you say so, which is usually right:
-`flutter run` works without any of it.
+CI passes a set of defines from its own secrets — the map key, the build
+server — plus the build identity `derive_version.sh` derives, in a JSON file it
+writes outside the workspace. A local build gets none of them unless you say so,
+which is usually right: `flutter run` works without any of it.
 
 When you do want them, copy the template and fill in what you need:
 
@@ -370,17 +515,16 @@ flutter run --dart-define-from-file=dart-defines.local.json
 ```
 
 `dart-defines.local.json` is gitignored; the `.example.` file beside it is not,
-so never put a real value in the template. It is one of five gitignored
-local-config files a fresh clone needs, and the only one that fails silently;
-#284 is giving all five one document and a stub script.
+so never put a real value in the template. [`local-config.md`](local-config.md)
+lists the other local files a clone lacks.
 
 | Key | What it is | Where it comes from |
 |---|---|---|
 | `QU_CHANNEL` | `local`, and leave it that way | — |
 | `QU_SENTRY_DSN` | the project errors are reported to | Sentry → Project → Settings → Client Keys (DSN), and the `SENTRY_DSN` repo secret |
 | `QU_CARTO_KEY` | basemap tiles | the `QU_CARTO_KEY` repo secret |
-| `QU_BUILD_SERVER_KEY` | the Flibler build server | its repo secret |
-| `QU_BUILD_SERVER_URL` | only to point at a different server; it has a public default | — |
+| `QU_BUILD_SERVER_KEY` | the Flibler build server | the `QU_BUILD_SERVER_KEY` repo secret |
+| `QU_BUILD_SERVER_URL` | only to point at a different server; leave it empty for the public one | in CI, the `QU_BUILD_SERVER_URL` repo secret |
 | `QLOG`, `QLOG_LEVEL` | make a build talk | see `LogService` |
 
 **The DSN is public, and the auth token is not.** A DSN identifies a project
@@ -414,12 +558,13 @@ to be able to build.
 **The DSN's secret is `SENTRY_DSN`, and the define it becomes is
 `QU_SENTRY_DSN`.** The two spellings are not a typo: the secret is named for
 Sentry, beside `SENTRY_AUTH_TOKEN`, and the define is named for this app,
-beside `QU_CARTO_KEY`. The three `Derive the build identity` steps map one to
+beside `QU_CARTO_KEY`. The four `Derive the build identity` steps map one to
 the other. Nothing reads `secrets.QU_SENTRY_DSN` — a build wired to that name
 compiles with the define empty, publishes green, and reports nothing, which is
 what happened on the first push to `main` after ADR 0013 merged. The script
 now says `::warning::No DSN` on a `dev` or `release` build rather than
-omitting the define in silence. `SENTRY_ORG` and `SENTRY_PROJECT` exist as
+omitting the define in silence, and says the same of the map key and the build
+server key. `SENTRY_ORG` and `SENTRY_PROJECT` exist as
 secrets but are read by nothing — `pubspec.yaml`'s `sentry:` block supplies
 both to `sentry_dart_plugin`.
 
@@ -558,14 +703,22 @@ development pod is its own dynamic framework and answers for itself - which is
 why `qunleashed_hardnested` ships one of its own, through `resource_bundles` in
 its podspec.
 
-So two of the app's three entries are **conservative**: the uses behind them are
-real, but they are in binaries the app's manifest does not formally answer for,
-and no Apple text promises it covers them.
+Plugins are different since #283. Swift Package Manager links every plugin that
+ships a Swift package into the app's own executable, so for those this manifest
+is the formal answer, and their own manifests ship beside it as resource
+bundles. Of the plugins, only `irondash_engine_context` and
+`super_native_extensions` are still frameworks of their own on iOS;
+flipperlib's iOS pod compiles nothing.
+
+So one of the app's three entries is **conservative**, and one is in part: the
+uses behind them are real, but they are in `Flutter.framework`, a binary the
+app's manifest does not formally answer for, and no Apple text promises it
+covers them.
 
 | Category | Reason | Why |
 |---|---|---|
-| `UserDefaults` | `CA92.1` | `flutter_foreground_task` and `universal_ble` both reach `UserDefaults.standard` and ship no declaration of their own. Conservative, and the only one of the three with a named cause this project can watch. `CA92.1` and not `1C8F.1`, which is for an App Group: this app has no entitlements file at all. |
-| `SystemBootTime` | `35F9.1` | The engine declares `35F9.1` itself, and `sentry_flutter` wraps a Cocoa SDK with its own manifest; this entry is conservative cover for both. The call this repository owns is `lib/modules/cpp/hardnested/util_posix.c`, and it is declared **in the pod's manifest**, not this one, because that is the framework it lands in. |
+| `UserDefaults` | `CA92.1` | `flutter_foreground_task` and `universal_ble` both reach `UserDefaults.standard` and ship no declaration of their own. Both are in the app's executable since #283, so this entry is their formal answer rather than cover, and the only one of the three with a named cause this project can watch. `CA92.1` and not `1C8F.1`, which is for an App Group: this app has no entitlements file at all. |
+| `SystemBootTime` | `35F9.1` | The engine declares `35F9.1` itself, and this entry is conservative cover for it. Sentry's Cocoa SDK ships its own manifest, but since #283 its code is in the app's executable - the `Sentry.framework` beside it is a stub that carries only that manifest - so for Sentry this entry is the formal answer. The call this repository owns is `lib/modules/cpp/hardnested/util_posix.c`, and it is declared **in the pod's manifest**, not this one, because that is the framework it lands in. |
 | `FileTimestamp` | `C617.1` | Every first-party `File.stat()` and `lastModified()` read goes through `dart:io`, so the symbol is in `Flutter.framework` - which declares this category itself, with `0A2A.1` and `C617.1`. Declared here as well, conservatively. `C617.1` covers metadata of files in the app container; `DDA9.1` was rejected because it forbids sending anything derived off-device, which a log line cannot promise. `0A2A.1` is not available to an app - Apple allows it only to third-party SDKs, which is how the engine declares it and this app may not. |
 
 **What is actually guarded, and why that is the half worth guarding.**
@@ -591,8 +744,8 @@ flipperlib's position, and stops being true the day it gains native iOS code -
 and `Package.swift` is read as the build manifest it is rather than as product
 code.
 
-**One category is used and declared nowhere, and it is not ours to declare.**
-`device_info_plus` 11.5.0 reads `NSFileSystemSize` and `NSFileSystemFreeSize`
+**One category is used and declared nowhere.**
+`device_info_plus` 13.3.0 reads `NSFileSystemSize` and `NSFileSystemFreeSize`
 unconditionally in `FPPDeviceInfoPlusPlugin.m`, and ships a manifest whose
 `NSPrivacyAccessedAPITypes` is an empty array. That call **is** reached on iOS:
 `lib/modules/extensions/super_native_extensions/lib/src/drag_interaction/long_press_handler.dart`
@@ -604,14 +757,13 @@ sibling call in `super_context_menu` is guarded with
 like.
 
 No disk-space reason is declared here, because none of Apple's four describes
-fetching a number and discarding it, and the symbol is in
-`device_info_plus.framework` rather than the app's binary. Three ways out, in
-the order they are worth trying: guard that call in our fork of
+fetching a number and discarding it. Since #283 the symbol is in the app's
+executable rather than `device_info_plus.framework`, so the declaration is
+arguably this manifest's to make. Two ways out, in the order they are worth
+trying: guard that call in our fork of
 `super_native_extensions` (a pull request there plus a submodule bump here);
-`device_info_plus` 13, which the `win32` 6 chain will bring, may declare it;
-failing both, declaring `85F4.1` or `E174.1` is a statement whoever submits has
-to be willing to make. If Apple's scanner attributes the symbol to the app, the
-first upload names it.
+failing that, declaring `85F4.1` or `E174.1` is a statement whoever submits has
+to be willing to make. Version 13.3.0 still declares nothing. The first upload is where Apple would name it.
 
 `file_picker` 8.3.7 ships an empty manifest too, and has no required reason API
 call to declare, so it is not in the same position.
@@ -622,7 +774,7 @@ Honest list, so nobody waits for something that is not coming.
 
 | | |
 |---|---|
-| Store uploads | Nothing uploads to TestFlight or the Play internal track. The ADR is shaped for it; the jobs do not exist. |
+| TestFlight | Nothing uploads to it. ADR 0014 is shaped for it; the job does not exist. Google Play [has one](#google-play). |
 | The *decision* in the version bump after a release | `open-next-cycle` proposes a minor bump and opens the pull request; which digit moves is still a person's call (fact 2). |
 | Release commits in the submodules | Each Sentry release gets the app's commits automatically. [ADR 0013](adr/0013-observability-with-sentry.md) §3 wants flipperlib's and dartufbt's too, so a suspect commit can be found in a submodule; they go as event tags today, not as release commits. |
 | winget | [ADR 0018](adr/0018-windows-installer-and-app-updates.md) §7: the first submission to `microsoft/winget-pkgs` is a manual pull request, and the `komac update` step that follows each stable release needs a classic token with `public_repo` and a fork of `winget-pkgs`. Neither exists yet. |
@@ -634,14 +786,19 @@ Honest list, so nobody waits for something that is not coming.
 |---|---|
 | `.github/scripts/derive_version.sh` | The one place a trigger becomes a build identity: version, number, channel, three commits. Everything above is this script. |
 | `.github/scripts/derive_version_test.sh` | Its tests. Run it directly; it needs no Flutter. |
+| `.github/scripts/pubspec_version.sh` | The one reader of pubspec's version line, for every script and workflow that needs it. `windows.ps1` cannot run it and repeats the rule. Its tests are beside it. |
+| `.github/scripts/build/common.sh` | What the four bash build scripts share: the version their files are named after, which Flutter they run, and how they run it. A local build with neither version variable set takes pubspec's; `FLUTTER_BIN` picks a Flutter that is not the one on `PATH`. `build_common_test.sh` is its test, and starts the build scripts up to their first call to Flutter. |
 | `.github/scripts/check_changelog.sh` | The changelog's shape, including that its version line agrees with pubspec. Its tests are beside it. |
 | `docs/changelog-rules.md` | What goes in the changelog and in what shape - the rules `check_changelog.sh` enforces, and the judgement it cannot. |
 | `.github/scripts/open_next_cycle.sh` | The pubspec bump and changelog reset the release-day pull request carries. Its tests are beside it. |
-| `.github/scripts/check_linux_abi.sh` | The Linux runtime floor, checked after every Linux build. `--print-floor` states it. Its tests are beside it. |
+| `.github/scripts/cycle_milestone.sh` | The cycle's milestone: created on a dev build, closed on a release. Its tests are beside it. |
+| `.github/scripts/check_linux_abi.sh` | The Linux runtime floor, checked after every Linux build. `--print-floor` states it. It also holds the checks `build/linux.sh` calls on the debug information Sentry gets and on the stripped copy it packages. Its tests are beside it. |
 | `.github/scripts/build/linux_package.sh` | The Linux downloads: a .deb, an .rpm, an Arch package and an AppImage per architecture, built from the stripped bundle with a pinned nfpm and AppImage runtime. It opens each package again, compares the bundle inside with the one built and runs `check_linux_abi.sh` over it. `linux_package_test.sh` is its test; [ADR 0019](adr/0019-linux-packages.md) is the decision. |
 | `linux/packaging/` | What the packages add around the bundle: the `.desktop` file that gives the window its icon, the AppStream metainfo, the udev rule for the USB serial port and DFU mode, the nfpm config and the AppImage's `AppRun`. |
+| `.github/scripts/check_release_assets.sh` | The files a release publishes, by name, all but `SHA256SUMS`. The publish job stops when one is missing or when `dist/` holds another, and publishes all of `dist/` once it passes - so a download that is added, renamed or dropped changes this list. Its tests are beside it. |
 | `.github/scripts/release_body.sh` | What a release page says: the whole changelog for a release, what is new since the previous dev build for a dev one. Its tests are beside it. |
-| `.github/workflows/auto-release.yml` | The triggers, the five builds, the publish job, the rolling prerelease, the cycle opener and the two milestone jobs. |
+| `.github/scripts/play_whats_new.py` | What Google Play shows under "What's new": the entries on the release page that fit and are about Android. Its tests are beside it. |
+| `.github/workflows/auto-release.yml` | The triggers, the five builds, the publish job, the rolling prerelease, the Google Play upload, the cycle opener and the two milestone jobs. |
 | `lib/services/build_identity.dart` | How the app reads what was compiled in, and formats it for a person. |
 | `windows/packaging/qunleashed.iss` | The Windows installer. Its `AppId` must never change - [ADR 0018](adr/0018-windows-installer-and-app-updates.md) says why. `windows.ps1` compiles it into the one Windows download, beside the app, and fails without `ISCC` on any machine. The release job then installs and uninstalls that download (`windows_smoke_test.ps1`) before anything is uploaded. |
 | `windows/packaging/launcher.cs` | The one Windows download's own code: started with a `/` switch it runs the setup inside it with the same switches, started with `--update` it unpacks the app into a folder it removes afterwards and runs it - the in-app update's window - and otherwise it unpacks the app and runs it. Winget and the smoke test rely on the first, the in-app update on the second - [ADR 0018](adr/0018-windows-installer-and-app-updates.md) §5 and §9. `windows_launcher_test.ps1` tests the second and the third over a stand-in for the app, on every pull request and in the release job before the build. |

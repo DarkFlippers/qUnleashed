@@ -121,9 +121,9 @@ String resourceName(String key) {
 /// `en` is the default `values/`, and everything else carries a qualifier:
 /// `values-ru`, `values-pt-rBR`, `values-b+es+419`.
 ///
-/// Bare language wherever the ARB name is bare, which is both what
-/// `crowdin.yml` already decided for the filename - the main variant of every
-/// family keeps the bare code - and what Android's guidance asks for:
+/// Bare language wherever the ARB name is bare, which is both how Crowdin
+/// names the file - by a code with no country in it - and what Android's
+/// guidance asks for:
 /// resources belong under the most widely spoken parent dialect so that
 /// resolution is direct rather than a walk over a region-pinned directory's
 /// siblings.

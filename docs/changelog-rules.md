@@ -78,6 +78,11 @@ the guard reads line by line and cannot see a continuation.
   guard refuses any other spelling of two, such as `(by @a | and @b)`.
 - **Areas may carry a hyphen, a dot, a plus or a space** - `Sub-GHz:`,
   `Pixel Draw:` - but must start with a letter.
+- **Say which platform it is for, when it is one.** Google Play's "What's new"
+  leaves out an entry whose area names Windows, macOS, Linux, iOS or a
+  computer, and one whose title does - unless that title, or the area, also
+  names Android or a phone. It has 500 characters for all of them, so a short
+  title is more likely to be there.
 - **The version line** is `- Version: <major.minor.patch>`, first under
   `## Main changes`, and agrees with `pubspec.yaml`. It is not yours to change:
   the release-day pull request moves both together - see

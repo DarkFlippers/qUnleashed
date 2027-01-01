@@ -538,14 +538,11 @@ class LogService {
   /// and a message naming one cause for every fault do not - the last being
   /// worse than silence, because the reader stops looking.
   ///
-  /// It is not yet used that way. Most of the calls to this sit inside a catch
-  /// block, and whether each is commentary or the last word on a failure turns
-  /// on what its caller does next — a judgement per site, not a sweep. #103
-  /// holds that triage, and test/log_level_budget_test.dart holds a per-area
-  /// budget so it cannot grow unnoticed meanwhile. One of these inside a
-  /// catch with no comment saying why is a site nobody has ruled on rather
-  /// than one ruled to be commentary; where the ruling was made, it is
-  /// written next to the call.
+  /// Whether a call to this inside a catch block or an error callback is
+  /// commentary or the last word on a failure turns on what its caller does
+  /// next — a judgement per site, not a sweep. #103 was that triage, and it is
+  /// done: test/log_level_budget_test.dart holds what is left per area, with
+  /// the reason, so it cannot grow unnoticed.
   ///
   /// There is one catch-all, and it is not this: see [caught]. Commentary
   /// stays here.

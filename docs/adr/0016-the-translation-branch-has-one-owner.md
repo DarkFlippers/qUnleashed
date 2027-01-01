@@ -1,6 +1,8 @@
 # 0016. The translation branch has one owner, and the locale is settled in the export
 
-Status: Accepted (2026-10-15).
+Status: Accepted (2026-10-15). Corrected (2026-12-26): `languages_mapping` never
+decided a filename. The [last section](#correction-crowdin-names-the-files) has
+what does; the decision stands.
 
 **Crowdin's export is normalised before it is committed, not after.** A Custom
 Post-Export Processor app rewrites `@@locale` to agree with the filename
@@ -78,3 +80,34 @@ where it can be reviewed and pasted back.
 What would reverse this: losing access to the app's settings, or a second
 hyphenated language it mishandles in a way the snippet cannot express. Either
 means moving to owning the download.
+
+## Correction: Crowdin names the files
+
+This record says `crowdin.yml`'s `languages_mapping` decides the filename. It
+never did. The Crowdin CLI reads that key inside a `files` entry only, and ours
+stood at the top level, where it is skipped without a word. Spanish arrived as
+`app_es.arb` because `es` is Crowdin's own two-letter code for it.
+
+The table is gone rather than moved (#42). Where the CLI does read it, it
+renames what Crowdin has already named, and that is too late twice. Two
+languages with one code are one file by then. And the app above has written
+`@@locale` from the old name, so gen-l10n refuses the new one.
+
+**So Crowdin's two-letter code names the file, and the limit is one variant of a
+language.** The code has no country in it. That is right for a main variant:
+`pt-BR` is `pt` and `zh-CN` is `zh`, with nothing to set up. A second variant
+gets the same code, and the CLI keeps one of the two without an error.
+`.github/scripts/check_translation_languages.py` stops the sync before that.
+Nothing stops a second variant enabled on its own: `zh-TW` without `zh-CN` is
+`app_zh.arb`, and a phone set to Simplified Chinese gets it.
+
+`%osx_locale%` has a different value for every language Crowdin has, and was
+tried. It names `pt-BR` `pt_BR` and `zh-CN` `zh-Hans`, and gen-l10n wants a bare
+`pt` and `zh`, so a table in `crowdin.yml` comes back, with a copy of it in the
+post-export app.
+
+The limit is the app's as well: `QLocaleController` saves the chosen language
+without its country. Once it can hold two variants, try the project's own
+Language Mapping (Project Settings > Languages) first. The CLI expects Crowdin
+to have named the files by it, so the app above should see the right name. That
+has not been tried on the real project, and the check does not read it.

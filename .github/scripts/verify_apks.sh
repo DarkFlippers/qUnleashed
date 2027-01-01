@@ -76,7 +76,7 @@ MIN_SNAPSHOT_BYTES=1048576
 # One case this refuses that it arguably should not: a build with
 # `-Pshrink=false`, where R8 never runs, so there is nothing to deobfuscate and
 # no UUID to carry. Nothing in CI passes it - `derive_version.sh` puts only
-# `--build-name`, `--build-number` and the dart-defines into
+# `--build-name`, `--build-number` and the path to the dart-defines into
 # `QUNLEASHED_FLUTTER_BUILD_ARGS` - so it takes a person running `android.sh`
 # by hand. Said here rather than taught to the code, which would give a
 # `dist`-only script a second input for one hypothetical.
@@ -101,7 +101,7 @@ fault() {
 shopt -s nullglob
 # `_android.aab` has no second underscore, which is what keeps the bundle out
 # of every `*_android_*` glob in this repository - including the one beside it
-# here, the release-asset upload and `action-gh-release`'s file list.
+# here and the release-asset upload.
 artifacts=("$dir"/$ANDROID_APK_GLOB "$dir"/$ANDROID_BUNDLE_GLOB)
 if (( ${#artifacts[@]} == 0 )); then
   echo "::error::No Android artifacts found in $dir." >&2

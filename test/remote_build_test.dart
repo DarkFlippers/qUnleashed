@@ -114,6 +114,13 @@ class _FakeBuildServer {
 }
 
 void main() {
+  // Every other service here is given an address of its own. This runs with no
+  // define at all; the empty one of the local defines template is guarded in
+  // local_defines_test.dart.
+  test('a build that is given no server address has the public one', () {
+    expect(kRemoteBuildServerUrl, startsWith('https://'));
+  });
+
   test('signature matches the server reference vector', () {
     final sign = RemoteBuildService.sign(
       secret: 'test-secret',

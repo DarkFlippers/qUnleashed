@@ -146,11 +146,7 @@ class FlipperMockupHero extends StatelessWidget {
           'build_date',
         ]) ??
         _entryValue(infoEntries, context.l10n.infoBuildDate);
-    final uid = DeviceInfoReader.str(deviceInfo, const [
-      'hardware_uid',
-      'hardware.uid',
-      'uid',
-    ]);
+    final uid = DeviceInfoReader.hardwareUid(deviceInfo);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,

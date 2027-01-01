@@ -105,33 +105,39 @@ void main() {
     });
   });
 
-  test('a raster image falls over to the mirror when the original fails', () async {
-    original.status = 503;
-    final url = 'http://127.0.0.1:${original.port}/app/icon.png';
+  test(
+    'a raster image falls over to the mirror when the original fails',
+    () async {
+      original.status = 503;
+      final url = 'http://127.0.0.1:${original.port}/app/icon.png';
 
-    final info = await _load(AppHttpImage(url));
+      final info = await _load(AppHttpImage(url));
 
-    expect(info.image.width, 1);
-    expect(info.image.height, 1);
-    expect(original.requests, 1);
-    expect(mirror.requests, 1);
-    expect(router.prefersMirror('127.0.0.1'), isTrue);
-    info.dispose();
-  });
+      expect(info.image.width, 1);
+      expect(info.image.height, 1);
+      expect(original.requests, 1);
+      expect(mirror.requests, 1);
+      expect(router.prefersMirror('127.0.0.1'), isTrue);
+      info.dispose();
+    },
+  );
 
-  test('a 404 from the original is an image error, not a mirror request', () async {
-    original
-      ..status = 404
-      ..body = utf8.encode('missing');
-    final url = 'http://127.0.0.1:${original.port}/app/missing.png';
+  test(
+    'a 404 from the original is an image error, not a mirror request',
+    () async {
+      original
+        ..status = 404
+        ..body = utf8.encode('missing');
+      final url = 'http://127.0.0.1:${original.port}/app/missing.png';
 
-    await expectLater(
-      _load(AppHttpImage(url)),
-      throwsA(
-        isA<AppHttpException>().having((e) => e.statusCode, 'status', 404),
-      ),
-    );
-    expect(original.requests, 1);
-    expect(mirror.requests, 0);
-  });
+      await expectLater(
+        _load(AppHttpImage(url)),
+        throwsA(
+          isA<AppHttpException>().having((e) => e.statusCode, 'status', 404),
+        ),
+      );
+      expect(original.requests, 1);
+      expect(mirror.requests, 0);
+    },
+  );
 }

@@ -659,9 +659,7 @@ class _Title extends StatelessWidget {
   Widget build(BuildContext context) => Text(
     text,
     textAlign: textAlign,
-    style: TextStyle(
-      fontFamily: kPixelFontFamily,
-      fontFamilyFallback: kPixelFontFallback,
+    style: kPixelTextStyle.copyWith(
       color: context.appColors.dialogText,
       fontSize: _size,
       height: _height,
@@ -723,12 +721,7 @@ class _NoticeButton extends StatelessWidget {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: const TextStyle(
-            fontFamily: kPixelFontFamily,
-            fontFamilyFallback: kPixelFontFallback,
-            fontSize: 20,
-            height: 1,
-          ),
+          textStyle: kPixelTextStyle.copyWith(fontSize: 20, height: 1),
         ),
         // A longer word in another language shrinks rather than wrapping in
         // one of two buttons that have to stay the same size.

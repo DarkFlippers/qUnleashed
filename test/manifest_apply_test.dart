@@ -143,7 +143,7 @@ void main() {
     // A name in the text with no animation behind it is someone else's
     // library, or a folder that has been deleted. It cannot join a pack that
     // has nothing to upload for it.
-    test('is counted only where the animation exists here', () {
+    test('is counted apart where the animation is not here', () {
       manager.seedItems([item('A')]);
 
       final result = manager.applyManifest(
@@ -151,10 +151,11 @@ void main() {
       );
 
       expect(result.applied, 1);
+      expect(result.unknown, 1);
     });
   });
 
-  group('text that names nothing', () {
+  group('text that names nothing here', () {
     // Distinct from "nothing was selected": a manifest with no blocks at all
     // is a paste that went wrong, and clearing the pack over it would lose
     // the user's selection to a mistake.
@@ -165,6 +166,19 @@ void main() {
 
       expect(result.applied, 0);
       expect(entryOf('A').selected, isTrue);
+    });
+
+    test('leaves the pack alone when it names only other animations', () {
+      manager.seedItems([item('A', selected: true, weight: 3)]);
+
+      final result = manager.applyManifest(
+        manifestOf([ManifestEntry(name: 'Gone')]),
+      );
+
+      expect(result.applied, 0);
+      expect(result.unknown, 1);
+      expect(entryOf('A').selected, isTrue);
+      expect(entryOf('A').weight, 3);
     });
 
     test('still reports a paragraph that named no animation', () {
@@ -227,6 +241,7 @@ void main() {
       final result = manager.applyManifest(manager.manifestText());
 
       expect(result.applied, 2);
+      expect(result.unknown, 0);
       expect(result.nameless, 0);
       expect(entryOf('A').selected, isTrue);
       expect(entryOf('A').weight, 3);

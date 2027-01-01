@@ -5,28 +5,30 @@ import '../../../../services/localization/l10n.dart';
 import 'dart:io' as io;
 import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../components/icon.dart';
 import '../../../../components/navigation.dart';
 import '../../../../theme/theme.dart';
 import '../../../../components/notification.dart';
+import '../../../../components/save_file.dart';
 import '../../editor/open.dart';
+import '../../home_widget/widget_key_prompt.dart';
 import '../../../../components/archive/models/pin.dart';
 import '../../map/page.dart';
 import '../controller.dart';
 import '../../emulate/page.dart';
 import '../../browser/page.dart';
 import '../../browser/share_remote_file.dart';
-import '../../../../components/archive/category.dart';
 import '../../../../components/archive/models/key.dart';
 import '../../../../services/home_widget/service.dart';
 import '../../../../services/location/scope.dart';
+import '../../../../services/guarded.dart';
 import '../../../../services/storage/picker_memory.dart';
 import '../../widgets/actions_sheet.dart';
 import '../../../devices/device_scope.dart';
 import '../failure_toast.dart';
+import '../key_bytes.dart';
 
 /// Builds the archive-specific action set for an [ArchiveKey] and presents it
 /// through the shared [ActionsSheet], so the file manager and the category
@@ -145,12 +147,15 @@ class KeyActionsSheet {
     }
     if (!k.isDeleted &&
         HomeWidgetService.instance.supported &&
-        k.launchMethod == LaunchMethod.rpc) {
+        WidgetKey.canSend(k)) {
       actions.add(
         ActionItem(
           icon: Icons.add_to_home_screen,
           label: context.l10n.homeWidgetPin,
-          onTap: () => _pinToHomeScreen(context, k),
+          onTap: () => guarded(
+            '[Archive] pinning a widget',
+            () => _pinToHomeScreen(context, controller, k),
+          ),
         ),
       );
     }
@@ -213,7 +218,10 @@ class KeyActionsSheet {
         ActionItem(
           icon: Icons.download_outlined,
           label: context.l10n.fmDownload,
-          onTap: () => _download(context, controller, k),
+          onTap: () => guarded(
+            '[Archive] saving a copy',
+            () => _download(context, controller, k),
+          ),
         ),
       );
     }
@@ -222,7 +230,10 @@ class KeyActionsSheet {
         ActionItem(
           icon: shareIcon,
           label: shareLabel,
-          onTap: () => shareLocalFile(context, k.localPath!),
+          onTap: () => guarded(
+            '[Archive] sharing a file',
+            () => shareLocalFile(context, k.localPath!),
+          ),
         ),
       );
     } else if (k.onDevice && connected) {
@@ -230,7 +241,10 @@ class KeyActionsSheet {
         ActionItem(
           icon: shareIcon,
           label: shareLabel,
-          onTap: () => _shareFromDevice(context, controller, k),
+          onTap: () => guarded(
+            '[Archive] sharing a file',
+            () => _shareFromDevice(context, controller, k),
+          ),
         ),
       );
     }
@@ -316,11 +330,12 @@ class KeyActionsSheet {
 
   static Future<void> _pinToHomeScreen(
     BuildContext context,
+    ArchiveController controller,
     ArchiveKey k,
   ) async {
-    final shown = await HomeWidgetService.instance.pin(
-      WidgetKey.fromArchiveKey(k),
-    );
+    final key = await askForWidgetKey(context, controller, k);
+    if (key == null) return;
+    final shown = await HomeWidgetService.instance.pin(key);
     if (shown || !context.mounted) return;
     context.showNotification(
       context.l10n.homeWidgetPinUnsupported,
@@ -333,34 +348,8 @@ class KeyActionsSheet {
     ArchiveController controller,
     ArchiveKey k,
   ) async {
-    List<int>? bytes;
-    // Only the reason of a read that actually ran. The branch below is
-    // skipped for a key that is not on the device or with no link, and the
-    // controller's field would then still hold whatever the *previous*
-    // action failed with - a stale excuse on a fresh message is worse than
-    // no excuse at all. #110.
-    String? reason;
-    final localPath = k.localPath;
-    if (localPath != null && localPath.isNotEmpty) {
-      final file = io.File(localPath);
-      if (await file.exists()) bytes = await file.readAsBytes();
-    }
-    if (bytes == null && k.onDevice && controller.isConnected) {
-      bytes = await controller.readKeyBytes(k);
-      reason = controller.lastFailure;
-    }
-    if (!context.mounted) return;
-    if (bytes == null) {
-      context.showNotification(
-        withArchiveReason(
-          context,
-          context.l10n.archiveCouldNotRead(k.fileName),
-          reason,
-        ),
-        type: QNotificationType.error,
-      );
-      return;
-    }
+    final bytes = await readKeyOrSay(context, controller, k);
+    if (bytes == null || !context.mounted) return;
     unawaited(
       openRoute(
         context,
@@ -455,22 +444,7 @@ class KeyActionsSheet {
     ArchiveController controller,
     ArchiveKey k,
   ) async {
-    List<int>? bytes;
-    // Only the reason of a read that actually ran. The branch below is
-    // skipped for a key that is not on the device or with no link, and the
-    // controller's field would then still hold whatever the *previous*
-    // action failed with - a stale excuse on a fresh message is worse than
-    // no excuse at all. #110.
-    String? reason;
-    final localPath = k.localPath;
-    if (localPath != null && localPath.isNotEmpty) {
-      final file = io.File(localPath);
-      if (await file.exists()) bytes = await file.readAsBytes();
-    }
-    if (bytes == null && k.onDevice && controller.isConnected) {
-      bytes = await controller.readKeyBytes(k);
-      reason = controller.lastFailure;
-    }
+    final (:bytes, :reason) = await readKeyCopy(controller, k);
     if (!context.mounted) return;
     if (bytes == null) {
       context.showNotification(
@@ -480,38 +454,14 @@ class KeyActionsSheet {
       return;
     }
 
-    final title = context.l10n.archiveSaveOne(k.fileName);
-    final start = await pickerStart(PickerPlace.disk);
-    if (!context.mounted) return;
-    Uri? savedTo;
-    try {
-      savedTo = await FilePicker.saveFile(
-        dialogTitle: title,
-        fileName: k.fileName,
-        bytes: Uint8List.fromList(bytes),
-        initialDirectory: start,
-      );
-    } catch (e) {
-      if (context.mounted) {
-        context.showNotification(
-          context.l10n.archiveSaveUnsupported,
-          type: QNotificationType.error,
-        );
-      }
-      return;
-    }
-    // `saveFile` answers a `Uri` since 13.0.0, where it was a path. Only a
-    // `file:` one names something `dart:io` can open - Android hands back a
-    // `content:` URI, which is also the platform that has already written the
-    // bytes itself.
-    if (savedTo == null || savedTo.scheme != 'file') return;
-    final savedPath = savedTo.toFilePath();
-    await rememberPickedFile(PickerPlace.disk, savedPath);
-    final isDesktop =
-        io.Platform.isWindows || io.Platform.isLinux || io.Platform.isMacOS;
-    if (isDesktop) {
-      await io.File(savedPath).writeAsBytes(bytes, flush: true);
-    }
+    await saveToPickedFile(
+      context,
+      bytes: Uint8List.fromList(bytes),
+      fileName: k.fileName,
+      dialogTitle: context.l10n.archiveSaveOne(k.fileName),
+      failedMessage: context.l10n.editorSaveFailed,
+      logTag: '[Archive]',
+    );
   }
 
   static void _openInFileManager(BuildContext context, ArchiveKey k) {

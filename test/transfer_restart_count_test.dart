@@ -3,15 +3,11 @@
 // `autoReconnect` is on and `client/api/storage.dart` restarts a write from
 // offset 0 when the link drops and the session is restored — **exactly once**,
 // because the firmware opens the file with CREATE_ALWAYS so a restart from
-// zero is safe. `onProgress` is driven from `offset / total`, so the restart
-// shows as progress falling back. That is the only signal on the app's side:
-// the restart happens inside the library and is not announced through the
-// callback.
+// zero is safe. It says so through `onRestart`.
 //
-// Which makes the count worth a test rather than a comment, because the
-// heuristic is about somebody else's code. This drives the real
-// `storageWriteChunked` through a fake that drops the link mid-stream, so the
-// restart is the library's own rather than a simulation of it.
+// This drives the real `storageWriteChunked` through a fake that drops the link
+// mid-stream, so the restart is the library's own rather than a simulation of
+// it.
 import 'package:flipperlib/flipperlib.dart' hide File;
 // Not exported by the package root, and storageWriteChunked reads it off the
 // client to size its frames, so a fake has to answer it by name. Prefixed
@@ -149,6 +145,18 @@ void main() {
     await Sentry.close();
 
     expect(sent, hasLength(1));
+    expect(sent.single.data['restarts'], 1);
+  });
+
+  // The count used to be read off progress falling back, and here there is
+  // none.
+  test('and one that came before the first frame', () async {
+    client.dropAfterFrames = 0;
+
+    await write(8192);
+    await Sentry.close();
+
+    expect(client.attempts, 2);
     expect(sent.single.data['restarts'], 1);
   });
 
