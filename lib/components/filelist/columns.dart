@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import '../../services/localization/l10n.dart';
 import '../format.dart';
 import '../archive/category.dart';
@@ -204,6 +206,19 @@ String columnValue(ArchiveCol col, ArchiveKey k) {
   }
 }
 
+/// The room a column needs for [label]: its capitals, a cell's padding and the
+/// sort arrow, with some to spare.
+///
+/// A column is never narrower, whatever it would take at most for its content.
+/// A cap picked for the English cut the last letter off the Croatian
+/// "Izmijenjeno" and the Russian "Сигналы". #740.
+double headerLabelWidth(String label) =>
+    label.runes.fold(28, (width, letter) => width + _letterWidth(letter));
+
+/// Korean and Chinese characters fill a square of the font size, and a capital
+/// of any other language takes about two thirds of it.
+double _letterWidth(int letter) => letter >= 0x2E80 ? 10.6 : 6.6;
+
 double _requiredWidth(ArchiveCol col, List<ArchiveKey> keys) {
   final mono = col.sortKey == 'uid' || col.sortKey == 'data';
   final charW = mono ? 6.9 : 7.2;
@@ -212,9 +227,7 @@ double _requiredWidth(ArchiveCol col, List<ArchiveKey> keys) {
     final w = (columnValue(col, k).length + 1) * charW;
     if (w > contentW) contentW = w;
   }
-  final labelW = col.label.length * 6.6 + 20;
-  final needed = (contentW > labelW ? contentW : labelW) + 8;
-  return needed < col.width ? needed : col.width;
+  return max(headerLabelWidth(col.label), min(contentW + 8, col.width));
 }
 
 List<SizedColumn> visibleColumns(

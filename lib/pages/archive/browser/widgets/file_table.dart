@@ -97,13 +97,19 @@ class _HeaderCell extends StatelessWidget {
     Widget cell = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          col.label.toUpperCase(),
-          style: TextStyle(
-            color: active ? colors.textSecondary : colors.textMuted,
-            fontSize: 10,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.6,
+        // Flexible, or the label overflows its column at a large text size.
+        Flexible(
+          child: Text(
+            context.l10n.capitals(col.label),
+            style: TextStyle(
+              color: active ? colors.textSecondary : colors.textMuted,
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.6,
+            ),
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
           ),
         ),
         if (active) ...[

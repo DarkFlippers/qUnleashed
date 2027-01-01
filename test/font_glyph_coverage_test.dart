@@ -60,6 +60,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/pixel_font.dart';
+import 'package:qunleashed/services/localization/capitals.dart';
 
 import 'source_files.dart';
 
@@ -79,14 +80,14 @@ const String kSourcePath = 'font/src/born2b-sporty-v3.pixelfont';
 ///
 /// Han alone is 20,992 codepoints; nobody is drawing those on a six by nine
 /// grid. No ARB file uses any of these today. A script leaves the list by being
-/// drawn, or by getting a font of its own as Korean did, and the list only ever
-/// shrinks.
+/// drawn, or by getting a font of its own as Korean did.
 const List<(int, int, String)> kFallbackAllowed = [
   (0x3000, 0x303F, 'CJK punctuation'),
   (0x3040, 0x30FF, 'kana'),
   (0x3400, 0x4DBF, 'Han extension A'),
   (0x4E00, 0x9FFF, 'Han'),
   (0xF900, 0xFAFF, 'Han compatibility'),
+  (0xFF00, 0xFFEF, 'full-width punctuation, which Chinese uses'),
   (0x0590, 0x05FF, 'Hebrew'),
   (0x0600, 0x06FF, 'Arabic'),
   (0x0900, 0x097F, 'Devanagari'),
@@ -112,6 +113,7 @@ const Map<String, String> kMustBeDrawn = {
   'Macedonian and Bulgarian': 'ЀѐЍѝ',
   'Romanian': 'ȘșȚț',
   'German': 'ẞ',
+  'Turkish': 'İıŞşĞğ',
   'punctuation': '–—…•→−✓“”‘’ʼ„‚№\u2011',
 };
 
@@ -290,6 +292,11 @@ void main() {
     );
   });
 
+  // No translation has one yet: the first Chinese string with a comma would.
+  test('Chinese punctuation is left to the platform', () {
+    expect('，。：；？！（）「」、'.runes.where((c) => !_fallbackAllowed(c)), isEmpty);
+  });
+
   test('every translated string is printable in the button font', () {
     final arbFiles = Directory('translations')
         .listSync()
@@ -315,9 +322,10 @@ void main() {
           jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
       for (final MapEntry(key: key, value: value) in strings.entries) {
         if (key.startsWith('@') || value is! String) continue;
-        // The firmware button renders `state.label.toUpperCase()`, so the
-        // uppercase form is as much a rendered string as the stored one.
-        for (final character in '$value${value.toUpperCase()}'.runes) {
+        // The firmware button renders its label in capitals, so they are as
+        // much a rendered string as the stored one.
+        final capitals = capitalsIn('${strings['@@locale']}', value);
+        for (final character in '$value$capitals'.runes) {
           if (_isWhitespaceOrControl(character)) continue;
           if (_fallbackAllowed(character)) continue;
           examined.add(character);

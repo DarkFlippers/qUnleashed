@@ -5,13 +5,16 @@ import 'package:qunleashed/components/archive/category.dart';
 import 'package:qunleashed/components/filelist/columns.dart';
 import 'package:qunleashed/components/filelist/table.dart';
 import 'package:qunleashed/pages/apps/manager/widgets/apps_table.dart';
+import 'package:qunleashed/pages/archive/browser/columns.dart';
+import 'package:qunleashed/pages/archive/browser/widgets/file_table.dart';
+import 'package:qunleashed/services/localization/gen/l10n_generated.dart';
 import 'package:qunleashed/theme/theme.dart';
 
 import 'pump_fresh.dart';
 
 /// That a column header fits the row it is given.
 ///
-/// `appsTableColumns` hands out fixed widths, and one of them - 74 for the
+/// `appsTableColumns` handed out fixed widths, and one of them - 74 for the
 /// version column - was smaller than the label it has to hold: "VERSION"
 /// renders at 74.2, so the header overflowed its row by 8.2 pixels at *every*
 /// window width. Debug paints the striped bar over it; release clips the last
@@ -121,5 +124,68 @@ void main() {
         }
       });
     }
+  });
+
+  // #740. The labels are translated, and the widths were picked for English.
+  group('every locale', () {
+    final tables = <String, List<SizedColumn> Function(double)>{
+      'apps': appsTableColumns,
+      'deleted': (width) => layoutColumns(deletedColumns(), width, const []),
+      for (final category in ArchiveCategory.values)
+        category.name: (width) => visibleColumns(category, width, const []),
+    };
+
+    for (final locale in L10n.supportedLocales) {
+      testWidgets('in ${locale.languageCode}', (tester) async {
+        await speak(locale);
+        for (final MapEntry(key: table, value: columns) in tables.entries) {
+          for (final width in widths) {
+            final cols = columns(width);
+            expect(
+              await render(tester, cols, width),
+              isNull,
+              reason: '$table at $width',
+            );
+            // By a real face's letter, not this font's, which is half as wide
+            // again. The first column takes what the others leave.
+            for (final c in cols.skip(1)) {
+              expect(
+                c.width,
+                greaterThanOrEqualTo(c.col.label.length * 6.6 + 20),
+                reason: '"${c.col.label}" in $table at $width',
+              );
+            }
+          }
+        }
+      });
+
+      testWidgets('the file manager in ${locale.languageCode}', (tester) async {
+        await speak(locale);
+        for (final width in widths) {
+          for (final scale in const [1.0, 2.0]) {
+            final cols = layoutFileColumns(fileColumns(), width, const []);
+            await pumpFresh(
+              tester,
+              window: Size(width, 400),
+              textScale: scale,
+              home: Scaffold(
+                body: FileColumnHeader(
+                  cols: cols,
+                  sortKey: 'name',
+                  sortAsc: true,
+                  onSort: (_) {},
+                ),
+              ),
+            );
+            expect(tester.takeException(), isNull, reason: '$width at $scale');
+          }
+        }
+      });
+    }
+  });
+
+  // No translation is Chinese yet, and its characters are wider than a letter.
+  test('a Chinese label has room for its characters', () {
+    expect(headerLabelWidth('修改时间'), greaterThan(4 * 10.6 + 20));
   });
 }

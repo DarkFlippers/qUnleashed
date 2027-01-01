@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'controller.dart';
 import 'gen/l10n_generated.dart';
 
+export 'capitals.dart' show L10nCapitals;
 export 'gen/l10n_generated.dart' show L10n;
 
 /// Strings for the locale the app currently runs in, for code that has a

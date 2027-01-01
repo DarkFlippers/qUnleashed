@@ -2,6 +2,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/archive/map/data/settings.dart';
 import 'package:qunleashed/pages/option/pages/map.dart';
+import 'package:qunleashed/services/localization/gen/l10n_generated.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'pump_fresh.dart';
@@ -29,32 +30,34 @@ void main() {
   });
   tearDown(MapSettings.instance.reset);
 
-  testWidgets('a long tile URL is drawn whole, wherever it is shown', (
-    tester,
-  ) async {
-    await pumpFresh(
-      tester,
-      window: const Size(360, 2000),
-      home: const MapSettingsPage(),
-    );
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
+  for (final locale in L10n.supportedLocales) {
+    testWidgets('a long tile URL is drawn whole, wherever it is shown, '
+        'in ${locale.languageCode}', (tester) async {
+      await pumpFresh(
+        tester,
+        window: const Size(360, 2000),
+        locale: locale,
+        home: const MapSettingsPage(),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
 
-    final shown = find.text(url);
-    // Under the custom provider, and as the template's row. Two, so that the
-    // assertions below cannot pass on a page that showed neither.
-    expect(shown, findsNWidgets(2));
-    for (final paragraph in tester.renderObjectList<RenderParagraph>(shown)) {
-      expect(paragraph.didExceedMaxLines, isFalse);
-      // More than one line: the URL is far wider than a 360 phone, so a
-      // paragraph on one line would be one that clipped it some other way.
-      final lines = paragraph
-          .getBoxesForSelection(
-            const TextSelection(baseOffset: 0, extentOffset: url.length),
-          )
-          .map((box) => box.top)
-          .toSet();
-      expect(lines.length, greaterThan(1));
-    }
-  });
+      final shown = find.text(url);
+      // Under the custom provider, and as the template's row. Two, so that the
+      // assertions below cannot pass on a page that showed neither.
+      expect(shown, findsNWidgets(2));
+      for (final paragraph in tester.renderObjectList<RenderParagraph>(shown)) {
+        expect(paragraph.didExceedMaxLines, isFalse);
+        // More than one line: the URL is far wider than a 360 phone, so a
+        // paragraph on one line would be one that clipped it some other way.
+        final lines = paragraph
+            .getBoxesForSelection(
+              const TextSelection(baseOffset: 0, extentOffset: url.length),
+            )
+            .map((box) => box.top)
+            .toSet();
+        expect(lines.length, greaterThan(1));
+      }
+    });
+  }
 }

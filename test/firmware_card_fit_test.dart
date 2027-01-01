@@ -41,8 +41,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/devices/controllers/device.dart';
 import 'package:qunleashed/pages/devices/widgets/firmware_card.dart';
 import 'package:qunleashed/services/connection/link_service.dart';
+import 'package:qunleashed/services/localization/l10n.dart';
 
 import 'firmware_fixture.dart';
+import 'pump_fresh.dart';
 import 'view_size.dart';
 
 /// The two firmwares the app ships, by the name a slide renders.
@@ -185,6 +187,24 @@ void main() {
           expect(await render(tester, width: width, scale: scale), isNull);
         });
       }
+    }
+  });
+
+  group('the card fits in every locale', () {
+    for (final locale in L10n.supportedLocales) {
+      testWidgets('in ${locale.languageCode}', (tester) async {
+        await speak(locale);
+        for (final width in _widths) {
+          for (final scale in _scales) {
+            expect(
+              await render(tester, width: width, scale: scale),
+              isNull,
+              reason: 'at $width and a scaler of $scale',
+            );
+          }
+        }
+        expect(find.text(l10n.firmwareUpdateTitle), findsOneWidget);
+      });
     }
   });
 

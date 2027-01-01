@@ -384,7 +384,7 @@ class _InstallFilePageState extends State<InstallFilePage> {
       ),
       const SizedBox(height: 12),
       ProgressButton(
-        text: button.toUpperCase(),
+        text: context.l10n.capitals(button),
         color: colors.accent,
         onPressed: onPressed,
       ),

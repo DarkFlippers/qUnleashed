@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../icon.dart';
+import '../../services/localization/l10n.dart';
 import '../../theme/theme.dart';
 import '../archive/category.dart';
 import '../archive/models/key.dart';
@@ -87,17 +88,13 @@ class _HeaderCell extends StatelessWidget {
           ? MainAxisAlignment.end
           : MainAxisAlignment.start,
       children: [
-        // Shrinks rather than overflows. A label is a translated string and a
-        // column width is a number somebody picked, so the two cannot be kept
-        // in step by hand: `appsTableColumns` gave the version column 74 while
-        // "VERSION" renders at 74.2, which overflowed the row by 8.2 pixels at
-        // every window width - striped in debug, silently clipped in release,
-        // and rendered by no test until one was written. The archive's own
-        // columns escaped it only because `_requiredWidth` sizes them from the
-        // label.
+        // Shrinks rather than overflows. A column has room for its label at
+        // the default text size, and a larger one makes the label wider but not
+        // the column. An overflow is striped in debug and silently clipped in
+        // release.
         Flexible(
           child: Text(
-            col.label.toUpperCase(),
+            context.l10n.capitals(col.label),
             style: textStyle,
             maxLines: 1,
             softWrap: false,

@@ -78,8 +78,8 @@ class AppText {
         for (final b in _samples) ...pairedTexts(l10n, a, b),
       ],
     };
-    _texts = _withCapitals({...constantTexts(l10n), ..._names});
-    _shapes = _withCapitals(shapesOf(numbered));
+    _texts = _withCapitals(l10n, {...constantTexts(l10n), ..._names});
+    _shapes = _withCapitals(l10n, shapesOf(numbered));
     _longest = _texts
         .followedBy(_shapes)
         .fold(0, (most, text) => text.length > most ? text.length : most);
@@ -98,8 +98,8 @@ class AppText {
 
   /// [texts] and each of them in capitals, as a table's head and a card's
   /// labels are.
-  static Set<String> _withCapitals(Set<String> texts) => {
+  static Set<String> _withCapitals(L10n l10n, Set<String> texts) => {
     ...texts,
-    for (final text in texts) text.toUpperCase(),
+    for (final text in texts) l10n.capitals(text),
   };
 }

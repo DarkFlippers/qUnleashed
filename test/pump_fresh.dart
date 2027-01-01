@@ -8,8 +8,10 @@
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/services/localization/controller.dart';
 import 'package:qunleashed/services/localization/gen/l10n_generated.dart';
 import 'package:qunleashed/theme/theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'view_size.dart';
 
@@ -72,4 +74,12 @@ Future<void> pumpFresh(
       home: home,
     ),
   );
+}
+
+/// Runs the app in [locale] until the test ends, for what reads the global
+/// `l10n` and for a tree with no delegates.
+Future<void> speak(Locale locale) async {
+  SharedPreferences.setMockInitialValues({});
+  addTearDown(() => QLocaleController.instance.setLocale(null));
+  await QLocaleController.instance.setLocale(locale);
 }
