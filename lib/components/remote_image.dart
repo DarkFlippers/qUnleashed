@@ -1,8 +1,9 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:io' as io;
-import 'dart:typed_data';
+import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -193,6 +194,87 @@ class _SafeNetworkSvgState extends State<SafeNetworkSvg> {
   }
 }
 
+/// Loads a raster image through [AppHttp], so its host is routed and failed
+/// over exactly like the JSON that pointed at it.
+///
+/// `Image.network` opens its own client straight to the URL's host and knows
+/// nothing about `ServerRouter`, which left catalog icons and screenshots on
+/// the blocked original while the catalog itself was served by its mirror.
+class AppHttpImage extends ImageProvider<AppHttpImage> {
+  const AppHttpImage(this.url, {this.scale = 1.0});
+
+  final String url;
+  final double scale;
+
+  @override
+  Future<AppHttpImage> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture<AppHttpImage>(this);
+
+  @override
+  ImageStreamCompleter loadImage(
+    AppHttpImage key,
+    ImageDecoderCallback decode,
+  ) {
+    final chunkEvents = StreamController<ImageChunkEvent>();
+    return MultiFrameImageStreamCompleter(
+      codec: _loadAsync(chunkEvents, decode),
+      chunkEvents: chunkEvents.stream,
+      scale: key.scale,
+      debugLabel: key.url,
+    );
+  }
+
+  Future<ui.Codec> _loadAsync(
+    StreamController<ImageChunkEvent> chunkEvents,
+    ImageDecoderCallback decode,
+  ) async {
+    try {
+      final uri = Uri.parse(url);
+      final bytes = await AppHttp.getBytes(
+        uri,
+        onProgress: (received, total) {
+          chunkEvents.add(
+            ImageChunkEvent(
+              cumulativeBytesLoaded: received,
+              expectedTotalBytes: total,
+            ),
+          );
+        },
+      );
+      if (bytes.isEmpty) {
+        throw Exception('empty image: $uri');
+      }
+      return await decode(await ui.ImmutableBuffer.fromUint8List(bytes));
+    } catch (_) {
+      scheduleMicrotask(() => PaintingBinding.instance.imageCache.evict(this));
+      rethrow;
+    } finally {
+      unawaited(
+        chunkEvents.close().catchError((Object error, StackTrace stack) {
+          FlutterError.reportError(
+            FlutterErrorDetails(
+              exception: error,
+              stack: stack,
+              library: 'qunleashed',
+              context: ErrorDescription('while closing chunk events for $url'),
+            ),
+          );
+        }),
+      );
+    }
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is AppHttpImage && other.url == url && other.scale == scale;
+
+  @override
+  int get hashCode => Object.hash(url, scale);
+
+  @override
+  String toString() => 'AppHttpImage("$url", scale: $scale)';
+}
+
 class FlipperRemoteImage extends StatelessWidget {
   const FlipperRemoteImage({
     super.key,
@@ -237,8 +319,8 @@ class FlipperRemoteImage extends StatelessWidget {
       );
     }
 
-    final image = Image.network(
-      url,
+    final image = Image(
+      image: AppHttpImage(url),
       fit: fit,
       filterQuality: pixelated ? FilterQuality.none : FilterQuality.medium,
       gaplessPlayback: true,

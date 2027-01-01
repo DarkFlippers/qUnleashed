@@ -15,6 +15,7 @@ import 'services/app_update/app_version.dart';
 import 'services/app_update/controller.dart';
 import 'services/build_identity.dart';
 import 'services/flipper_activity.dart';
+import 'services/http/app_http.dart';
 import 'services/windows_setup/controller.dart';
 import 'services/windows_setup/installed_copy.dart';
 import 'services/windows_setup/switches.dart';
@@ -33,6 +34,7 @@ import 'services/home_widget/service.dart';
 import 'services/home_widget/settings.dart';
 import 'services/incoming_file/service.dart';
 import 'services/logging.dart';
+import 'services/servers.dart';
 import 'services/telemetry/settings.dart';
 import 'services/telemetry/telemetry.dart';
 import 'theme/snow/settings.dart';
@@ -277,6 +279,7 @@ typedef AppCore = ({
   FlipperClient client,
   Telemetry telemetry,
   PermissionCenter permissions,
+  ServerSettings servers,
 });
 
 /// Entry point of the engine a home-screen widget starts while the app is not
@@ -321,6 +324,9 @@ Future<AppCore> _initCore() async {
   WidgetsFlutterBinding.ensureInitialized();
   registerAppRoutes();
   await LogService.initialize();
+  final servers = ServerSettings();
+  await servers.load();
+  AppHttp.serverRouter = ServerRouter(settings: servers);
   await QAppThemeController.instance.loadThemeMode();
   await QLocaleController.instance.loadLocale();
   await AssemblerController.instance.loadSettings();
@@ -349,7 +355,12 @@ Future<AppCore> _initCore() async {
   reportStoragePermissionTo(
     (outcome) => permissions.record(AppPermission.storage, outcome),
   );
-  final core = (client: client, telemetry: telemetry, permissions: permissions);
+  final core = (
+    client: client,
+    telemetry: telemetry,
+    permissions: permissions,
+    servers: servers,
+  );
   HomeWidgetService.instance.install(
     client: client,
     promote: () => _runApp(core),
@@ -426,6 +437,7 @@ Future<void> _runApp(AppCore core) async {
         rail: rail,
         snow: snow,
         incomingFiles: incomingFiles,
+        servers: core.servers,
       ),
     ),
   );

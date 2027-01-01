@@ -8,6 +8,7 @@ import '../pages/devices/controllers/device.dart';
 import '../pages/devices/device_scope.dart';
 import '../pages/option/app_update_scope.dart';
 import '../pages/option/diagnostics_scope.dart';
+import '../pages/option/server_scope.dart';
 import '../services/app_update/controller.dart';
 import '../services/guarded.dart';
 import '../services/incoming_file/service.dart';
@@ -16,6 +17,7 @@ import '../services/location/position_feed.dart';
 import '../services/location/scope.dart';
 import '../services/permissions/center.dart';
 import '../services/permissions/scope.dart';
+import '../services/servers.dart';
 import '../services/telemetry/settings.dart';
 import '../services/localization/l10n.dart';
 import '../theme/snow/scope.dart';
@@ -39,6 +41,7 @@ class QUnleashedApp extends StatefulWidget {
     this.rail,
     this.snow,
     this.incomingFiles,
+    required this.servers,
   });
 
   /// The one the composition root resolved. Everything below is given this
@@ -108,6 +111,11 @@ class QUnleashedApp extends StatefulWidget {
   /// [AppShell]. Null in a test that opens none.
   final IncomingFiles? incomingFiles;
 
+  /// The mirror-servers switch `_initCore` built, on its way to the Mirror
+  /// servers screen through [ServerScope]. The installed `ServerRouter` reads
+  /// the same object per request; this is the half that draws it.
+  final ServerSettings servers;
+
   @override
   State<QUnleashedApp> createState() => _QUnleashedAppState();
 }
@@ -168,12 +176,15 @@ class _QUnleashedAppState extends State<QUnleashedApp> {
             notifier: _device,
             child: DiagnosticsScope(
               notifier: widget.diagnostics,
-              child: PermissionScope(
-                notifier: widget.permissions,
-                child: PositionFeedScope(
-                  feed: widget.positions,
-                  child: _withScreenRecording(
-                    _withAppUpdate(_withSnow(child!)),
+              child: ServerScope(
+                notifier: widget.servers,
+                child: PermissionScope(
+                  notifier: widget.permissions,
+                  child: PositionFeedScope(
+                    feed: widget.positions,
+                    child: _withScreenRecording(
+                      _withAppUpdate(_withSnow(child!)),
+                    ),
                   ),
                 ),
               ),

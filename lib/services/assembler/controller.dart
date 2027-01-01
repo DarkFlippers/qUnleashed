@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../settings/persist.dart';
 
 import '../guarded.dart';
+import '../http/app_http.dart';
 import '../logging.dart';
 import '../prefs_reader.dart';
 import '../telemetry/traced.dart';
@@ -125,8 +126,11 @@ class AssemblerController extends ChangeNotifier {
       ? (_customIndexUrl.isEmpty ? null : _customIndexUrl)
       : _sdkSource.url;
 
-  UfbtInstaller get installer =>
-      _installer ??= UfbtInstaller(logger: _logger, paths: UfbtPaths.resolve());
+  UfbtInstaller get installer => _installer ??= UfbtInstaller(
+    logger: _logger,
+    paths: UfbtPaths.resolve(),
+    fetcher: UfbtFileFetcher(logger: _logger, get: AppHttp.get),
+  );
 
   /// Where [refreshStatus] reads the deployed state from.
   ///

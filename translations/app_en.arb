@@ -261,6 +261,31 @@
     "description": "Subtitle under the Diagnostics tile on the Settings screen. The screen holds the sharing switch and, on Android and iOS, the recording one."
   },
 
+  "settingsProxyTitle": "Connections",
+  "@settingsProxyTitle": {
+    "description": "Title of the proxy settings screen, and of its tile on the Settings screen."
+  },
+
+  "settingsProxySubtitle": "Mirrors, routing, and traffic",
+  "@settingsProxySubtitle": {
+    "description": "Subtitle under the proxy tile on the Settings screen."
+  },
+
+  "proxySwitchTitle": "Allow proxies",
+  "@proxySwitchTitle": {
+    "description": "Label of the switch that enables the built-in proxy servers."
+  },
+
+  "proxySwitchSubtitle": "Use mirror servers when the original does not answer",
+  "@proxySwitchSubtitle": {
+    "description": "Subtitle under the proxy switch, explaining when the app uses a proxy server."
+  },
+
+  "builtInProxiesTitle": "Built-in proxies",
+  "@builtInProxiesTitle": {
+    "description": "Heading over the graphic that shows the proxy servers hardcoded into the app."
+  },
+
   "diagnosticsShareTitle": "Share logs with developers",
   "@diagnosticsShareTitle": {
     "description": "Label of the switch that decides whether reports are sent to the developers. Off until the user has allowed it, here or in the window that asks at first launch. Phrased as what the user gets rather than as the name of a service, because the service is an implementation detail that may change."

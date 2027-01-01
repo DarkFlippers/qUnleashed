@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../logging.dart';
+import '../servers.dart';
 
 class AppHttpException implements Exception {
   AppHttpException(this.statusCode, this.url, [this.body]);
@@ -46,6 +47,44 @@ bool isNetworkFailure(Object e) =>
 
 const _gone = {io.HttpStatus.notFound, io.HttpStatus.gone};
 
+bool _needsMirrorStatus(int status) =>
+    status == 403 || status == 451 || (status >= 500 && status < 600);
+
+final class _Attempt {
+  _Attempt.response(io.HttpClientResponse this.response, this.uri)
+    : error = null;
+
+  _Attempt.error(this.error, this.uri) : response = null;
+
+  final io.HttpClientResponse? response;
+  final Object? error;
+  final Uri uri;
+
+  bool get failed => error != null || _needsMirrorStatus(response!.statusCode);
+
+  Future<void> discard() async {
+    final res = response;
+    if (res == null) return;
+    try {
+      await res.listen(null).cancel();
+    } catch (e) {
+      LogService.trace('[AppHttp] could not release $uri: $e');
+    }
+  }
+}
+
+/// Whether [e] says the host never answered, as opposed to answering or the
+/// app faulting on its own.
+///
+/// The connection half of [isNetworkFailure], without its status half: inside
+/// an exchange there is no status yet - a status *is* an answer - so only the
+/// connection's own failures count here. An [io.FileSystemException] is an
+/// [io.IOException] and is not one of these: a download that ran out of disk
+/// is no reason to ask another server for the same bytes.
+bool _unreached(Object e) =>
+    (e is io.IOException && e is! io.FileSystemException) ||
+    e is TimeoutException;
+
 /// One finished HTTP exchange, for whoever is recording them.
 ///
 /// A value rather than a span, because `AppHttp` must not import the Sentry
@@ -69,10 +108,7 @@ class HttpExchange {
 
   final String method;
 
-  /// The full URL. The **query is not** removed here: this object never leaves
-  /// the device, and the recorder scrubs what it sends. Doing it here would
-  /// take the query out of a value a future consumer might legitimately want
-  /// whole.
+  /// The URL actually requested.
   final Uri uri;
 
   final DateTime startedAt;
@@ -106,51 +142,46 @@ class AppHttp {
   /// Set by `lib/services/telemetry/` while reporting is on.
   static HttpExchangeSink? exchangeSink;
 
+  /// Which host a request goes to, set by `_initCore` from the server
+  /// settings.
+  ///
+  /// Null until something installs one, like [exchangeSink]: this file knows
+  /// there may be a chooser and nothing about who it is. Null means every URI
+  /// is fetched on its own host, which is what every existing test gets.
+  static ServerRouter? serverRouter;
+
   /// Runs [exchange] and reports what it did, once.
-  ///
-  /// Wrapped at the methods that own a **complete** exchange - request and
-  /// body - rather than at [get], which hands the response back with the body
-  /// unread. A span measuring only time-to-headers would read as a 40 ms
-  /// firmware download, which is worse than no span. [get] stays unobserved
-  /// and says so.
-  ///
-  /// [exchange] is handed a `noteStatus` because the status is on the
-  /// response, which only the body knows about; a success otherwise reports no
-  /// code at all. On a failure the status is taken from an
-  /// [AppHttpException] when that is what was thrown, since by then the
-  /// response has gone.
-  ///
-  /// Zero cost with no sink: no clock is read and no object is built, which
-  /// matters because this is also the shape every local build has.
   static Future<T> _observed<T>(
     String method,
     Uri uri,
-    Future<T> Function(void Function(int status) noteStatus) exchange,
+    Future<T> Function(
+      void Function(int status) noteStatus,
+      void Function(Uri uri) noteUri,
+    )
+    exchange,
   ) async {
     final sink = exchangeSink;
-    if (sink == null) return exchange(_ignoreStatus);
+    if (sink == null) return exchange(_ignoreStatus, _ignoreUri);
 
     final startedAt = DateTime.now();
     int? status;
+    var served = uri;
     final T ok;
     try {
-      final value = await exchange((s) => status = s);
-      // Reported **outside** the try, below. Inside it, a throw from the
-      // reporter would be caught here, re-reported as the exchange's own
-      // failure and rethrown - turning a successful request into an exception
-      // the caller never expected, which is the one thing `_report`'s own doc
-      // says must not happen.
+      final value = await exchange((s) => status = s, (u) => served = u);
       ok = value;
     } catch (e) {
       final code = e is AppHttpException ? e.statusCode : status;
-      _report(sink, method, uri, startedAt, code, e);
+      _report(sink, method, served, startedAt, code, e);
       rethrow;
     }
-    _report(sink, method, uri, startedAt, status, null);
+    _report(sink, method, served, startedAt, status, null);
     return ok;
   }
 
   static void _ignoreStatus(int status) {}
+
+  static void _ignoreUri(Uri uri) {}
 
   /// Hands one exchange to the sink without letting it cost the request.
   ///
@@ -202,6 +233,9 @@ class AppHttp {
   /// Shortened by tests, which cannot wait half a minute to watch a stall.
   static Duration headersDeadline = const Duration(seconds: 30);
 
+  /// Deadline for the first host tried before trying the other.
+  static Duration failoverDeadline = const Duration(seconds: 4);
+
   /// How long a response body may go without a byte before it is abandoned.
   ///
   /// Between chunks rather than in total, deliberately. Half the call sites
@@ -233,48 +267,143 @@ class AppHttp {
             sink.addError(TimeoutException('No data from $uri', idleDeadline)),
       );
 
-  /// The raw exchange: the response is returned with its body unread.
-  ///
-  /// **Not observed.** The caller owns the body, so the only duration this
-  /// method could report is time-to-headers - see [_observed]. Every wrapper
-  /// below that reads a body is observed instead, so each exchange is counted
-  /// exactly once.
+  /// Raw exchange on [uri], routed through [serverRouter] when installed.
   static Future<io.HttpClientResponse> get(
     Uri uri, {
     Map<String, String> headers = const {},
-  }) async {
-    final req = await client.getUrl(uri);
+  }) async => (await _getRouted(uri, headers: headers)).response;
+
+  static Future<({io.HttpClientResponse response, Uri uri})> _getRouted(
+    Uri uri, {
+    Map<String, String> headers = const {},
+    void Function(Uri uri)? onAttempt,
+  }) => _routed(
+    uri,
+    (host, deadline) => _getOn(uri, host, headers, deadline),
+    onAttempt: onAttempt,
+  );
+
+  static Future<io.HttpClientResponse> _getOn(
+    Uri uri,
+    String host,
+    Map<String, String> headers,
+    Duration deadline,
+  ) async {
+    final routed = uri.replace(host: host);
+    final watch = Stopwatch()..start();
+    final req = await client
+        .getUrl(routed)
+        .timeout(
+          deadline,
+          onTimeout: () {
+            throw TimeoutException('No response from $routed', deadline);
+          },
+        );
     for (final entry in headers.entries) {
       req.headers.set(entry.key, entry.value);
     }
+    final left = deadline - watch.elapsed;
+    if (left <= Duration.zero) {
+      req.abort();
+      throw TimeoutException('No response from $routed', deadline);
+    }
     return req.close().timeout(
-      headersDeadline,
+      left,
       onTimeout: () {
-        // Aborted as well as abandoned: without this the socket stays open
-        // and the connection sits in the pool for the next caller to inherit.
         req.abort();
-        throw TimeoutException('No response from $uri', headersDeadline);
+        throw TimeoutException('No response from $routed', deadline);
       },
     );
+  }
+
+  static Future<({io.HttpClientResponse response, Uri uri})> _postRouted(
+    Uri uri,
+    Object body, {
+    Map<String, String> headers = const {},
+    void Function(Uri uri)? onAttempt,
+  }) => _routed(
+    uri,
+    (host, deadline) => _postOn(uri, host, body, headers, deadline),
+    onAttempt: onAttempt,
+  );
+
+  static Future<({io.HttpClientResponse response, Uri uri})> _routed(
+    Uri uri,
+    Future<io.HttpClientResponse> Function(String host, Duration deadline)
+    open, {
+    void Function(Uri uri)? onAttempt,
+  }) async {
+    final router = serverRouter;
+    final original = uri.host;
+    final mirror = router?.mirrorFor(original);
+    if (router == null || mirror == null) {
+      final routed = uri.replace(host: original);
+      onAttempt?.call(routed);
+      return (response: await open(original, headersDeadline), uri: routed);
+    }
+
+    Future<_Attempt> tryHost(String host, Duration deadline) async {
+      final routed = uri.replace(host: host);
+      onAttempt?.call(routed);
+      try {
+        return _Attempt.response(await open(host, deadline), routed);
+      } catch (e) {
+        if (!_unreached(e)) rethrow;
+        LogService.trace('[AppHttp] $host failed on $routed: $e');
+        return _Attempt.error(e, routed);
+      }
+    }
+
+    final mirrorFirst = router.prefersMirror(original);
+    final firstHost = mirrorFirst ? mirror : original;
+    final secondHost = mirrorFirst ? original : mirror;
+
+    // The original gets the short deadline and the mirror the full one,
+    // whichever order they are tried in: a slow original gives way quickly,
+    // while a slow mirror - the host known to work when remembered - gets
+    // time to answer.
+    final first = await tryHost(
+      firstHost,
+      firstHost == mirror ? headersDeadline : failoverDeadline,
+    );
+    if (!first.failed) {
+      return (response: first.response!, uri: first.uri);
+    }
+    if (mirrorFirst) router.forgetMirror(original);
+
+    final second = await tryHost(
+      secondHost,
+      secondHost == mirror ? headersDeadline : failoverDeadline,
+    );
+    if (!second.failed) {
+      await first.discard();
+      if (secondHost == mirror) router.rememberMirror(original);
+      return (response: second.response!, uri: second.uri);
+    }
+    await second.discard();
+    if (first.response != null) {
+      return (response: first.response!, uri: first.uri);
+    }
+    throw first.error!;
   }
 
   static Future<dynamic> getJson(
     Uri uri, {
     Map<String, String> headers = const {},
-  }) => _observed('GET', uri, (noteStatus) async {
-    final res = await get(
+  }) => _observed('GET', uri, (noteStatus, noteUri) async {
+    final routed = await _getRouted(
       uri,
       headers: {io.HttpHeaders.acceptHeader: 'application/json', ...headers},
+      onAttempt: noteUri,
     );
+    final res = routed.response;
+    final served = routed.uri;
+    noteUri(served);
     noteStatus(res.statusCode);
-    // `utf8.decoder.bind(stream)` rather than `stream.transform(utf8.decoder)`.
-    // bind takes a `Stream<List<int>>` and a `Stream<Uint8List>` is one, so
-    // nothing is cast; transform goes the other way and casts the decoder to
-    // a transformer over the stream's runtime element type. See
-    // [_untilStalled].
-    final text = await utf8.decoder.bind(_untilStalled(res, uri)).join();
+    // `bind` avoids casting the decoder to the widened stream type.
+    final text = await utf8.decoder.bind(_untilStalled(res, served)).join();
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw AppHttpException(res.statusCode, uri.toString(), text);
+      throw AppHttpException(res.statusCode, served.toString(), text);
     }
     return _decodeText(text);
   });
@@ -283,8 +412,41 @@ class AppHttp {
     Uri uri,
     Object body, {
     Map<String, String> headers = const {},
-  }) => _observed('POST', uri, (noteStatus) async {
-    final req = await client.postUrl(uri);
+  }) => _observed('POST', uri, (noteStatus, noteUri) async {
+    final routed = await _postRouted(
+      uri,
+      body,
+      headers: headers,
+      onAttempt: noteUri,
+    );
+    final res = routed.response;
+    final served = routed.uri;
+    noteUri(served);
+    noteStatus(res.statusCode);
+    final text = await utf8.decoder.bind(_untilStalled(res, served)).join();
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw AppHttpException(res.statusCode, served.toString(), text);
+    }
+    return _decodeText(text);
+  });
+
+  static Future<io.HttpClientResponse> _postOn(
+    Uri uri,
+    String host,
+    Object body,
+    Map<String, String> headers,
+    Duration deadline,
+  ) async {
+    final routed = uri.replace(host: host);
+    final watch = Stopwatch()..start();
+    final req = await client
+        .postUrl(routed)
+        .timeout(
+          deadline,
+          onTimeout: () {
+            throw TimeoutException('No response from $routed', deadline);
+          },
+        );
     req.headers
       ..set(io.HttpHeaders.acceptHeader, 'application/json')
       ..set(io.HttpHeaders.contentTypeHeader, 'application/json');
@@ -292,20 +454,19 @@ class AppHttp {
       req.headers.set(entry.key, entry.value);
     }
     req.write(jsonEncode(body));
-    final res = await req.close().timeout(
-      headersDeadline,
+    final left = deadline - watch.elapsed;
+    if (left <= Duration.zero) {
+      req.abort();
+      throw TimeoutException('No response from $routed', deadline);
+    }
+    return req.close().timeout(
+      left,
       onTimeout: () {
         req.abort();
-        throw TimeoutException('No response from $uri', headersDeadline);
+        throw TimeoutException('No response from $routed', deadline);
       },
     );
-    noteStatus(res.statusCode);
-    final text = await utf8.decoder.bind(_untilStalled(res, uri)).join();
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw AppHttpException(res.statusCode, uri.toString(), text);
-    }
-    return _decodeText(text);
-  });
+  }
 
   static io.Directory? _jsonCacheDir;
 
@@ -317,6 +478,7 @@ class AppHttp {
   @visibleForTesting
   static void debugResetDeadlines() {
     headersDeadline = const Duration(seconds: 30);
+    failoverDeadline = const Duration(seconds: 4);
     idleDeadline = const Duration(seconds: 30);
   }
 
@@ -392,37 +554,36 @@ class AppHttp {
       // The stale-copy fallback below is outside too, so a failed exchange is
       // reported as failed even when the caller is served from disk and never
       // learns that anything went wrong. That is the case most worth seeing.
-      await _observed('GET', uri, (noteStatus) async {
-        // Re-read into a local: Dart will not promote a variable captured by
-        // a closure, so the `cached != null` test below would not carry to
-        // `cached.etag` without this.
+      await _observed('GET', uri, (noteStatus, noteUri) async {
+        // Re-read into a local so `cached.etag` stays promoted below.
         final entry = cached;
         final etag = entry?.etag ?? '';
-        final res = await get(
+        final routed = await _getRouted(
           uri,
           headers: {
             io.HttpHeaders.acceptHeader: 'application/json',
             if (etag.isNotEmpty) io.HttpHeaders.ifNoneMatchHeader: etag,
             ...headers,
           },
+          onAttempt: noteUri,
         );
+        final res = routed.response;
+        final served = routed.uri;
+        noteUri(served);
         noteStatus(res.statusCode);
         if (res.statusCode == io.HttpStatus.notModified && entry != null) {
           await res.drain<void>();
-          // Only the timestamp moves, and it now lives in its own file - a 304
-          // used to rewrite the entire body to disk to re-stamp the TTL.
-          // A 304 should carry an ETag and servers do rotate weak validators,
-          // so re-stamping with the old one would keep revalidating against a
-          // validator the server has already moved past.
           final rotated = res.headers.value(io.HttpHeaders.etagHeader);
           if (paths != null) {
             await _JsonCacheEntry.stamp(paths, rotated ?? entry.etag);
           }
           unchanged = entry.bodyFile;
         } else {
-          final text = await utf8.decoder.bind(_untilStalled(res, uri)).join();
+          final text = await utf8.decoder
+              .bind(_untilStalled(res, served))
+              .join();
           if (res.statusCode < 200 || res.statusCode >= 300) {
-            throw AppHttpException(res.statusCode, uri.toString(), text);
+            throw AppHttpException(res.statusCode, served.toString(), text);
           }
           fresh = text;
           freshEtag = res.headers.value(io.HttpHeaders.etagHeader) ?? '';
@@ -517,17 +678,20 @@ class AppHttp {
     Uri uri, {
     Map<String, String> headers = const {},
     void Function(int received, int? total)? onProgress,
-  }) => _observed('GET', uri, (noteStatus) async {
-    final res = await get(uri, headers: headers);
+  }) => _observed('GET', uri, (noteStatus, noteUri) async {
+    final routed = await _getRouted(uri, headers: headers, onAttempt: noteUri);
+    final res = routed.response;
+    final served = routed.uri;
+    noteUri(served);
     noteStatus(res.statusCode);
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      final text = await utf8.decoder.bind(_untilStalled(res, uri)).join();
-      throw AppHttpException(res.statusCode, uri.toString(), text);
+      final text = await utf8.decoder.bind(_untilStalled(res, served)).join();
+      throw AppHttpException(res.statusCode, served.toString(), text);
     }
     final total = res.contentLength > 0 ? res.contentLength : null;
     final out = BytesBuilder(copy: false);
     onProgress?.call(0, total);
-    await for (final chunk in _untilStalled(res, uri)) {
+    await for (final chunk in _untilStalled(res, served)) {
       out.add(chunk);
       onProgress?.call(out.length, total);
     }
@@ -559,22 +723,24 @@ class AppHttp {
   }) async {
     final file = await io.File(savePath).open(mode: io.FileMode.write);
     try {
-      await _observed('GET', uri, (noteStatus) async {
-        final res = await get(uri, headers: headers);
+      await _observed('GET', uri, (noteStatus, noteUri) async {
+        final routed = await _getRouted(
+          uri,
+          headers: headers,
+          onAttempt: noteUri,
+        );
+        final res = routed.response;
+        final served = routed.uri;
+        noteUri(served);
         noteStatus(res.statusCode);
         if (res.statusCode < 200 || res.statusCode >= 300) {
-          // Cancelled rather than left unread: an unread body keeps its
-          // connection open and out of the pool. Not read into the exception
-          // either - this error's text is logged, and shown for a firmware's
-          // 404 or a failed infrared library download, and an error page's
-          // HTML is no message.
           await res.listen(null).cancel();
-          throw AppHttpException(res.statusCode, uri.toString());
+          throw AppHttpException(res.statusCode, served.toString());
         }
         final total = res.contentLength > 0 ? res.contentLength : null;
         var received = 0;
         onProgress?.call(0, total);
-        await for (final chunk in _untilStalled(res, uri)) {
+        await for (final chunk in _untilStalled(res, served)) {
           await file.writeFrom(chunk);
           received += chunk.length;
           onProgress?.call(received, total);

@@ -8,6 +8,7 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/services/servers.dart';
 import 'package:qunleashed/app/app.dart';
 import 'package:qunleashed/app/scroll_behavior.dart';
 import 'package:qunleashed/components/screen_recording.dart';
@@ -126,6 +127,7 @@ void main() {
           diagnostics: settings,
           permissions: PermissionCenter(),
           positions: PositionFeed(),
+          servers: ServerSettings(),
           device: device,
         ),
       );
