@@ -429,6 +429,19 @@ The cost is size: the download carries the app twice, loose and inside the
 setup, which roughly doubles it. Fetching the setup when Install is pressed
 would keep it small, at the price of an install that needs a network.
 
+### 10. The setup registers the Flipper's file types (2027-01-01, #775)
+
+Under "Open with" for every type the app opens but `.txt`. The app is also the
+default for an extension no program has, for the user or for everyone, except
+`.sub`, which is a subtitle too, and `.js`, which Windows runs. The uninstaller
+removes what is ours and leaves that default, which another program may have
+taken since. The portable copy registers nothing.
+
+A start with a file gives it to the open window. One that cannot be reached,
+because it runs as administrator or does not answer, is passed over, and the
+file gets a window of its own. A start without a file still opens a second
+window, as before.
+
 ## Rejected alternatives (and why)
 
 - **MSIX.** Installing one outside the Store requires a code-signing

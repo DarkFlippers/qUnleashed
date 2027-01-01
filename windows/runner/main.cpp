@@ -4,6 +4,7 @@
 
 #include <optional>
 
+#include "file_handover.h"
 #include "flutter_window.h"
 #include "utils.h"
 #include "window_placement.h"
@@ -14,6 +15,19 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // new console when running with a debugger.
   if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {
     CreateAndAttachConsole();
+  }
+
+  // A start with files gives them to the window that is open already. One
+  // without opens a window of its own all the same, and takes its turn so that
+  // a file opened right after it finds that window.
+  const std::optional<std::vector<std::wstring>> files =
+      FilesFromCommandLine();
+  std::optional<OpeningTurn> turn;
+  if (files) {
+    turn.emplace();
+    if (!files->empty() && HandOverFiles(*files)) {
+      return EXIT_SUCCESS;
+    }
   }
 
   // Initialize COM, so that it is available for use in the library and/or
@@ -31,7 +45,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // Otherwise the default, whose size `appWindowSize` in
   // lib/pages/windows_setup/setup_window.dart repeats.
   const std::optional<WindowPlacement> saved = LoadWindowPlacement();
-  FlutterWindow window(project, saved && saved->maximized);
+  FlutterWindow window(project, saved && saved->maximized,
+                       files.value_or(std::vector<std::wstring>()),
+                       files && !OpensSetup());
   const bool created =
       saved ? window.Create(L"qUnleashed", saved->frame)
             : window.Create(L"qUnleashed", Win32Window::Point(10, 10),
@@ -39,6 +55,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   if (!created) {
     return EXIT_FAILURE;
   }
+  turn.reset();
   window.SetQuitOnClose(true);
 
   ::MSG msg;

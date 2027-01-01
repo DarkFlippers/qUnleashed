@@ -117,6 +117,8 @@ WizardStyle=modern
 ; window retries, and for a silent install by winget or a script.
 CloseApplications=yes
 RestartApplications=no
+; Explorer reads the file types again after an install and an uninstall.
+ChangesAssociations=yes
 ; An uninstall started from Windows logs to %TEMP%, as one given /LOG does:
 ; whether it handed over to the app's window, or went on here and why, is
 ; otherwise written nowhere.
@@ -174,6 +176,35 @@ Name: "{autodesktop}\qUnleashed"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 Root: HKCU; Subkey: "Software\Classes\AppUserModelId\com.darkflippers.qunleashed"; Flags: dontcreatekey uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\CLSID\{{d3b5f2a1-7c4e-4b9a-9f1e-2a6c8d0e4f71}"; Flags: dontcreatekey uninsdeletekey
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\PushNotifications\Backup\com.darkflippers.qunleashed"; Flags: dontcreatekey uninsdeletekey
+
+; The files the app opens, offered under "Open with" in Explorer. The uninstaller
+; removes what is ours and leaves the extension's own default, which by then can
+; be another program's. .sub is a subtitle and .js a script Windows runs, so for
+; those the app is only ever one of the choices.
+; test/windows_file_types_test.dart holds the list to what the app opens.
+#define FileType(str Ext, str Name) \
+  'Root: HKCU; Subkey: "Software\Classes\qUnleashed.' + Ext + '"; ValueType: string; ValueData: "' + Name + '"; Flags: uninsdeletekey' + NewLine + \
+  'Root: HKCU; Subkey: "Software\Classes\qUnleashed.' + Ext + '\DefaultIcon"; ValueType: string; ValueData: "{app}\' + AppExe + ',0"' + NewLine + \
+  'Root: HKCU; Subkey: "Software\Classes\qUnleashed.' + Ext + '\shell\open\command"; ValueType: string; ValueData: """{app}\' + AppExe + '"" ""%1"""' + NewLine + \
+  'Root: HKCU; Subkey: "Software\Classes\.' + Ext + '\OpenWithProgids"; ValueType: string; ValueName: "qUnleashed.' + Ext + '"; Flags: uninsdeletevalue uninsdeletekeyifempty'
+#emit FileType("nfc", "Flipper NFC card")
+#emit FileType("rfid", "Flipper RFID key")
+#emit FileType("t5577", "Flipper T5577 dump")
+#emit FileType("ibtn", "Flipper iButton key")
+#emit FileType("ir", "Flipper infrared signals")
+#emit FileType("fap", "Flipper app")
+#emit FileType("sub", "Flipper Sub-GHz signal")
+#emit FileType("js", "Flipper script")
+
+; Only where nothing else has the extension.
+#define DefaultType(str Ext) \
+  'Root: HKCU; Subkey: "Software\Classes\.' + Ext + '"; ValueType: string; ValueData: "qUnleashed.' + Ext + '"; Check: HasNoDefault(''.' + Ext + ''')'
+#emit DefaultType("nfc")
+#emit DefaultType("rfid")
+#emit DefaultType("t5577")
+#emit DefaultType("ibtn")
+#emit DefaultType("ir")
+#emit DefaultType("fap")
 
 [Run]
 ; The checkbox at the end of an interactive install. The app's own update
@@ -245,6 +276,16 @@ begin
   finally
     CloseHandle(Process);
   end;
+end;
+
+// Whether no program is the default for [Extension], for this user or for all.
+function HasNoDefault(Extension: String): Boolean;
+var
+  User, Everyone: String;
+begin
+  RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Classes\' + Extension, '', User);
+  RegQueryStringValue(HKEY_LOCAL_MACHINE, 'Software\Classes\' + Extension, '', Everyone);
+  Result := (User = '') and (Everyone = '');
 end;
 
 function InitializeSetup(): Boolean;
