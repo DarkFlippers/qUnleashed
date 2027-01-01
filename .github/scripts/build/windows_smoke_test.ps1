@@ -186,6 +186,26 @@ function New-AppData {
         New-Item -ItemType File -Force -Path $file | Out-Null
     }
 }
+# What the notification plugin writes on a start of the app, which this test
+# never starts: the [Registry] section of qunleashed.iss.
+$NotificationKeys = @(
+    "HKCU:\Software\Classes\AppUserModelId\com.darkflippers.qunleashed",
+    "HKCU:\Software\Classes\CLSID\{d3b5f2a1-7c4e-4b9a-9f1e-2a6c8d0e4f71}",
+    "HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications\Backup\com.darkflippers.qunleashed"
+)
+function New-NotificationKeys {
+    foreach ($key in $NotificationKeys) {
+        # With a key inside, as LocalServer32 is in the second.
+        New-Item -Force -Path "$key\LocalServer32" -Value "smoke test" | Out-Null
+    }
+}
+function Assert-NoNotificationKeys([string]$Step) {
+    foreach ($key in $NotificationKeys) {
+        if (Test-Path -LiteralPath $key) {
+            throw "${Step}: $key is still in the registry."
+        }
+    }
+}
 function Assert-Present([string]$Step, [string[]]$Paths) {
     foreach ($path in $Paths) {
         if (-not (Test-Path -LiteralPath $path)) {
@@ -199,6 +219,7 @@ try {
     Invoke-Silently "Install" $Download $log
     Assert-Logged "Install" $log
     Assert-Installed "Install"
+    Assert-NoNotificationKeys "Install"
 
     # Over itself, as an update to the same version and as winget's repair.
     $log = Join-Path $LogDir "reinstall.log"
@@ -209,10 +230,12 @@ try {
     # Silent, as winget and scripts run it: nothing is asked, and the app's
     # data stays.
     New-AppData
+    New-NotificationKeys
     $log = Join-Path $LogDir "uninstall.log"
     Invoke-Silently "Uninstall" (Join-Path $InstallDir "unins000.exe") $log
     Assert-Uninstalled "Uninstall"
     Assert-Logged "Uninstall" $log
+    Assert-NoNotificationKeys "Uninstall"
     Assert-Present "Uninstall" @($Settings, $Cache, $Named, $UserFile, $Shared)
     Write-Host "Uninstall: the data stayed."
 

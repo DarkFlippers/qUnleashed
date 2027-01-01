@@ -17,8 +17,13 @@ class NotificationCenter {
       'com.google.firebase.messaging.default_notification_icon';
 
   static const String _windowsAppName = 'qUnleashed';
-  static const String _windowsAppUserModelId = 'com.darkflippers.qunleashed';
-  static const String _windowsGuid = 'd3b5f2a1-7c4e-4b9a-9f1e-2a6c8d0e4f71';
+
+  /// The plugin names registry keys after these two, and the uninstaller
+  /// deletes them (`windows/packaging/qunleashed.iss`). #873.
+  @visibleForTesting
+  static const String windowsAppUserModelId = 'com.darkflippers.qunleashed';
+  @visibleForTesting
+  static const String windowsGuid = 'd3b5f2a1-7c4e-4b9a-9f1e-2a6c8d0e4f71';
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
@@ -92,15 +97,23 @@ class NotificationCenter {
       ),
       windows: const WindowsInitializationSettings(
         appName: _windowsAppName,
-        appUserModelId: _windowsAppUserModelId,
-        guid: _windowsGuid,
+        appUserModelId: windowsAppUserModelId,
+        guid: windowsGuid,
+        // Without a group, Windows does not let an app that is not an MSIX
+        // package take down a notification of its own. #871.
+        groupName: 'qunleashed',
       ),
     );
 
-    await _plugin.initialize(
+    final up = await _plugin.initialize(
       settings: settings,
       onDidReceiveNotificationResponse: _tapped,
     );
+    // Windows alone says a failure this way. On iOS and macOS, false is only
+    // that no permission was given.
+    if (up == false && defaultTargetPlatform == TargetPlatform.windows) {
+      throw StateError('the notification plugin did not start');
+    }
 
     // A failed ask is not a failed start: the permission can be there already,
     // and on Android the plugin throws here whenever no activity is attached.
