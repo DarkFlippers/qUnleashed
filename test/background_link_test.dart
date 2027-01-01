@@ -881,10 +881,11 @@ void main() {
     ///
     /// [permissions] defaults to one that knows nothing, which lets every post
     /// through. [windowFocused], when given, makes it a computer, whose window
-    /// has the focus or not.
+    /// has the focus or not. [raise] is what brings that forward.
     Future<void> connected(
       WidgetTester tester, {
       bool isIOS = false,
+      Future<void> Function()? raise,
       bool? windowFocused,
       AppLifecycleState app = AppLifecycleState.paused,
       bool before = false,
@@ -917,6 +918,7 @@ void main() {
       service = ConnectionNotificationService.forTest(
         isIOS: isIOS,
         isDesktop: windowFocused != null,
+        raise: raise,
       );
       await service.start(
         client,
@@ -1103,6 +1105,51 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
 
       expect(bodies(), isEmpty);
+      await end(tester);
+    });
+
+    Future<void> click() => messenger.handlePlatformMessage(
+      channel.name,
+      channel.codec.encodeMethodCall(
+        const MethodCall('didReceiveNotificationResponse', {
+          'notificationResponseType': 0,
+        }),
+      ),
+      (_) {},
+    );
+
+    testWidgets('brings the window forward when it is clicked', (tester) async {
+      var raised = 0;
+      await connected(
+        tester,
+        windowFocused: false,
+        raise: () async => raised++,
+      );
+      expect(raised, 0);
+
+      await click();
+
+      expect(raised, 1);
+      await end(tester);
+    });
+
+    // The center has one handler, and where nothing is raised it is push's.
+    testWidgets('leaves the click to push where nothing is raised', (
+      tester,
+    ) async {
+      final taps = <String?>[];
+      await connected(tester);
+      await NotificationCenter.instance.handleTaps(taps.add);
+      service.stop();
+      await service.start(
+        client,
+        permissions: PermissionCenter(),
+        links: links,
+      );
+
+      await click();
+
+      expect(taps, hasLength(1));
       await end(tester);
     });
 
