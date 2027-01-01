@@ -275,43 +275,45 @@ class _FlipperRootScaffoldState extends State<FlipperRootScaffold> {
         drawer: _RailDrawer(groups: groups),
         drawerEnableOpenDragGesture: false,
         onDrawerChanged: (open) => _drawerOpen.value = open,
-        body: wide ? _besideSideRail(context, groups) : widget.child,
+        // The page is the last child of this row in both, so that a change of
+        // layout moves it and does not build it again: that lost the scroll
+        // position and whatever was typed on every page. The Archive's pages
+        // that only one layout has still go, in `AppShell._page`. #875.
+        body: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (wide) _sideRail(context, groups),
+            Expanded(child: widget.child),
+          ],
+        ),
         bottomNavigationBar: wide ? null : _bottomBar(context),
       ),
     );
   }
 
-  Widget _besideSideRail(BuildContext context, List<FlipperRailGroup> groups) {
+  Widget _sideRail(BuildContext context, List<FlipperRailGroup> groups) {
     final FlipperRootScaffold(
-      :child,
       :railExpanded,
       :onRailExpandedChanged,
       :railFooter,
     ) = widget;
     final expandable = FlipperRootScaffold.canExpandRail(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _SideRail(
-          expanded: expandable && railExpanded,
-          toggle: expandable
-              ? _RailToggle(
-                  tooltip: railExpanded
-                      ? context.l10n.navMenuCollapse
-                      : context.l10n.navMenuExpand,
-                  expandedState: railExpanded,
-                  onPressed: (_) => onRailExpandedChanged(!railExpanded),
-                )
-              : _RailToggle(
-                  tooltip: MaterialLocalizations.of(context)
-                      .openAppDrawerTooltip,
-                  onPressed: (context) => Scaffold.of(context).openDrawer(),
-                ),
-          groups: groups,
-          footer: railFooter,
-        ),
-        Expanded(child: child),
-      ],
+    return _SideRail(
+      expanded: expandable && railExpanded,
+      toggle: expandable
+          ? _RailToggle(
+              tooltip: railExpanded
+                  ? context.l10n.navMenuCollapse
+                  : context.l10n.navMenuExpand,
+              expandedState: railExpanded,
+              onPressed: (_) => onRailExpandedChanged(!railExpanded),
+            )
+          : _RailToggle(
+              tooltip: MaterialLocalizations.of(context).openAppDrawerTooltip,
+              onPressed: (context) => Scaffold.of(context).openDrawer(),
+            ),
+      groups: groups,
+      footer: railFooter,
     );
   }
 
