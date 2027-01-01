@@ -1,6 +1,5 @@
 #include "window_raise.h"
 
-#include <gio/gio.h>
 #ifdef GDK_WINDOWING_X11
 #include <gdk/gdkx.h>
 #endif
@@ -20,8 +19,10 @@
 //
 // It may belong to another app's notification, because the signal can be a
 // broadcast. So it is only kept here, and used when Dart reports a click on one
-// of ours, whose token is then the last one.
+// of ours, if it came just before that.
 static gchar* click_token = nullptr;
+static gint64 click_token_time = 0;
+static const gint64 kClickTokenLife = 5 * G_USEC_PER_SEC;
 
 static void activation_token_cb(GDBusConnection* connection,
                                 const gchar* sender, const gchar* path,
@@ -30,6 +31,7 @@ static void activation_token_cb(GDBusConnection* connection,
   if (!g_variant_is_of_type(parameters, G_VARIANT_TYPE("(us)"))) return;
   g_free(click_token);
   g_variant_get(parameters, "(us)", nullptr, &click_token);
+  click_token_time = g_get_monotonic_time();
 }
 
 static void session_bus_cb(GObject* source, GAsyncResult* result,
@@ -53,7 +55,9 @@ static void session_bus_cb(GObject* source, GAsyncResult* result,
 
 static void raise_window(GtkWindow* window) {
   g_autofree gchar* token = g_steal_pointer(&click_token);
-  if (token != nullptr && *token != '\0') {
+  const gboolean fresh =
+      g_get_monotonic_time() - click_token_time < kClickTokenLife;
+  if (token != nullptr && *token != '\0' && fresh) {
     GdkDisplay* display = gtk_widget_get_display(GTK_WIDGET(window));
 #ifdef GDK_WINDOWING_WAYLAND
     if (GDK_IS_WAYLAND_DISPLAY(display)) {

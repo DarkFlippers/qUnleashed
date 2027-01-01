@@ -33,9 +33,22 @@ void main() {
     });
   }, variant: TargetPlatformVariant.all());
 
+  // Nothing that runs here reaches these two: a test has no Linux runner, and
+  // gives the notifier a way of its own to raise the window.
   test('the Linux runner answers on that channel', () {
-    final runner = readSource('linux/runner/window_raise.cc');
-    expect(runner, contains('"qunleashed/window"'));
-    expect(runner, contains('"raise"'));
+    final raise = readSource('linux/runner/window_raise.cc');
+    expect(raise, contains('"qunleashed/window"'));
+    expect(raise, contains('"raise"'));
+    expect(
+      readSource('linux/runner/my_application.cc'),
+      contains('window_raise_install('),
+    );
+  });
+
+  test('the notifier of the app raises the window', () {
+    expect(
+      readSource('lib/services/connection/notification_service.dart'),
+      contains('ConnectionNotificationService._(raise: raiseWindow)'),
+    );
   });
 }
