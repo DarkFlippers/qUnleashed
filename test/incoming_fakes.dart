@@ -1,4 +1,4 @@
-// The Android side of `IncomingFiles`, for a test: what another app has opened
+// The platform's side of `IncomingFiles`, for a test: what another app has opened
 // or shared, waiting for the app to take it, and the documents a pick can name.
 import 'dart:io';
 

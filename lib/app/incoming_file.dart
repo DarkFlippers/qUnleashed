@@ -71,7 +71,7 @@ Future<void> _open(
   } catch (e, st) {
     if (e is io.FileSystemException) {
       // By type: the message has the path in it. A copy can be gone because the
-      // cache was cleared. An original can be gone too, or the user may have no
+      // system cleared it. An original can be gone too, or the user may have no
       // right to read it.
       LogService.caught('[IncomingFile] could not open one: ${e.runtimeType}');
     } else {

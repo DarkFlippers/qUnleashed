@@ -578,8 +578,8 @@ import 'ratchet.dart';
 ///
 /// The forty-seventh is `IncomingFiles.take`, for a file another app opened or
 /// shared with this one that could not be read (#737). The message on screen
-/// says only that; the line has the type of what the other app's side threw,
-/// which tells a refused permission from a file that is gone. Never the file's
+/// says only that; the line has the type of what the other app's side threw, or
+/// on iOS its domain and code, which tells a refused permission from a file that is gone. Never the file's
 /// name. At most once per file.
 ///
 /// The forty-eighth is `overwriteSync`, when the system refuses to put back

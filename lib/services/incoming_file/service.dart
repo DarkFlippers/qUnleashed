@@ -42,8 +42,8 @@ class IncomingFiles extends ChangeNotifier {
     if (raw['error'] == 'tooLarge') {
       return UnreadableFile(name: name, maxBytes: raw['maxBytes'] as int?);
     }
-    // The type of what was thrown and nothing else: a file's name is the
-    // user's, and stays out of the log.
+    // The kind of error and nothing else: a file's name is the user's, and
+    // stays out of the log.
     LogService.caught('[IncomingFile] could not read one: ${raw['cause']}');
     return UnreadableFile(name: name);
   }
@@ -69,8 +69,8 @@ class IncomingFiles extends ChangeNotifier {
 
 /// The largest file that is opened: the editor holds it in memory, and the
 /// largest Flipper files are raw Sub-GHz captures of a few megabytes.
-/// `IncomingFileChannel.kt` stops copying what another app sent at the same
-/// size. A document picked for an upload has no limit.
+/// `IncomingFileChannel.kt` and the iOS `IncomingFiles.swift` refuse to copy more
+/// of what another app sent. A document picked for an upload has no limit.
 const int maxIncomingBytes = 32 * 1024 * 1024;
 
 sealed class IncomingFile {
@@ -100,7 +100,7 @@ sealed class OpenableFile extends IncomingFile {
   Future<void> release();
 }
 
-/// A copy in this app's cache, of a file another app sent or the user picked.
+/// A copy in this app's own storage, of a file another app sent or the user picked.
 class CopiedFile extends OpenableFile {
   /// Only [IncomingFiles] makes one, because what [path] names is deleted.
   @visibleForTesting

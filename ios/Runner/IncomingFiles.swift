@@ -16,8 +16,14 @@ final class IncomingFiles: NSObject, FlutterPlugin, FlutterSceneLifeCycleDelegat
   private static let root = FileManager.default.temporaryDirectory
     .appendingPathComponent("incoming", isDirectory: true)
 
+  /// `maxIncomingBytes` in Dart.
+  private static let maxBytes = 32 * 1024 * 1024
+
   private let channel: FlutterMethodChannel
-  private var ready: [[String: String]] = []
+  private var ready: [[String: Any]] = []
+
+  /// The folders of the copies Dart was told nothing of yet. Main thread only.
+  private var copying: Set<URL> = []
 
   private init(channel: FlutterMethodChannel) {
     self.channel = channel
@@ -73,12 +79,15 @@ final class IncomingFiles: NSObject, FlutterPlugin, FlutterSceneLifeCycleDelegat
   }
 
   private func receive(_ url: URL, inPlace: Bool) {
+    let folder = Self.root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    let coordinator = NSFileCoordinator()
+    copying.insert(folder)
     // False does not mean refused: a file that needs no permission answers it
     // too. Copying is the real check.
     let scoped = url.startAccessingSecurityScopedResource()
     // Not on the main thread: a cloud drive may download the file only now.
     DispatchQueue.global(qos: .userInitiated).async {
-      let answer = Self.answer(for: url)
+      let answer = Self.copy(url, to: folder, with: coordinator)
       if scoped { url.stopAccessingSecurityScopedResource() }
       // What an app sends with "Copy to" is a copy already, left to this app in
       // its own Inbox folder.
@@ -86,48 +95,58 @@ final class IncomingFiles: NSObject, FlutterPlugin, FlutterSceneLifeCycleDelegat
         try? FileManager.default.removeItem(at: url)
       }
       DispatchQueue.main.async {
-        self.ready.append(answer)
-        self.channel.invokeMethod("arrived", arguments: nil)
+        if self.copying.contains(folder) {
+          self.finish(folder, answer)
+        } else {
+          // Too late: Dart was told that there is none.
+          try? FileManager.default.removeItem(at: folder)
+        }
       }
+    }
+    // A minute, as on Android: a server may never answer.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 60) {
+      guard self.copying.contains(folder) else { return }
+      coordinator.cancel()
+      self.finish(folder, ["name": url.lastPathComponent, "cause": "Timeout"])
     }
   }
 
-  private static func answer(for url: URL) -> [String: String] {
+  private func finish(_ folder: URL, _ answer: [String: Any]) {
+    copying.remove(folder)
+    ready.append(answer)
+    channel.invokeMethod("arrived", arguments: nil)
+  }
+
+  /// Copies the file at `url` into `folder`, and says what to tell Dart.
+  private static func copy(
+    _ url: URL, to folder: URL, with coordinator: NSFileCoordinator
+  ) -> [String: Any] {
     let name = url.lastPathComponent
+    // Before a cloud drive downloads it. Dart looks again, at the copy.
+    if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > maxBytes {
+      return ["name": name, "error": "tooLarge", "maxBytes": maxBytes]
+    }
     do {
-      return ["name": name, "copy": try copy(url).path]
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      // Not under its own name, which is the user's and would get into the log
+      // with the path.
+      let target = folder.appendingPathComponent("content")
+      var refusal: NSError?
+      var failure: Error?
+      coordinator.coordinate(readingItemAt: url, options: [], error: &refusal) { readable in
+        do {
+          try FileManager.default.copyItem(at: readable, to: target)
+        } catch {
+          failure = error
+        }
+      }
+      if let error = refusal ?? failure { throw error }
+      return ["name": name, "copy": target.path]
     } catch {
+      try? FileManager.default.removeItem(at: folder)
       // Without the message, which has the file's name in it.
       let error = error as NSError
       return ["name": name, "cause": "\(error.domain) \(error.code)"]
     }
-  }
-
-  /// Copies the file at `url`, and gives up when it is not there to copy after a
-  /// minute, as on Android.
-  private static func copy(_ url: URL) throws -> URL {
-    let folder = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
-    let target = folder.appendingPathComponent(url.lastPathComponent)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-
-    let coordinator = NSFileCoordinator()
-    let giveUp = DispatchWorkItem { coordinator.cancel() }
-    DispatchQueue.global().asyncAfter(deadline: .now() + 60, execute: giveUp)
-    defer { giveUp.cancel() }
-
-    var refusal: NSError?
-    var failure: Error?
-    coordinator.coordinate(readingItemAt: url, options: [], error: &refusal) { readable in
-      do {
-        try FileManager.default.copyItem(at: readable, to: target)
-      } catch {
-        failure = error
-      }
-    }
-    if let error = refusal ?? failure {
-      try? FileManager.default.removeItem(at: folder)
-      throw error
-    }
-    return target
   }
 }

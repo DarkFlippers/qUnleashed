@@ -46,7 +46,8 @@ final class IncomingFiles: NSObject, FlutterPlugin {
     if files.isEmpty { return false }
     paths += files.map { $0.path }
     channel.invokeMethod("arrived", arguments: nil)
-    // macOS brings the app to the front, and leaves a window in the Dock there.
+    // macOS brings the app to the front, but leaves a minimized window in the
+    // Dock.
     if let window = registrar.view?.window, window.isMiniaturized {
       window.deminiaturize(nil)
     }

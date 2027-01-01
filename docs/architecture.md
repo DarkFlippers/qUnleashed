@@ -324,8 +324,9 @@ a second start hands its files to the first (`linux/runner/my_application.cc`),
 and `linux/runner/incoming_file.cc` holds them until Dart asks. Windows does too
 (#775): a start with a file gives it to the open window
 (`windows/runner/file_handover.cpp`), a start without one still opens a second,
-and `incoming_files.cpp` holds them. On macOS `macos/Runner/IncomingFiles.swift`
-does, and the system never starts a second copy (#776).
+and `incoming_files.cpp` holds them. On macOS
+`macos/Runner/IncomingFiles.swift` holds them, and Finder gives a file to the
+copy that is already running (#776).
 
 ## 11. Tests
 

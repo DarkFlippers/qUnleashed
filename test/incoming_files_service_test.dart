@@ -28,7 +28,7 @@ void main() {
     expect(phone.waiting, isEmpty);
   });
 
-  // What `incoming_file.cc` says on Linux.
+  // What the runners say on a computer.
   test('a file that stays where it is is handed out as the original', () async {
     FakePhone().waiting.add({'path': '/home/me/Gate.sub'});
     final file = await IncomingFiles().take();

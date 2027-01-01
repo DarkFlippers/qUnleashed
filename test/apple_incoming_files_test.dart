@@ -24,10 +24,13 @@ List<List<String>> _dicts(List<String> plist, String key) {
 }
 
 /// The string called [key] in [dict], or the first in the array of that name.
-String _string(List<String> dict, String key) => dict
-    .skip(dict.indexOf('key:$key') + 1)
-    .firstWhere((token) => token.startsWith('string:'))
-    .substring('string:'.length);
+String _string(List<String> dict, String key) {
+  expect(dict, contains('key:$key'));
+  return dict
+      .skip(dict.indexOf('key:$key') + 1)
+      .firstWhere((token) => token.startsWith('string:'))
+      .substring('string:'.length);
+}
 
 void main() {
   late final ios = tokensOf('ios/Runner/Info.plist');
@@ -107,7 +110,16 @@ void main() {
           IncomingFiles.channelName,
           'take',
           'arrived',
-          if (platform == 'macos') 'path' else ...['name', 'copy', 'cause'],
+          if (platform == 'macos')
+            'path'
+          else ...[
+            'name',
+            'copy',
+            'cause',
+            'error',
+            'tooLarge',
+            'maxBytes',
+          ],
         ]) {
           expect(swift.text, contains('"$word"'));
         }
@@ -128,6 +140,18 @@ void main() {
       ..at('@objc(handleOpenURLs:)');
   });
 
+  // Flutter passes the files on to the plugins from these.
+  test('the delegates leave the files to Flutter', () {
+    expect(
+      SourceCode('macos/Runner/AppDelegate.swift').text,
+      isNot(contains('func application(')),
+    );
+    expect(
+      SourceCode('ios/Runner/SceneDelegate.swift').text,
+      isNot(contains('func scene(')),
+    );
+  });
+
   group('iOS:', () {
     late final swift = SourceCode('ios/Runner/IncomingFiles.swift');
 
@@ -137,39 +161,68 @@ void main() {
           .at('IncomingFiles.register(with: registrar)');
       swift.at('registrar.addSceneDelegate(files)');
       // Flutter's own names, which are optional: another would never be called.
-      swift.at('willConnectTo session: UISceneSession,');
-      swift.at('openURLContexts URLContexts: Set<UIOpenURLContext>');
+      swift
+          .function(
+            'func scene(\n    _ scene: UIScene,\n'
+            '    willConnectTo session: UISceneSession,',
+          )
+          .at('receive(connectionOptions?.urlContexts ?? [])');
+      swift
+          .function(
+            'func scene(\n    _ scene: UIScene,\n'
+            '    openURLContexts URLContexts: Set<UIOpenURLContext>',
+          )
+          .at('receive(URLContexts)');
     });
 
-    // Without the key iOS copies the file itself, and App Store Connect refuses
-    // a build that has document types and does not say.
     test('files are opened where they are', () {
-      expect(
-        readSource('ios/Runner/Info.plist'),
-        contains('<key>LSSupportsOpeningDocumentsInPlace</key>\n\t<true/>'),
-      );
+      // Without it iOS copies each file itself, and App Store Connect complains
+      // about a build that has document types and does not say.
+      final at = ios.indexOf('key:LSSupportsOpeningDocumentsInPlace');
+      expect(ios[at + 1], 'true/');
+    });
+
+    test("Dart never gets the user's own file, which it would delete", () {
+      final copy = swift.function('private static func copy(');
+      copy.at('copyItem(at: readable, to: target)');
+      copy.at('return ["name": name, "copy": target.path]');
+      expect(swift.count('"copy":'), 1);
+      expect(swift.count('.moveItem('), 0);
+      // The one file deleted that is not a copy made here.
+      expect(swift.count('removeItem(at: url)'), 1);
+      swift
+          .function(
+            'if !inPlace, '
+            'url.deletingLastPathComponent().lastPathComponent'
+            '.hasSuffix("Inbox") {',
+          )
+          .at('removeItem(at: url)');
     });
 
     test('a copy is made while the original is open', () {
-      final receive = swift.function('private func receive(_ url: URL');
-      final start = receive.at('url.startAccessingSecurityScopedResource()');
-      final copy = receive.at('Self.answer(for: url)');
-      final stop = receive.at('url.stopAccessingSecurityScopedResource()');
-      expect(start, lessThan(copy));
-      expect(copy, lessThan(stop));
+      swift
+          .function('private func receive(_ url: URL')
+          .at('url.startAccessingSecurityScopedResource()');
+      final work = swift.function(
+        'DispatchQueue.global(qos: .userInitiated).async {',
+      );
+      expect(
+        work.at('Self.copy(url, to: folder'),
+        lessThan(work.at('url.stopAccessingSecurityScopedResource()')),
+      );
     });
 
-    test('only what was left in the Inbox is deleted', () {
-      final receive = swift.function('private func receive(_ url: URL');
-      expect(receive.count('removeItem('), 1);
-      expect(
-        receive.text,
-        contains(
-          'if !inPlace, '
-          'url.deletingLastPathComponent().lastPathComponent'
-          '.hasSuffix("Inbox") {',
-        ),
-      );
+    test('a copy that takes too long is answered for, and deleted', () {
+      final late = swift.function('DispatchQueue.main.asyncAfter(');
+      late.at('coordinator.cancel()');
+      late.at('self.finish(folder, ');
+      swift.function('} else {').at('removeItem(at: folder)');
+    });
+
+    test('both sides stop at the same size', () {
+      final limit = RegExp(r'maxBytes = (\d+) \* 1024 \* 1024')
+          .firstMatch(swift.text)![1]!;
+      expect(int.parse(limit) * 1024 * 1024, maxIncomingBytes);
     });
   });
 }

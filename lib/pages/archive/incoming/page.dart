@@ -24,7 +24,7 @@ import '../editor/page.dart';
 
 /// The editor on a file from outside this app.
 ///
-/// On a phone it is a copy in the app's cache: the other app's file is not
+/// On a phone it is a copy in the app's own storage: the other app's file is not
 /// this one's to write to. So Save asks where on the phone to put it. On a
 /// computer it is the user's own file, and Save writes to that. Either way the
 /// upload puts it on the Flipper.

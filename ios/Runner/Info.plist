@@ -194,8 +194,8 @@
 			</array>
 		</dict>
 	</array>
-	<!-- Flipper's own app declares these, and its word counts where it is
-	     installed. -->
+	<!-- Flipper's types and not ours: where an app of theirs declares one, its
+	     word counts. -->
 	<key>UTImportedTypeDeclarations</key>
 	<array>
 		<dict>

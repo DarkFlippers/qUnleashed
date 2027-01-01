@@ -36,9 +36,9 @@ String codeOnly(String source, {bool pascal = false}) {
       .replaceAll(blocks, '');
 }
 
-/// Fails the test unless the Xcode [project] builds the Runner's [file]. Without
-/// all of these the build fails, and the first one to run is the dev build after
-/// the merge.
+/// Fails the test unless the Xcode [project] lists the Runner's [file] in all
+/// four places a build needs. No pull request builds it: without one of them, the
+/// dev build after the merge is the first to fail.
 void expectXcodeBuilds(String file, {required String project}) {
   final text = readSource(project);
   final name = RegExp.escape(file);
@@ -65,14 +65,13 @@ void expectXcodeBuilds(String file, {required String project}) {
 /// Every meaningful element of a plist, in document order.
 ///
 /// Keys, strings, booleans and the shape of the arrays and dicts around
-/// them. Comments are
-/// stripped first, so wrapping a declaration in `<!-- -->` reads as the
-/// deletion it is rather than leaving the token list unchanged.
+/// them. Comments are stripped first, so wrapping a declaration in `<!-- -->`
+/// reads as the deletion it is rather than leaving the token list unchanged.
 ///
 /// Enough of a reader for these files and no more. A plist parser would mean
 /// a new direct dependency: `xml` is in `pubspec.lock` transitively and in
 /// no `pubspec.yaml`, so adding it is a lockfile change under
-/// `--enforce-lockfile`, in a test about a `.plist`.
+/// `--enforce-lockfile`, for tests alone.
 List<String> tokensOf(String path) {
   final text = File(path)
       .readAsStringSync()
