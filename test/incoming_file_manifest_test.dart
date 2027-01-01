@@ -142,13 +142,8 @@ void main() {
     );
     expect(
       File('lib/main.dart').readAsStringSync(),
-      matches(
-        RegExp(
-          r'Platform\.isAndroid \|\| Platform\.isLinux \|\| '
-          r'Platform\.isWindows\s*'
-          r'\? IncomingFiles\(\)\s*: null',
-        ),
-      ),
+      // On every platform: each has a side of its own.
+      contains('final incomingFiles = IncomingFiles();'),
     );
     expect(
       File('${_kotlin}IncomingFileChannel.kt').readAsStringSync(),

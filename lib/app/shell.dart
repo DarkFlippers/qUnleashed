@@ -56,7 +56,7 @@ class AppShell extends StatefulWidget {
   final RailSettings rail;
 
   /// Files other apps open or share with this one, each opened over whatever
-  /// is on screen. Null everywhere but on Android.
+  /// is on screen. Null in a test that opens none.
   final IncomingFiles? incomingFiles;
 
   @override
