@@ -12,6 +12,7 @@ import '../notifications/notification_center.dart';
 import '../permissions/center.dart';
 import '../permissions/permission.dart';
 import 'link_service.dart';
+import 'raise_window.dart';
 
 /// Says that the connection to the Flipper is lost, while the app is in the
 /// background.
@@ -27,8 +28,8 @@ import 'link_service.dart';
 class ConnectionNotificationService
     with WidgetsBindingObserver, WindowListener {
   static final ConnectionNotificationService instance =
-      ConnectionNotificationService._();
-  ConnectionNotificationService._({bool? isDesktop, bool? isIOS})
+      ConnectionNotificationService._(raise: raiseWindow);
+  ConnectionNotificationService._({bool? isDesktop, bool? isIOS, this._raise})
     : _isDesktop =
           isDesktop ??
           (Platform.isMacOS || Platform.isWindows || Platform.isLinux),
@@ -39,7 +40,12 @@ class ConnectionNotificationService
   factory ConnectionNotificationService.forTest({
     bool isIOS = false,
     bool isDesktop = false,
-  }) => ConnectionNotificationService._(isDesktop: isDesktop, isIOS: isIOS);
+    Future<void> Function()? raise,
+  }) => ConnectionNotificationService._(
+    isDesktop: isDesktop,
+    isIOS: isIOS,
+    raise: raise,
+  );
 
   static const int _notificationId = 2001;
   static const _channelId = 'connection_errors';
@@ -86,6 +92,11 @@ class ConnectionNotificationService
   final bool _isDesktop;
   final bool _isIOS;
 
+  /// Brings the window forward when the notification is clicked. Null on
+  /// Android, iOS and macOS, which do it themselves: the tap handler there is
+  /// push's. #870.
+  final Future<void> Function()? _raise;
+
   /// The notification permission, read at post time and not cached here.
   ///
   /// `PermissionCenter` is the one store for this, and reading it rather than
@@ -126,6 +137,14 @@ class ConnectionNotificationService
     // gets to the center only once Firebase is up (#872). A throw here reaches
     // bootstrap's `guarded`.
     await NotificationCenter.instance.initialize();
+    final raise = _raise;
+    if (raise != null) {
+      await NotificationCenter.instance.handleTaps(
+        (_) => unawaited(
+          guarded('[Notifications] bring the window forward', raise),
+        ),
+      );
+    }
   }
 
   void stop() {
