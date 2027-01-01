@@ -133,6 +133,7 @@ else
   for file in /opt/qunleashed/lib/helper \
     /usr/share/applications/com.darkflippers.qunleashed.desktop \
     /usr/share/metainfo/com.darkflippers.qunleashed.metainfo.xml \
+    /usr/share/mime/packages/com.darkflippers.qunleashed.xml \
     /usr/share/icons/hicolor/512x512/apps/com.darkflippers.qunleashed.png \
     /usr/lib/udev/rules.d/70-qunleashed.rules; do
     holds "$deb_files" ".$file" ".deb holds $file"

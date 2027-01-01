@@ -9,6 +9,7 @@
 #endif
 
 #include "flutter/generated_plugin_registrant.h"
+#include "incoming_file.h"
 #include "window_raise.h"
 
 struct _MyApplication {
@@ -46,9 +47,36 @@ static gboolean use_header_bar(GtkWindow* window) {
   return TRUE;
 }
 
-// Implements GApplication::activate.
+// The window was asked to close, and nothing takes that back: Dart closes the
+// link first, for up to several seconds (lib/app/shutdown.dart). A start in
+// that time has to open a window of its own, so this process gives up the name
+// that would bring it here.
+static gboolean window_closing_cb(GtkWidget* window, GdkEvent* event,
+                                  GApplication* application) {
+  GDBusConnection* bus = g_application_get_dbus_connection(application);
+  if (bus != nullptr) {
+    g_dbus_connection_call(
+        bus, "org.freedesktop.DBus", "/org/freedesktop/DBus",
+        "org.freedesktop.DBus", "ReleaseName",
+        g_variant_new("(s)", g_application_get_application_id(application)),
+        nullptr, G_DBUS_CALL_FLAGS_NONE, -1, nullptr, nullptr, nullptr);
+  }
+  return FALSE;
+}
+
+// Implements GApplication::activate. Runs again in this process when the app
+// is started while it is open.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
+  GList* windows = gtk_application_get_windows(GTK_APPLICATION(application));
+  if (windows != nullptr) {
+    // One with no frame yet is not shown, and will come up by itself.
+    if (gtk_widget_get_visible(GTK_WIDGET(windows->data))) {
+      gtk_window_present(GTK_WINDOW(windows->data));
+    }
+    return;
+  }
+
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
 
@@ -83,11 +111,25 @@ static void my_application_activate(GApplication* application) {
                            self);
   gtk_widget_realize(GTK_WIDGET(view));
 
+  // Before the plugins: window_manager holds the close back, and a handler
+  // after its own would not run.
+  g_signal_connect(window, "delete-event", G_CALLBACK(window_closing_cb),
+                   application);
+
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
-  window_raise_install(
-      window, fl_engine_get_binary_messenger(fl_view_get_engine(view)));
+  FlBinaryMessenger* messenger =
+      fl_engine_get_binary_messenger(fl_view_get_engine(view));
+  window_raise_install(window, messenger);
+  incoming_file_install(messenger);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
+}
+
+// Implements GApplication::open. As `activate`, also for another start's files.
+static void my_application_open(GApplication* application, GFile** files,
+                                gint n_files, const gchar* hint) {
+  for (gint i = 0; i < n_files; i++) incoming_file_add(files[i]);
+  g_application_activate(application);
 }
 
 // Implements GApplication::local_command_line.
@@ -105,7 +147,24 @@ static gboolean my_application_local_command_line(GApplication* application,
     return TRUE;
   }
 
-  g_application_activate(application);
+  // A switch is Dart's to read; the rest are files. Made absolute here, because
+  // the process that opens them can have another working directory.
+  g_autoptr(GPtrArray) files = g_ptr_array_new_with_free_func(g_object_unref);
+  for (gchar** argument = self->dart_entrypoint_arguments;
+       *argument != nullptr; argument++) {
+    if (**argument != '-' && **argument != '\0') {
+      g_ptr_array_add(files, g_file_new_for_commandline_arg(*argument));
+    }
+  }
+
+  // Either goes to the app that is open already, when there is one, and then
+  // this process ends.
+  if (files->len > 0) {
+    g_application_open(application, reinterpret_cast<GFile**>(files->pdata),
+                       files->len, "");
+  } else {
+    g_application_activate(application);
+  }
   *exit_status = 0;
 
   return TRUE;
@@ -138,6 +197,7 @@ static void my_application_dispose(GObject* object) {
 
 static void my_application_class_init(MyApplicationClass* klass) {
   G_APPLICATION_CLASS(klass)->activate = my_application_activate;
+  G_APPLICATION_CLASS(klass)->open = my_application_open;
   G_APPLICATION_CLASS(klass)->local_command_line =
       my_application_local_command_line;
   G_APPLICATION_CLASS(klass)->startup = my_application_startup;
@@ -154,7 +214,13 @@ MyApplication* my_application_new() {
   // the application to be recognized beyond its binary name.
   g_set_prgname(APPLICATION_ID);
 
-  return MY_APPLICATION(g_object_new(my_application_get_type(),
-                                     "application-id", APPLICATION_ID, "flags",
-                                     G_APPLICATION_NON_UNIQUE, nullptr));
+  int flags = G_APPLICATION_HANDLES_OPEN;
+#ifndef NDEBUG
+  // `flutter run` beside an installed copy is to start the build, and not to
+  // bring that copy to the front.
+  flags |= G_APPLICATION_NON_UNIQUE;
+#endif
+  return MY_APPLICATION(
+      g_object_new(my_application_get_type(), "application-id", APPLICATION_ID,
+                   "flags", static_cast<GApplicationFlags>(flags), nullptr));
 }
