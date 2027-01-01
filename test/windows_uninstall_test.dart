@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/logging.dart';
+import 'package:qunleashed/services/notifications/notification_center.dart';
 import 'package:qunleashed/services/storage/documents_root.dart'
     show
         debugUseDocumentsCandidates,
@@ -614,6 +615,43 @@ void main() {
       expect(launcher, contains('"$kDownloadAppTempPrefix"'));
       expect(launcher, contains('"$kDownloadSetupTempPrefix"'));
       expect(launcher, contains('"$kLaunchErrorTempName"'));
+    });
+
+    test('the registry keys the notification plugin writes', () {
+      const id = NotificationCenter.windowsAppUserModelId;
+      const guid = NotificationCenter.windowsGuid;
+      final smokeTest = File('.github/scripts/build/windows_smoke_test.ps1')
+          .readAsStringSync();
+      for (final key in [
+        'Software\\Classes\\AppUserModelId\\$id',
+        'Software\\Classes\\CLSID\\{$guid}',
+        'Software\\Microsoft\\Windows\\CurrentVersion\\PushNotifications'
+            '\\Backup\\$id',
+      ]) {
+        expect(
+          iss,
+          contains(
+            'Root: HKCU; Subkey: "${key.replaceAll('{', '{{')}"; '
+            'Flags: dontcreatekey uninsdeletekey',
+          ),
+        );
+        expect(smokeTest, contains('"HKCU:\\$key"'));
+      }
+    });
+
+    test('the plugin is still the line those keys were read from', () {
+      final entry = RegExp(
+        r'\n  flutter_local_notifications_windows:\n(?:    .*\n)*?'
+        r'    version: "([^"]+)"',
+      ).firstMatch(File('pubspec.lock').readAsStringSync());
+      expect(
+        entry?.group(1),
+        startsWith('4.1.'),
+        reason:
+            'flutter_local_notifications_windows moved off 4.1: see that '
+            'UpdateRegistry in its src/plugin.cpp writes no other key, as '
+            '4.1.0 did, then update this',
+      );
     });
 
     test('what only a build needs stays out of both', () {

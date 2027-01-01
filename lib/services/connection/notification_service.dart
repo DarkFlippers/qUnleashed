@@ -21,10 +21,7 @@ import 'raise_window.dart';
 /// back, and one that comes back is nothing to report (#805). iOS is the
 /// exception, and [_onState] says why. What the app does after that, waiting
 /// for the Flipper to come in range, can take any time, so the notification
-/// does not wait for it and is taken down again when the link is up. Windows
-/// keeps it in the Action Center all the same: cancelling there removes a
-/// notification only for an app with a package identity, and the installed
-/// app has none.
+/// does not wait for it and is taken down again when the link is up.
 class ConnectionNotificationService
     with WidgetsBindingObserver, WindowListener {
   static final ConnectionNotificationService instance =

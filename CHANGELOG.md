@@ -8,3 +8,4 @@
 - Fixed: **Turning the phone, or resizing the window past square, no longer resets the Device, Apps and Tools pages** (by @mishamyte | PR #893 | Closes #875)
 - Connection: **On Android, iOS and macOS, "Connection Lost" shows even when push notifications fail to start** (by @mishamyte | PR #894 | Closes #872)
 - Connection: **On Windows and Linux, clicking "Connection Lost" brings the app to the front** (by @mishamyte | PR #895 | Closes #870)
+- Platform: **On Windows, "Connection Lost" goes away once the Flipper is back, and an uninstall removes the registry keys the app wrote for its notifications** (by @mishamyte | PR #897 | Closes #871, #873)

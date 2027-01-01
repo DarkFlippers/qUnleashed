@@ -167,6 +167,14 @@ Source: "{#RepoRoot}\windows\packaging\installation-marker.txt"; DestDir: "{app}
 Name: "{autoprograms}\qUnleashed"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\qUnleashed"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
+[Registry]
+; Written by the notification plugin on every start of the app, and listed only
+; so that the uninstaller deletes them. test/windows_uninstall_test.dart holds
+; the names to the app's.
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\com.darkflippers.qunleashed"; Flags: dontcreatekey uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\CLSID\{{d3b5f2a1-7c4e-4b9a-9f1e-2a6c8d0e4f71}"; Flags: dontcreatekey uninsdeletekey
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\PushNotifications\Backup\com.darkflippers.qunleashed"; Flags: dontcreatekey uninsdeletekey
+
 [Run]
 ; The checkbox at the end of an interactive install. The app's own update
 ; starts the app from DeinitializeSetup instead, which says why.
