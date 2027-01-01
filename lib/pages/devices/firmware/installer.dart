@@ -183,6 +183,8 @@ class FirmwareInstaller {
       // Noted on the way out, so an install that failed partway still says
       // how far it got.
       var uploaded = 0;
+      final totalBytes = files.fold(0, (sum, f) => sum + f.data.length);
+      var doneBytes = 0;
       final checking = Stopwatch();
       final link = client.bindCurrentSession().device?.link;
       if (link != null) trace.note('link', link.name);
@@ -194,20 +196,36 @@ class FirmwareInstaller {
           final flipperPath = '$remoteDir/${f.name}';
           if (f.name == 'update.fuf') manifestPath = flipperPath;
 
-          onState(UpdateVerifying(fileIndex: i + 1, fileCount: files.length));
+          double progress(double sent) => totalBytes == 0
+              ? 0
+              : (doneBytes + sent * f.data.length) / totalBytes;
+
+          onState(
+            UpdateVerifying(
+              progress(0),
+              fileIndex: i + 1,
+              fileCount: files.length,
+            ),
+          );
           checking.start();
           final kept = await _isOnFlipper(client, flipperPath, f, trace);
           checking.stop();
           if (kept) {
             _log('keeping ${f.name}: md5 matches (${f.md5})');
+            doneBytes += f.data.length;
             continue;
           }
 
           _log('uploading ${f.name} (${f.data.length}B)');
           uploadThrottle.reset();
-          onState(
-            UpdateUploading(0, fileIndex: i + 1, fileCount: files.length),
+          void report(double sent) => onState(
+            UpdateUploading(
+              progress(sent),
+              fileIndex: i + 1,
+              fileCount: files.length,
+            ),
           );
+          report(0);
           await _untilSent(
             () => client.storageWriteChunked(
               flipperPath,
@@ -218,18 +236,11 @@ class FirmwareInstaller {
               persistent: true,
               onRestart: () => trace.count('restarts'),
               onProgress: (p) {
-                if (uploadThrottle.shouldEmit(p)) {
-                  onState(
-                    UpdateUploading(
-                      p,
-                      fileIndex: i + 1,
-                      fileCount: files.length,
-                    ),
-                  );
-                }
+                if (uploadThrottle.shouldEmit(p)) report(p);
               },
             ),
           );
+          doneBytes += f.data.length;
           uploaded++;
         }
       } finally {

@@ -914,10 +914,10 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
         description: l10n.fwuDescPreparing,
         enabled: false,
       ),
-      UpdateDownloading() => _ResolvedButtonState(
+      UpdateDownloading(:final progress) => _ResolvedButtonState(
         label: l10n.fwuLabelDownload,
         color: _activeColor,
-        description: l10n.fwuDescDownloading,
+        description: l10n.fwuDescDownloadingPercent(_percent(progress)),
         enabled: false,
       ),
       UpdateVerifying(:final fileIndex, :final fileCount) =>
@@ -929,13 +929,17 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
               : l10n.fwuDescCheckingFilesCount(fileIndex, fileCount),
           enabled: false,
         ),
-      UpdateUploading(:final fileIndex, :final fileCount) =>
+      UpdateUploading(:final progress, :final fileIndex, :final fileCount) =>
         _ResolvedButtonState(
           label: l10n.fwuLabelInstalling,
           color: _activeColor,
           description: fileCount == 0
               ? l10n.fwuDescInstalling
-              : l10n.fwuDescInstallingCount(fileIndex, fileCount),
+              : l10n.fwuDescInstallingPercent(
+                  _percent(progress),
+                  fileIndex,
+                  fileCount,
+                ),
           enabled: false,
         ),
       UpdateStarting() => _ResolvedButtonState(
@@ -999,14 +1003,8 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
         value: progress,
         color: state.color,
       ),
-      UpdateVerifying(:final fileIndex, :final fileCount) => _ProgressVisual(
-        value: fileCount == 0 ? null : fileIndex / fileCount,
-        color: state.color,
-      ),
-      UpdateUploading(:final progress) => _ProgressVisual(
-        value: progress,
-        color: state.color,
-      ),
+      UpdateVerifying(:final progress) || UpdateUploading(:final progress) =>
+        _ProgressVisual(value: progress, color: state.color),
       UpdateStarting() => _ProgressVisual(value: null, color: state.color),
       UpdateInstalling() => _ProgressVisual(value: null, color: state.color),
       UpdateRecovering(:final step, :final progress) => _ProgressVisual(
@@ -1033,8 +1031,12 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
     RecoveryStep.restarting => l10n.fwuLabelRestarting,
   };
 
+  /// Rounded down, so that 100% is not said before the end.
+  static int _percent(double progress) =>
+      (progress.clamp(0.0, 1.0) * 100).floor();
+
   static String _recoveryDescription(RecoveryStep step, double progress) {
-    final percent = (progress * 100).round();
+    final percent = _percent(progress);
     return switch (step) {
       RecoveryStep.settingBootMode => l10n.fwuDescRecoveryPrepare,
       RecoveryStep.flashingRadio => l10n.fwuDescFlashingRadio(percent),

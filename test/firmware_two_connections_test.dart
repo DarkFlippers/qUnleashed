@@ -110,7 +110,7 @@ void main() {
     await pumpButton(tester);
 
     expect(button(tester).onPressed, isNull);
-    expect(find.text(l10n.fwuDescInstallingCount(3, 9)), findsOneWidget);
+    expect(find.text(l10n.fwuDescInstallingPercent(50, 3, 9)), findsOneWidget);
 
     over.complete();
     await tester.pump();
@@ -164,7 +164,7 @@ void main() {
 
     expect(installs, 1);
     expect(button(tester).onPressed, isNull);
-    expect(find.text(l10n.fwuDescInstallingCount(3, 9)), findsOneWidget);
+    expect(find.text(l10n.fwuDescInstallingPercent(50, 3, 9)), findsOneWidget);
 
     over.complete();
     await tester.pump();
@@ -334,4 +334,29 @@ void main() {
       await closeDevice(tester, device);
     });
   }
+
+  // The bar alone does not say how far it is. #889.
+  testWidgets('a download says its percentage, and 100 only at the end', (
+    tester,
+  ) async {
+    show(cable, uid);
+    for (final (progress, percent) in [
+      (0.0, 0),
+      (0.425, 42),
+      (0.999, 99),
+      (1.0, 100),
+    ]) {
+      tracker.publish(
+        (deviceId: cable, uid: uid),
+        unleashed.shortName,
+        UpdateDownloading(progress),
+      );
+      await pumpButton(tester);
+      expect(
+        find.text(l10n.fwuDescDownloadingPercent(percent)),
+        findsOneWidget,
+      );
+    }
+    await closeDevice(tester, device);
+  });
 }
