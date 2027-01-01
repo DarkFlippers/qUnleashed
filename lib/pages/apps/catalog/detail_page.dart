@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../services/localization/l10n.dart';
@@ -11,8 +13,11 @@ import 'package:qunleashed/components/appbar.dart';
 
 import '../../../components/changelog_renderer.dart';
 import '../../../components/open_url.dart';
+import '../data/models/card.dart';
 import '../data/models/category.dart';
 import '../data/models/detail.dart';
+import '../data/version_step.dart';
+import '../../../services/guarded.dart';
 import 'controller.dart';
 import 'widgets/action_button.dart';
 import 'widgets/card.dart';
@@ -98,7 +103,8 @@ class _AppDetailPageState extends State<AppDetailPage> {
   /// rebuild throws away a live text selection in them. A selection handle
   /// dragged across that rebuild then crashes inside a gesture callback, where
   /// nothing on this page can catch it. Neither ticker reaches the body: the
-  /// catalog controller stops at [_DetailAppBar] and at the install button,
+  /// catalog controller stops at [_DetailAppBar], at [_VersionMeta], which also
+  /// listens to the local copies of the apps, and at the install button,
   /// and the device-info poll no longer rebuilds anything this page builds at
   /// all, now that the bar reads `DeviceScope.clientOf` and depends on
   /// nothing. `test/app_detail_rebuild_scope_test.dart` holds the mechanism
@@ -277,7 +283,6 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final card = detail.card;
-    final cv = card.currentVersion;
     final cat =
         knownCategory ??
         AppCategory(id: card.categoryId, name: '—', color: 'EBEBEB');
@@ -311,10 +316,7 @@ class _Header extends StatelessWidget {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       CategoryChip(category: cat, selected: true),
-                      _Meta(
-                        label: context.l10n.appMetaVersion,
-                        value: cv?.version ?? '—',
-                      ),
+                      _VersionMeta(card: card, controller: controller),
                       _Meta(
                         label: context.l10n.appMetaSize,
                         value: _formatBytes(detail.buildMetadata?.length),
@@ -355,6 +357,86 @@ class _Header extends StatelessWidget {
   String _formatBytes(int? bytes) {
     if (bytes == null || bytes <= 0) return '—';
     return formatBytesScaled(bytes);
+  }
+}
+
+/// The version the catalog offers, after the one it would replace.
+///
+/// The manifest on the Flipper does not say what version is installed. The local
+/// copy of the app's file does, and is read once there turns out to be an
+/// update.
+/// Its own widget, so that what it listens to rebuilds no more than it: see
+/// [_AppDetailPageState.build].
+class _VersionMeta extends StatefulWidget {
+  const _VersionMeta({required this.card, required this.controller});
+
+  final AppCard card;
+  final AppsCatalogController controller;
+
+  @override
+  State<_VersionMeta> createState() => _VersionMetaState();
+}
+
+class _VersionMetaState extends State<_VersionMeta> {
+  late final Listenable _changes = Listenable.merge([
+    widget.controller,
+    widget.controller.device,
+  ]);
+
+  bool _asked = false;
+
+  bool get _updatable =>
+      widget.controller.stateFor(widget.card) == CatalogAppState.update;
+
+  @override
+  void initState() {
+    super.initState();
+    _changes.addListener(_onChange);
+    _readInstalled();
+  }
+
+  @override
+  void dispose() {
+    _changes.removeListener(_onChange);
+    super.dispose();
+  }
+
+  void _onChange() {
+    setState(() {});
+    _readInstalled();
+  }
+
+  /// Once for as long as there is an update. With no copy to read there is no
+  /// answer either, and every step of an install would look for one again.
+  void _readInstalled() {
+    if (!_updatable) {
+      _asked = false;
+      return;
+    }
+    if (_asked || widget.controller.installedVersionOf(widget.card) != null) {
+      return;
+    }
+    _asked = true;
+    unawaited(
+      guarded(
+        '[AppDetail] read the installed version',
+        () => widget.controller.readInstalledVersion(widget.card),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final offered = widget.card.currentVersion?.version;
+    return _Meta(
+      label: context.l10n.appMetaVersion,
+      value: _updatable
+          ? versionStep(
+              widget.controller.installedVersionOf(widget.card),
+              offered,
+            )
+          : offered ?? '—',
+    );
   }
 }
 

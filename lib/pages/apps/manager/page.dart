@@ -23,6 +23,7 @@ import '../../../components/fap_facts.dart';
 import '../data/models/card.dart';
 import '../data/models/installed_app.dart';
 import '../data/update_registry.dart';
+import '../data/version_step.dart';
 import '../icons/app_icon.dart';
 
 class AppsManagerPage extends StatefulWidget {
@@ -499,16 +500,22 @@ class _AppsManagerPageState extends State<AppsManagerPage> {
       // to vanish before the scan had begun. `guarded` completes when the task
       // does and never rejects, which is also what the indicator wants. #23
       onRefresh: () => guarded('[AppsManager] pull to refresh', _primeAll),
-      rowBuilder: (app, cols) => _AppRow(
-        key: ValueKey(app.path),
-        app: app,
-        cols: cols,
-        header: header,
-        updatable: updatable.contains(app.alias),
-        compat: _compat(app),
-        action: _engine.actions[app.alias],
-        onTap: () => _showActions(app),
-      ),
+      rowBuilder: (app, cols) {
+        final canUpdate = updatable.contains(app.alias);
+        return _AppRow(
+          key: ValueKey(app.path),
+          app: app,
+          cols: cols,
+          header: header,
+          updatable: canUpdate,
+          offered: canUpdate
+              ? _updates.cardForUid(app.uid)?.currentVersion?.version
+              : null,
+          compat: _compat(app),
+          action: _engine.actions[app.alias],
+          onTap: () => _showActions(app),
+        );
+      },
     );
   }
 
@@ -573,6 +580,7 @@ class _AppRow extends StatelessWidget {
     required this.cols,
     required this.header,
     required this.updatable,
+    required this.offered,
     required this.compat,
     required this.action,
     required this.onTap,
@@ -582,6 +590,9 @@ class _AppRow extends StatelessWidget {
   final List<SizedColumn> cols;
   final Color header;
   final bool updatable;
+
+  /// The version an update would bring, or null without one.
+  final String? offered;
   final FapCompat compat;
   final AppAction? action;
   final VoidCallback onTap;
@@ -597,6 +608,11 @@ class _AppRow extends StatelessWidget {
     );
   }
 
+  /// Every version in this list is an installed one, so one that is not known is
+  /// a dash here, and not the offered one alone.
+  String get _version =>
+      versionStep(app.fap?.manifest?.version ?? '—', offered);
+
   Widget _cell(BuildContext context, ArchiveCol col) {
     final colors = context.appColors;
     switch (col.sortKey) {
@@ -605,21 +621,14 @@ class _AppRow extends StatelessWidget {
       case 'folder':
         return AppsFolderCell(folder: app.folder);
       case 'version':
-        final manifest = app.fap?.manifest;
         final api = compat.appApi;
         return Column(
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Text(
-              manifest?.version ?? '—',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: updatable ? colors.success : colors.textSecondary,
-                fontSize: 12,
-                fontWeight: updatable ? FontWeight.w700 : FontWeight.w400,
-              ),
+            AppsVersionText(
+              _version,
+              highlight: updatable ? colors.success : null,
             ),
             if (api != null && api.isNotEmpty)
               Text(
@@ -634,6 +643,11 @@ class _AppRow extends StatelessWidget {
           ],
         );
       default:
+        final where = app.isMissingFromDevice
+            ? context.l10n.appNotOnDevice(app.folder)
+            : app.hasManifest
+            ? app.folder
+            : context.l10n.appSideloaded(app.folder);
         return AppsNameCell(
           header: header,
           icon: (foreground) => AppIcon(
@@ -643,11 +657,11 @@ class _AppRow extends StatelessWidget {
             manifest: app.manifest,
           ),
           title: app.name,
-          subtitle: app.isMissingFromDevice
-              ? context.l10n.appNotOnDevice(app.folder)
-              : app.hasManifest
-              ? app.folder
-              : context.l10n.appSideloaded(app.folder),
+          subtitle: subtitleWithVersion(
+            cols,
+            where,
+            change: updatable ? _version : null,
+          ),
         );
     }
   }
