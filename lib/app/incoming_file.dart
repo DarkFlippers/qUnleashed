@@ -135,12 +135,9 @@ Future<void> _open(
 Future<String> _identify(String path) async {
   try {
     return await io.File(path).resolveSymbolicLinks();
-  } on io.FileSystemException catch (e) {
+  } on io.FileSystemException {
     // Windows cannot say on some virtual drives, where the file opens all the
-    // same.
-    LogService.caught(
-      '[IncomingFile] could not resolve a path: ${e.runtimeType}',
-    );
+    // same. Its path is name enough there.
     return path;
   }
 }
