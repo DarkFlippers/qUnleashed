@@ -6,9 +6,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/filelist/empty_view.dart';
 import 'package:qunleashed/components/filelist/toolbar.dart';
+import 'package:qunleashed/pages/apps/catalog/controller.dart' hide CatalogMode;
+import 'package:qunleashed/pages/apps/catalog/detail_page.dart';
 import 'package:qunleashed/pages/apps/data/apps_backend.dart';
 import 'package:qunleashed/pages/apps/data/atp/atp_source.dart';
+import 'package:qunleashed/pages/apps/data/catalog_api.dart';
 import 'package:qunleashed/pages/apps/data/catalog_mode.dart';
+import 'package:qunleashed/pages/apps/data/models/card.dart';
+import 'package:qunleashed/pages/apps/data/models/detail.dart';
+import 'package:qunleashed/pages/apps/data/version_step.dart';
 import 'package:qunleashed/pages/apps/manager/install_page.dart';
 import 'package:qunleashed/pages/apps/manager/page.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
@@ -18,6 +24,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'archive_fakes.dart';
 import 'fap_fixture.dart';
+import 'firmware_fixture.dart';
 import 'install_engine_fakes.dart';
 import 'pump_fresh.dart';
 import 'pump_until.dart';
@@ -40,7 +47,8 @@ class _Flipper with FlipperRpcFake, ArchiveRpcFake {
 
   bool connected = true;
 
-  /// Whether an app from the catalog is installed too, with no copy here.
+  /// Whether an app from the catalog is installed too. It has no copy here
+  /// unless a test writes one.
   bool withCatalogApp = false;
 
   /// Holds the check for updates, which asks for this first.
@@ -117,6 +125,43 @@ class _Flipper with FlipperRpcFake, ArchiveRpcFake {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// The catalog with one app in it, offered as version 5.0 in [build].
+class _Catalog extends AppsCatalogController {
+  _Catalog(AppsBackend backend, {required String build})
+    : api = _OneApp(build),
+      super(backend: backend);
+
+  @override
+  final AppsCatalogApi api;
+
+  int reads = 0;
+
+  @override
+  Future<void> readInstalledVersion(AppCard app) {
+    reads++;
+    return super.readInstalledVersion(app);
+  }
+
+  /// As an install does with each step of its progress.
+  void step() => notifyListeners();
+}
+
+class _OneApp extends AppsCatalogApi {
+  _OneApp(this.build);
+
+  final String build;
+
+  @override
+  Future<AppDetail> fetchApp(
+    String idOrAlias, {
+    bool? isLatestReleaseVersion,
+  }) async => AppDetail.fromJson({
+    'id': 'catalog',
+    'alias': 'catalog',
+    'current_version': {'id': build, 'name': 'Catalog', 'version': '5.0'},
+  });
+}
+
 const _index = '''
 [86.0 f7 v2]
 base:https://example.invalid/base.tgz
@@ -159,8 +204,17 @@ void main() {
     await backend.ensureIndex();
   });
 
-  Future<void> mount(WidgetTester tester, Widget page) =>
-      pumpFresh(tester, home: page, window: const Size(900, 1600));
+  var width = 900.0;
+  setUp(() => width = 900);
+
+  Future<void> mount(WidgetTester tester, Widget page) => pumpFresh(
+    tester,
+    home: page,
+    window: Size(width, 1600),
+    // Every letter of the test font is as wide as it is high, and the
+    // page's title does not fit a phone in it.
+    textScale: width < 400 ? 0.5 : 1,
+  );
 
   /// Waits for the last thing opening a page reads. A test that ended before it
   /// would leave a file open, and Windows does not delete the folder then.
@@ -225,6 +279,24 @@ void main() {
 
       await pick(tester, l10n.filterAll);
       expect(row('current'), findsOneWidget);
+    });
+
+    // The copies here are all version 4.2. #890.
+    testWidgets('shows what an update goes from and to', (tester) async {
+      await open(tester);
+
+      expect(find.text('4.2 → 9.0'), findsOneWidget);
+      expect(find.text('4.2'), findsNWidgets(2), reason: 'nothing to update');
+    });
+
+    testWidgets('shows it under the name without a version column', (
+      tester,
+    ) async {
+      width = 360;
+      await open(tester);
+
+      expect(find.text('4.2 → 9.0 · Tools'), findsOneWidget);
+      expect(find.textContaining('4.2'), findsNWidgets(2));
     });
 
     testWidgets('shows only the apps for another firmware', (tester) async {
@@ -398,6 +470,97 @@ void main() {
     });
   });
 
+  test('a version step has an arrow only between two versions', () {
+    expect(versionStep('1.1', '1.2'), '1.1 → 1.2');
+    expect(versionStep('1.1', '1.1'), '1.1');
+    expect(versionStep('1.1', null), '1.1');
+    expect(versionStep('1.1', ''), '1.1');
+    expect(versionStep(null, '1.2'), '1.2');
+    expect(versionStep(null, null), '—');
+  });
+
+  group("an app's page in the catalog", () {
+    Finder version(String text) => find.textContaining(
+      '${l10n.appMetaVersion}: $text',
+      findRichText: true,
+    );
+
+    /// Runs [body] with the page open, and closes the page after it.
+    Future<void> withPage(
+      WidgetTester tester, {
+      required String build,
+      required Future<void> Function(_Catalog catalog) body,
+      bool withCopy = true,
+    }) async {
+      client.withCatalogApp = true;
+      if (withCopy) {
+        // Real files, which the test's clock does not wait for.
+        final apps = await tester.runAsync(
+          () => appsBackupDirectory(archiveTestDevice),
+        );
+        final copy = io.File('${apps!.path}/Tools/catalog.fap')
+          ..writeAsBytesSync(buildFap());
+        addTearDown(copy.deleteSync);
+      }
+      unawaited(backend.manifests.ensureFresh());
+      await runUntil(
+        tester,
+        () => backend.manifests.loaded,
+        reason: 'what is installed is known',
+      );
+      final controller = _Catalog(backend, build: build);
+      addTearDown(controller.dispose);
+      final (device, _) = mountedDevice();
+      await tester.pumpWidget(
+        wrapWithDevice(
+          AppDetailPage(alias: 'catalog', controller: controller),
+          device,
+        ),
+      );
+      await appears(tester, version(''), 'the page is there');
+      await runTurns(tester);
+      await body(controller);
+      await closeDevice(tester, device);
+    }
+
+    testWidgets('reads the installed version when there is an update', (
+      tester,
+    ) async {
+      await withPage(
+        tester,
+        build: 'v2',
+        body: (_) => appears(tester, version('4.2 → 5.0'), 'the file was read'),
+      );
+    });
+
+    testWidgets('names one version without an update', (tester) async {
+      await withPage(
+        tester,
+        build: 'v1',
+        body: (catalog) async {
+          expect(version('5.0'), findsOneWidget);
+          expect(catalog.reads, 0);
+        },
+      );
+    });
+
+    testWidgets('looks for a copy that is not there only once', (tester) async {
+      await withPage(
+        tester,
+        build: 'v2',
+        withCopy: false,
+        body: (catalog) async {
+          for (var i = 0; i < 3; i++) {
+            catalog.step();
+            await runTurns(tester, turns: 3);
+          }
+          expect(catalog.reads, 1);
+          expect(version('5.0'), findsOneWidget);
+        },
+      );
+    });
+  });
+
   group('All-the-plugins', () {
     Future<void> open(WidgetTester tester) async {
       await mount(tester, AtpInstallPage(backend: backend));
@@ -405,6 +568,29 @@ void main() {
       await filesRead(tester);
       await tester.pumpAndSettle();
     }
+
+    testWidgets('shows what installing goes from and to', (tester) async {
+      await open(tester);
+
+      expect(find.text('4.2 → 9.0'), findsOneWidget);
+      expect(find.text('4.2 → 0.1'), findsOneWidget);
+      expect(find.text('4.2'), findsOneWidget, reason: 'the same version');
+      expect(find.text('1.0'), findsOneWidget, reason: 'not installed');
+    });
+
+    testWidgets('shows it under the name without a version column', (
+      tester,
+    ) async {
+      width = 360;
+      await open(tester);
+
+      expect(
+        find.text('4.2 → 9.0 · ${l10n.appIdInstalled('stale')}'),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.appIdInstalled('current')), findsOneWidget);
+      expect(find.text('absent'), findsOneWidget);
+    });
 
     // The pack's older build is marked in red, and is not an update.
     testWidgets('shows only the apps that need an update', (tester) async {

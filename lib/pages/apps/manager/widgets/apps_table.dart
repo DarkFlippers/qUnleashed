@@ -215,6 +215,16 @@ class AppsTable<T> extends StatelessWidget {
   }
 }
 
+/// What a row says under its name: [subtitle], after the version [change] when
+/// there is one and [cols] had no room for a version column.
+String subtitleWithVersion(
+  List<SizedColumn> cols,
+  String subtitle, {
+  required String? change,
+}) => change == null || cols.any((e) => e.col.sortKey == 'version')
+    ? subtitle
+    : '$change · $subtitle';
+
 class AppsTableRow extends StatelessWidget {
   const AppsTableRow({
     super.key,
@@ -350,6 +360,32 @@ class AppsNameCell extends StatelessWidget {
       ],
     );
   }
+}
+
+/// An app's version, or the two an update goes between, in the width that one
+/// has. Two long ones get smaller: cut short, it is the new one that is lost.
+class AppsVersionText extends StatelessWidget {
+  const AppsVersionText(this.version, {super.key, this.highlight});
+
+  final String version;
+
+  /// The colour of one that installing would change, or null.
+  final Color? highlight;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: Alignment.centerRight,
+    child: Text(
+      version,
+      maxLines: 1,
+      style: TextStyle(
+        color: highlight ?? context.appColors.textSecondary,
+        fontSize: 12,
+        fontWeight: highlight == null ? FontWeight.w400 : FontWeight.w700,
+      ),
+    ),
+  );
 }
 
 class AppsFolderCell extends StatelessWidget {
