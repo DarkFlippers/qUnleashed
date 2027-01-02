@@ -2419,6 +2419,15 @@
   "@fwuDescPreparing": {
     "description": "Explanation while the firmware archive is being resolved."
   },
+  "fwuDescDownloadingPercent": "Firmware wird heruntergeladen… {percent}%",
+  "@fwuDescDownloadingPercent": {
+    "description": "Explanation with progress while the firmware is downloading.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "fwuDescCheckingFiles": "Dateien auf dem Gerät werden geprüft…",
   "@fwuDescCheckingFiles": {
     "description": "Explanation while files already on the Flipper are compared."
@@ -2438,6 +2447,21 @@
   "fwuDescInstalling": "Firmware wird auf dem Gerät installiert…",
   "@fwuDescInstalling": {
     "description": "Explanation while files are written to the Flipper."
+  },
+  "fwuDescInstallingPercent": "Firmware wird installiert… {percent}% · {index}/{total} Dateien",
+  "@fwuDescInstallingPercent": {
+    "description": "Explanation with progress while files are written to the Flipper. {percent} is of the whole firmware by size, {index} the number of the file being written and {total} how many there are.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      },
+      "index": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
   },
   "fwuDescAlreadyInstalling": "Auf diesem Flipper wird bereits Firmware installiert",
   "@fwuDescAlreadyInstalling": {
@@ -9768,9 +9792,13 @@
   "@incomingUnreadableTitle": {
     "description": "Title of the message when a file from another app could not be read, or is too large."
   },
-  "incomingUnreadable": "qUnleashed konnte sie nicht lesen. Speichern Sie die Datei auf dem Telefon und öffnen Sie sie dann von dort.",
+  "incomingUnreadable": "qUnleashed konnte sie nicht lesen. Speichern Sie die Datei auf diesem Gerät und öffnen Sie sie dann von dort.",
   "@incomingUnreadable": {
     "description": "Under the name of a file that another app opened or shared, but that could not be read."
+  },
+  "incomingAlreadyOpen": "Diese Datei ist bereits geöffnet",
+  "@incomingAlreadyOpen": {
+    "description": "Shown when the user opens a file from the computer that is already open in the editor."
   },
   "incomingTooLarge": "Diese Datei ist zu groß. qUnleashed öffnet Dateien bis {size}.",
   "@incomingTooLarge": {
