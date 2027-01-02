@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
 
+import 'fit_text.dart';
 import '../services/localization/l10n.dart';
 import '../theme/theme.dart';
 import 'sensitive_surface.dart';
@@ -201,7 +202,7 @@ class _PageTitleState extends State<_PageTitle> {
             style: style,
           )
         else
-          Text(widget.title, maxLines: 1, overflow: overflow, style: style),
+          FitText.line(child: Text(widget.title, style: style)),
         if (widget.subtitle != null)
           _Subtitle(text: widget.subtitle!, color: widget.foregroundColor)
         else if (widget.showDeviceStatus)

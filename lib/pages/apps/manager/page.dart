@@ -1,3 +1,4 @@
+import '../../../components/fit_text.dart';
 import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
 
@@ -363,14 +364,14 @@ class _AppsManagerPageState extends State<AppsManagerPage> {
                 const Icon(Icons.manage_search, color: Colors.white, size: 18),
                 const SizedBox(width: 8),
                 Flexible(
-                  child: Text(
-                    context.l10n.managerTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
+                  child: FitText.line(
+                    child: Text(
+                      context.l10n.managerTitle,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),

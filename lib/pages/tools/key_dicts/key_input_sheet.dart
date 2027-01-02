@@ -199,8 +199,9 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
       decoration: InputDecoration(
         labelText: l10n.keyDictsHexField,
         errorText: error,
+        errorMaxLines: 3,
         helperText: helper,
-        helperMaxLines: 2,
+        helperMaxLines: 3,
         counterText: l10n.keyDictsDigits(digits, widget.kind.keyChars),
       ),
     );

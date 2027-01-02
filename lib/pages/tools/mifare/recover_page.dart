@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../components/fit_text.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../components/dialogs/confirm.dart';
 import '../../../components/progress_button.dart';
@@ -136,7 +137,7 @@ class _RecoverPageState extends State<RecoverPage> {
           appBar: AppBar(
             backgroundColor: colors.accent,
             foregroundColor: colors.onAccent,
-            title: Text(context.l10n.toolMifare),
+            title: FitText.line(child: Text(context.l10n.toolMifare)),
           ),
           body: ListView(
             padding: const EdgeInsets.all(16),

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../components/fit_text.dart';
 import '../../../services/guarded.dart';
 import '../../../components/archive/category.dart';
 import '../../../components/cardlist.dart';
@@ -64,7 +65,7 @@ class _WidgetSettingsPageState extends State<WidgetSettingsPage> {
         return Scaffold(
           backgroundColor: colors.background,
           appBar: AppBar(
-            title: Text(l10n.settingsWidgetsTitle),
+            title: FitText.line(child: Text(l10n.settingsWidgetsTitle)),
             backgroundColor: colors.background,
             surfaceTintColor: colors.transparent,
           ),

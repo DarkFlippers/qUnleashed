@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../../components/fit_text.dart';
 import '../../../../../components/icon.dart';
 import '../../../../../services/localization/l10n.dart';
 import '../../../../../theme/theme.dart';
@@ -197,16 +198,15 @@ class _Pill extends StatelessWidget {
             if (label != null) ...[
               const SizedBox(width: 8),
               Flexible(
-                child: Text(
-                  label!,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15,
-                    height: 1,
-                    fontWeight: FontWeight.w600,
-                    color: badge.foreground,
+                child: FitText.line(
+                  child: Text(
+                    label!,
+                    style: TextStyle(
+                      fontSize: 15,
+                      height: 1,
+                      fontWeight: FontWeight.w600,
+                      color: badge.foreground,
+                    ),
                   ),
                 ),
               ),

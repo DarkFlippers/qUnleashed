@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../components/fit_text.dart';
 import '../../../components/cardlist.dart';
 import '../../../components/choice_row.dart';
 import '../../../services/guarded.dart';
@@ -94,7 +95,7 @@ class ThemeSettingsPage extends StatelessWidget {
         return Scaffold(
           backgroundColor: colors.background,
           appBar: AppBar(
-            title: Text(context.l10n.settingsThemeTitle),
+            title: FitText.line(child: Text(context.l10n.settingsThemeTitle)),
             backgroundColor: colors.background,
             surfaceTintColor: colors.transparent,
           ),

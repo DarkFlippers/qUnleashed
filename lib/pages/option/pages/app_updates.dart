@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../components/fit_text.dart';
 import '../../../components/cardlist.dart';
 import '../../../components/changelog_renderer.dart';
 import '../../../components/choice_row.dart';
@@ -34,7 +35,7 @@ class AppUpdatesSettingsPage extends StatelessWidget {
     return Scaffold(
       backgroundColor: colors.background,
       appBar: AppBar(
-        title: Text(context.l10n.settingsAppUpdatesTitle),
+        title: FitText.line(child: Text(context.l10n.settingsAppUpdatesTitle)),
         backgroundColor: colors.background,
         surfaceTintColor: colors.transparent,
       ),

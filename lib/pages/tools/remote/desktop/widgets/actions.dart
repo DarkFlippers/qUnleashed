@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../../components/fit_text.dart';
 import '../../../../../services/localization/l10n.dart';
 import '../../../../../components/icon.dart';
 import '../../../../../theme/theme.dart';
@@ -237,13 +238,17 @@ class _ActionCell extends StatelessWidget {
           SizedBox(
             height: _kLabelHeight,
             child: Center(
-              child: Text(
-                label,
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 14, height: 1, color: colors.accent),
+              child: FitText.line(
+                alignment: Alignment.center,
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1,
+                    color: colors.accent,
+                  ),
+                ),
               ),
             ),
           ),

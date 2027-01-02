@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
 
+import '../../../components/fit_text.dart';
 import '../../../components/cardlist.dart';
 import '../../../components/dialogs/confirm.dart';
 import '../../../components/dialogs/connection.dart';
@@ -373,7 +374,9 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
       appBar: AppBar(
         backgroundColor: colors.accent,
         foregroundColor: colors.onAccent,
-        title: Text(_only?.title(l10n) ?? l10n.keyDictsTitle),
+        title: FitText.line(
+          child: Text(_only?.title(l10n) ?? l10n.keyDictsTitle),
+        ),
         actions: [
           // Explains the two parts of a dictionary.
           InfoButton(

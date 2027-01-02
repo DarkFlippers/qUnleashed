@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../components/fit_text.dart';
 import '../../../components/sensitive_surface.dart';
 import '../../../services/guarded.dart';
 import '../../../components/archive/category.dart';
@@ -133,7 +134,7 @@ class _HomeWidgetPickerPageState extends State<HomeWidgetPickerPage> {
     return Scaffold(
       backgroundColor: colors.background,
       appBar: AppBar(
-        title: Text(context.l10n.homeWidgetPickTitle),
+        title: FitText.line(child: Text(context.l10n.homeWidgetPickTitle)),
         backgroundColor: colors.background,
         surfaceTintColor: colors.transparent,
       ),

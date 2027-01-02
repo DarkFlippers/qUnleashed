@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../components/fit_text.dart';
 import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../components/icon.dart';
@@ -301,14 +302,14 @@ class _CatalogViewState extends State<CatalogView> {
                 child: Row(
                   children: [
                     Flexible(
-                      child: Text(
-                        context.l10n.catalogTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w800,
-                          color: colors.textPrimary,
+                      child: FitText.line(
+                        child: Text(
+                          context.l10n.catalogTitle,
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w800,
+                            color: colors.textPrimary,
+                          ),
                         ),
                       ),
                     ),

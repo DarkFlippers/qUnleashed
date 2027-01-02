@@ -147,8 +147,6 @@ class _Part extends StatelessWidget {
           child: Text(
             value,
             textAlign: TextAlign.end,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: ready ? colors.success : colors.danger,
               fontSize: 12.5,

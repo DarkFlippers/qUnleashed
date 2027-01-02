@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../components/fit_text.dart';
 import '../../components/cardlist.dart';
 import '../../components/icon.dart';
 import '../../components/navigation.dart';
@@ -56,7 +57,7 @@ class SettingsPage extends StatelessWidget {
             children: [
               Text(
                 c.title,
-                maxLines: 2,
+                maxLines: 3,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: colors.textPrimary,
@@ -68,7 +69,7 @@ class SettingsPage extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 c.subtitle,
-                maxLines: 3,
+                maxLines: 6,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: colors.textMuted,
@@ -123,7 +124,7 @@ class SettingsPage extends StatelessWidget {
     return Scaffold(
       backgroundColor: colors.background,
       appBar: AppBar(
-        title: Text(context.l10n.settingsTitle),
+        title: FitText.line(child: Text(context.l10n.settingsTitle)),
         backgroundColor: colors.background,
         surfaceTintColor: colors.transparent,
       ),

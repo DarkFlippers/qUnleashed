@@ -3,7 +3,8 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../../../services/localization/l10n.dart';
-import '../../../components/filelist/columns.dart' show headerLabelWidth;
+import '../../../components/filelist/columns.dart'
+    show headerLabelWidth, textWidth;
 import '../../../components/format.dart';
 import '../../../theme/theme.dart';
 import 'controller.dart';
@@ -61,7 +62,7 @@ String fileColumnValue(FileCol col, RemoteEntry e) {
 double _requiredWidth(FileCol col, List<RemoteEntry> entries) {
   var contentW = 0.0;
   for (final e in entries) {
-    final w = (fileColumnValue(col, e).length + 1) * 7.2;
+    final w = textWidth(fileColumnValue(col, e)) + 7.2;
     if (w > contentW) contentW = w;
   }
   return max(headerLabelWidth(col.label), min(contentW + 8, col.width));

@@ -193,7 +193,10 @@ class _ReplaceFilesDialogState extends State<ReplaceFilesDialog> {
   }
 
   Widget _buildChoices(L10n l, QAppColors colors) {
-    return Row(
+    // Two rows where the three do not fit beside each other.
+    return OverflowBar(
+      alignment: _many ? MainAxisAlignment.end : MainAxisAlignment.spaceBetween,
+      overflowAlignment: OverflowBarAlignment.end,
       children: [
         if (!_many)
           TextButton.icon(
@@ -212,31 +215,26 @@ class _ReplaceFilesDialogState extends State<ReplaceFilesDialog> {
               ),
             ),
           ),
-        Expanded(
-          child: OverflowBar(
-            alignment: MainAxisAlignment.end,
-            overflowAlignment: OverflowBarAlignment.end,
-            spacing: 8,
-            children: [
-              TextButton(
-                onPressed: () => _decide(const ConflictChoice.skip()),
-                child: Text(
-                  _many ? l.fmConflictSkipAll : l.fmConflictSkip,
-                  style: TextStyle(
-                    color: colors.dialogMuted,
-                    fontWeight: FontWeight.w600,
-                  ),
+        Wrap(
+          alignment: WrapAlignment.end,
+          spacing: 8,
+          children: [
+            TextButton(
+              onPressed: () => _decide(const ConflictChoice.skip()),
+              child: Text(
+                _many ? l.fmConflictSkipAll : l.fmConflictSkip,
+                style: TextStyle(
+                  color: colors.dialogMuted,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-              ElevatedButton(
-                onPressed: () => _decide(const ConflictChoice.replace()),
-                style: _primary(colors),
-                child: Text(
-                  _many ? l.fmConflictReplaceAll : l.fmConflictReplace,
-                ),
-              ),
-            ],
-          ),
+            ),
+            ElevatedButton(
+              onPressed: () => _decide(const ConflictChoice.replace()),
+              style: _primary(colors),
+              child: Text(_many ? l.fmConflictReplaceAll : l.fmConflictReplace),
+            ),
+          ],
         ),
       ],
     );
@@ -244,38 +242,42 @@ class _ReplaceFilesDialogState extends State<ReplaceFilesDialog> {
 
   Widget _buildRenameField(L10n l, QAppColors colors) {
     final problem = _problem(l);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
       children: [
-        Expanded(
-          child: TextField(
-            controller: _name,
-            autofocus: true,
-            onChanged: (_) => setState(() {}),
-            onSubmitted: (_) => _applyRename(),
-            style: TextStyle(color: colors.dialogText, fontSize: 14),
-            decoration: InputDecoration(
-              isDense: true,
-              errorText: problem,
-              errorMaxLines: 2,
-            ),
+        TextField(
+          controller: _name,
+          autofocus: true,
+          onChanged: (_) => setState(() {}),
+          onSubmitted: (_) => _applyRename(),
+          style: TextStyle(color: colors.dialogText, fontSize: 14),
+          decoration: InputDecoration(
+            isDense: true,
+            errorText: problem,
+            errorMaxLines: 5,
           ),
         ),
-        const SizedBox(width: 8),
-        TextButton(
-          onPressed: () => setState(() => _renaming = false),
-          child: Text(
-            l.fmConflictBack,
-            style: TextStyle(
-              color: colors.dialogMuted,
-              fontWeight: FontWeight.w600,
+        Wrap(
+          alignment: WrapAlignment.end,
+          spacing: 8,
+          children: [
+            TextButton(
+              onPressed: () => setState(() => _renaming = false),
+              child: Text(
+                l.fmConflictBack,
+                style: TextStyle(
+                  color: colors.dialogMuted,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
-          ),
-        ),
-        ElevatedButton(
-          onPressed: problem == null ? _applyRename : null,
-          style: _primary(colors),
-          child: Text(l.commonOk),
+            ElevatedButton(
+              onPressed: problem == null ? _applyRename : null,
+              style: _primary(colors),
+              child: Text(l.commonOk),
+            ),
+          ],
         ),
       ],
     );
@@ -375,6 +377,8 @@ class _ConflictCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (total > 1)
+                  Text(l.fmConflictIndex(index, total), style: detail),
                 SensitiveText(
                   conflict.name,
                   maxLines: 2,
@@ -397,7 +401,6 @@ class _ConflictCard extends StatelessWidget {
               ],
             ),
           ),
-          if (total > 1) Text(l.fmConflictIndex(index, total), style: detail),
         ],
       ),
     );
@@ -433,9 +436,11 @@ class _Check extends StatelessWidget {
               materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               onChanged: (v) => onChanged(v ?? false),
             ),
-            Text(
-              label,
-              style: TextStyle(color: colors.dialogText, fontSize: 13),
+            Flexible(
+              child: Text(
+                label,
+                style: TextStyle(color: colors.dialogText, fontSize: 13),
+              ),
             ),
           ],
         ),

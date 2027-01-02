@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/components/fit_text.dart';
 import 'package:qunleashed/pages/devices/widgets/cards/device_actions_row.dart';
 import 'package:qunleashed/services/localization/gen/l10n_generated.dart';
 import 'package:qunleashed/services/localization/l10n.dart' show l10n;
 
 import 'pump_fresh.dart';
 
-/// That an action button's label ends in an ellipsis rather than overflowing,
-/// once the buttons turn horizontal at 170 each - a row of 530. Why the label
+/// That an action button's label gets smaller rather than overflowing or losing
+/// its end, once the buttons turn horizontal at 170 each - a row of 530. Why the label
 /// is a loose `Flexible` is in `device_actions_row.dart`. #562.
 ///
 /// Below 530 the buttons stack the icon over the label, and there a label is
@@ -24,9 +25,24 @@ import 'pump_fresh.dart';
 /// already at a scale of 1, and 218 at 1.3. Every label here is therefore
 /// wider than the real font would draw it, and wraps sooner.
 void main() {
-  /// Whether [label]'s paragraph had to truncate.
-  bool exceeded(WidgetTester tester, String label) =>
-      tester.renderObject<RenderParagraph>(find.text(label)).didExceedMaxLines;
+  /// How many lines [label] is drawn on.
+  int lines(WidgetTester tester, String label) {
+    final text = tester.renderObject<RenderParagraph>(find.text(label));
+    return text
+        .getBoxesForSelection(
+          TextSelection(baseOffset: 0, extentOffset: label.length),
+        )
+        .map((box) => box.top)
+        .toSet()
+        .length;
+  }
+
+  /// How large [label] is drawn, 1 for as large as it was asked for.
+  double scaleOf(WidgetTester tester, String label) => tester
+      .renderObject<RenderFitText>(
+        find.ancestor(of: find.text(label), matching: find.byType(FitText)),
+      )
+      .scale;
 
   final labels = [
     l10n.deviceActionRemote,
@@ -70,12 +86,16 @@ void main() {
 
   // Right at the turn, where the buttons are narrowest, at a text scale of
   // 1.3: the width and scale the issue estimated German "Signal abspielen" at.
-  testWidgets('a label too long for its button ends in an ellipsis', (
-    tester,
-  ) async {
+  testWidgets('a label too long for its button gets smaller', (tester) async {
     expect(await render(tester, 530, textScale: 1.3), isNull);
 
-    expect(exceeded(tester, l10n.deviceActionPlayAlert), isTrue);
+    const label = 'Play Alert';
+    expect(scaleOf(tester, label), lessThan(1));
+    expect(lines(tester, label), 1);
+    expect(
+      tester.getRect(find.text(label)).right,
+      lessThan(buttonOf(tester, label).right + .01),
+    );
   });
 
   testWidgets('no horizontal width overflows, at any usual text size', (
@@ -99,7 +119,7 @@ void main() {
     expect(await render(tester, 900), isNull);
 
     for (final label in labels) {
-      expect(exceeded(tester, label), isFalse, reason: label);
+      expect(scaleOf(tester, label), 1, reason: label);
       final text = find.text(label);
       final button = buttonOf(tester, label);
       final pair = tester.getRect(
@@ -130,16 +150,16 @@ void main() {
   testWidgets('a stacked label is drawn whole, inside its button', (
     tester,
   ) async {
-    // A 320 phone at the largest text: every label wraps, each word broken.
+    // A 320 phone at the largest text: "Play Alert" wraps between its words,
+    // and a word wider than the button makes its label smaller. None breaks.
     expect(await render(tester, 292, textScale: 2), isNull);
 
     final heights = <double>{};
     for (final label in labels) {
-      expect(exceeded(tester, label), isFalse, reason: label);
+      expect(lines(tester, label), label.split(' ').length, reason: label);
       final button = buttonOf(tester, label);
       final text = tester.getRect(find.text(label));
       expect(text.bottom, lessThanOrEqualTo(button.bottom), reason: label);
-      expect(button.height, greaterThan(button.width), reason: label);
       heights.add(button.height);
     }
     expect(
@@ -158,16 +178,14 @@ void main() {
     expect(await render(tester, 384), isNull);
 
     for (final label in labels) {
-      // Whole, and not only where a word is too long: with no line limit an
-      // ellipsis cuts any label that wraps, which "Play Alert" does here.
-      expect(exceeded(tester, label), isFalse, reason: label);
+      expect(scaleOf(tester, label), 1, reason: label);
       final button = buttonOf(tester, label);
       expect(button.height, moreOrLessEquals(button.width), reason: label);
     }
   });
 
   // The horizontal floor is 72 and nothing grows it at a usual text size: the
-  // label there is one line, ending in its ellipsis. Growing is for stacking.
+  // label there is one line, smaller if it must be. Growing is for stacking.
   testWidgets('a horizontal button stays 72 tall', (tester) async {
     for (final width in const <double>[530, 900]) {
       for (final scale in const [1.0, 2.0]) {
@@ -183,7 +201,7 @@ void main() {
     }
   });
 
-  // #740: every label inside its button, and a stacked one whole.
+  // #740: every label inside its button, with no word broken.
   group('every locale', () {
     for (final locale in L10n.supportedLocales) {
       testWidgets('in ${locale.languageCode}', (tester) async {
@@ -209,9 +227,15 @@ void main() {
                 lessThanOrEqualTo(button.bottom),
                 reason: where,
               );
-              if (width < 530) {
-                expect(exceeded(tester, label), isFalse, reason: where);
-              }
+              expect(text.left, greaterThan(button.left - .01));
+              expect(text.right, lessThan(button.right + .01));
+              expect(
+                lines(tester, label),
+                width < 530
+                    ? lessThanOrEqualTo(label.split(RegExp(r'\s')).length)
+                    : 1,
+                reason: '$label, $where',
+              );
             }
           }
         }

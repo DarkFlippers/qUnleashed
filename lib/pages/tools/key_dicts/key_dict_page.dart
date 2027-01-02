@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../components/fit_text.dart';
 import '../../../components/clipboard.dart';
 import '../../../components/key_cap.dart';
 import '../../../components/menu.dart';
@@ -738,10 +739,12 @@ class _KeyDictPageState extends State<KeyDictPage>
                     leading: selectionMode
                         ? CloseButton(onPressed: exitSelection)
                         : null,
-                    title: Text(
-                      selectionMode
-                          ? l10n.keyDictsSelected(selected.length)
-                          : _controller.kind.title(l10n),
+                    title: FitText.line(
+                      child: Text(
+                        selectionMode
+                            ? l10n.keyDictsSelected(selected.length)
+                            : _controller.kind.title(l10n),
+                      ),
                     ),
                     actions: [
                       _SaveIndicator(controller: _controller),

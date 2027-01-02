@@ -5,6 +5,7 @@ import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../components/fit_text.dart';
 import '../../../components/cardlist.dart';
 import '../../../components/check_line.dart';
 import '../../../components/format.dart';
@@ -278,7 +279,7 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
           leading: backClosesPad && navigator.canPop()
               ? BackButton(onPressed: navigator.pop)
               : null,
-          title: Text(context.l10n.toolReaderKeys),
+          title: FitText.line(child: Text(context.l10n.toolReaderKeys)),
         ),
         body: wizard == null
             ? Column(
@@ -461,16 +462,34 @@ class _CardStep extends StatelessWidget {
               segments: [
                 ButtonSegment(
                   value: _UidSource.typed,
-                  label: Text(l10n.rkwSourceTyped),
+                  label: FitText.words(
+                    alignment: Alignment.center,
+                    child: Text(
+                      l10n.rkwSourceTyped,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
                 ),
                 ButtonSegment(
                   value: _UidSource.read,
-                  label: Text(l10n.rkwSourceRead),
+                  label: FitText.words(
+                    alignment: Alignment.center,
+                    child: Text(
+                      l10n.rkwSourceRead,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
                 ),
                 if (onPickDump != null)
                   ButtonSegment(
                     value: _UidSource.dump,
-                    label: Text(l10n.rkwSourceDump),
+                    label: FitText.words(
+                      alignment: Alignment.center,
+                      child: Text(
+                        l10n.rkwSourceDump,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
                   ),
               ],
               selected: {source},
@@ -694,6 +713,7 @@ class _UidField extends StatelessWidget {
           color: ready ? colors.success : colors.textSecondary,
         ),
         errorText: _uidRefusal(l10n, controller.text, digits),
+        errorMaxLines: 3,
       ),
       onSubmitted: (_) => onSubmitted?.call(),
     );

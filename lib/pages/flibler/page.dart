@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../components/fit_text.dart';
 import '../../services/localization/l10n.dart';
 import '../../theme/theme.dart';
 import '../../components/navigation.dart';
@@ -19,7 +20,7 @@ class AssemblerConsolePage extends StatelessWidget {
     return Scaffold(
       backgroundColor: colors.background,
       appBar: AppBar(
-        title: Text(context.l10n.fliblerConsoleTitle),
+        title: FitText.line(child: Text(context.l10n.fliblerConsoleTitle)),
         backgroundColor: colors.background,
         surfaceTintColor: colors.transparent,
         actions: [

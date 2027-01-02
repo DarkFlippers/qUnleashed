@@ -21,7 +21,7 @@ class ToolItemText extends StatelessWidget {
       children: [
         Text(
           title,
-          maxLines: 2,
+          maxLines: 3,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: colors.textPrimary,
@@ -33,7 +33,7 @@ class ToolItemText extends StatelessWidget {
         const SizedBox(height: 2),
         Text(
           description,
-          maxLines: 3,
+          maxLines: 6,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(color: colors.textMuted, fontSize: 12, height: 1.2),
         ),

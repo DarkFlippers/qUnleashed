@@ -2,6 +2,7 @@ import 'dart:io' as io;
 
 import 'package:flutter/material.dart';
 
+import '../../../components/fit_text.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../services/permissions/permission.dart';
 import '../../../services/permissions/scope.dart';
@@ -265,7 +266,7 @@ class _IrLibSettingsDialogState extends State<IrLibSettingsDialog> {
       enabled: enabled,
       style: TextStyle(color: colors.textPrimary, fontSize: 14),
       decoration: InputDecoration(
-        labelText: label,
+        label: FitText.line(child: Text(label)),
         labelStyle: TextStyle(color: colors.textMuted, fontSize: 13),
         hintText: hint,
         hintStyle: TextStyle(
@@ -273,6 +274,7 @@ class _IrLibSettingsDialogState extends State<IrLibSettingsDialog> {
           fontSize: 13,
         ),
         errorText: errorText,
+        errorMaxLines: 3,
         isDense: true,
         suffixIcon: suffix,
         border: OutlineInputBorder(

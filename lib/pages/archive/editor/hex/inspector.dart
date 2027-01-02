@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../components/fit_text.dart';
 import '../../../../components/clipboard.dart';
 import '../../../../components/sensitive_surface.dart';
 import '../../../../services/localization/l10n.dart';
@@ -216,10 +217,12 @@ class _HexInspectorState extends State<HexInspector> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
-              width: 62,
-              child: Text(
-                label,
-                style: TextStyle(color: colors.textMuted, fontSize: 11),
+              width: labelColumnWidth(context, 62),
+              child: FitText.words(
+                child: Text(
+                  label,
+                  style: TextStyle(color: colors.textMuted, fontSize: 11),
+                ),
               ),
             ),
             Expanded(

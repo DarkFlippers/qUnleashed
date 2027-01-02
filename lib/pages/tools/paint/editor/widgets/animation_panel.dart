@@ -126,7 +126,10 @@ class AnimationPanel extends StatelessWidget {
               },
             ),
             const SizedBox(height: 6),
-            Row(
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 8,
+              runSpacing: 6,
               children: [
                 _Toggle(
                   label: ctrl.compressBm
@@ -136,7 +139,6 @@ class AnimationPanel extends StatelessWidget {
                   colors: colors,
                   onTap: () => ctrl.setCompressBm(!ctrl.compressBm),
                 ),
-                const Spacer(),
                 _Toggle(
                   label: context.l10n.paintTriggerActive,
                   icon: Icons.touch_app_outlined,
