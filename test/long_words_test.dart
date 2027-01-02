@@ -99,7 +99,10 @@ void main() {
           );
           expect(tester.takeException(), isNull);
           expect(find.text(l.fmConflictIndex(1, 2)), findsOneWidget);
-          await tester.tap(find.widgetWithText(TextButton, l.fmRename));
+          // The test font is wide, so the dialog scrolls here.
+          final rename = find.widgetWithText(TextButton, l.fmRename);
+          await tester.ensureVisible(rename);
+          await tester.tap(rename);
           await tester.pumpAndSettle();
           await tester.enterText(find.byType(TextField), 'gate?one');
           await tester.pumpAndSettle();
