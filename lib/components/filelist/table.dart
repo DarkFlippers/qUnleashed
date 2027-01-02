@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../fit_text.dart';
 import '../icon.dart';
 import '../../services/localization/l10n.dart';
 import '../../theme/theme.dart';
@@ -93,12 +94,8 @@ class _HeaderCell extends StatelessWidget {
         // the column. An overflow is striped in debug and silently clipped in
         // release.
         Flexible(
-          child: Text(
-            context.l10n.capitals(col.label),
-            style: textStyle,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
+          child: FitText.line(
+            child: Text(context.l10n.capitals(col.label), style: textStyle),
           ),
         ),
         if (active) ...[
@@ -298,17 +295,19 @@ class ArchiveTableRow extends StatelessWidget {
   }
 
   Widget _textCell(String text, {bool right = false, bool muted = false}) {
+    final label = Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        color: muted ? colors.textMuted : colors.textSecondary,
+        fontSize: 12,
+      ),
+    );
     return Align(
       alignment: right ? Alignment.centerRight : Alignment.centerLeft,
-      child: Text(
-        text,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color: muted ? colors.textMuted : colors.textSecondary,
-          fontSize: 12,
-        ),
-      ),
+      // A size or a time, which says something else without its end.
+      child: muted ? FitText.line(child: label) : label,
     );
   }
 

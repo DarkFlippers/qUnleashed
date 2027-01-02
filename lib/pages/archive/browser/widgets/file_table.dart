@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../components/fit_text.dart';
 import '../../../../components/cancel_button.dart';
 import '../../../../components/name_rule.dart';
 import '../../../../components/sensitive_surface.dart';
@@ -99,17 +100,16 @@ class _HeaderCell extends StatelessWidget {
       children: [
         // Flexible, or the label overflows its column at a large text size.
         Flexible(
-          child: Text(
-            context.l10n.capitals(col.label),
-            style: TextStyle(
-              color: active ? colors.textSecondary : colors.textMuted,
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.6,
+          child: FitText.line(
+            child: Text(
+              context.l10n.capitals(col.label),
+              style: TextStyle(
+                color: active ? colors.textSecondary : colors.textMuted,
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.6,
+              ),
             ),
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
           ),
         ),
         if (active) ...[
@@ -320,13 +320,13 @@ class _FileTableRowState extends State<FileTableRow> {
   Widget _cell(QAppColors colors, FileCol col) {
     if (col.width == 0) return _nameCell(colors);
     final muted = widget.entry.isHidden || widget.entry.pending;
-    return Text(
-      fileColumnValue(col, widget.entry),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        color: muted ? colors.textMuted : colors.textSecondary,
-        fontSize: 12,
+    return FitText.line(
+      child: Text(
+        fileColumnValue(col, widget.entry),
+        style: TextStyle(
+          color: muted ? colors.textMuted : colors.textSecondary,
+          fontSize: 12,
+        ),
       ),
     );
   }

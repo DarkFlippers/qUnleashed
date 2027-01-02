@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../fit_text.dart';
 import '../../services/localization/l10n.dart';
 import '../../theme/colors/display.dart';
 import '../../theme/theme.dart';
@@ -112,7 +113,10 @@ class FlipperActionDialog extends StatelessWidget {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  child: Text(actionText),
+                  child: FitText.words(
+                    alignment: Alignment.center,
+                    child: Text(actionText, textAlign: TextAlign.center),
+                  ),
                 ),
               ),
             ),

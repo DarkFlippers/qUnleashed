@@ -1,3 +1,4 @@
+import '../../../components/fit_text.dart';
 import '../../../services/localization/l10n.dart';
 
 import 'dart:io';
@@ -219,15 +220,15 @@ class ToolsPage extends StatelessWidget {
           QIcon(asset: header.iconAsset, color: header.iconColor, size: 24),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              header.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: colors.textPrimary,
-                fontSize: 16,
-                height: 1.2,
-                fontWeight: FontWeight.w700,
+            child: FitText.line(
+              child: Text(
+                header.title,
+                style: TextStyle(
+                  color: colors.textPrimary,
+                  fontSize: 16,
+                  height: 1.2,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ),

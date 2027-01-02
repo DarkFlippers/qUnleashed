@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../components/fit_text.dart';
 import '../../../components/cardlist.dart';
 import '../../../services/assembler/controller.dart';
 import '../../../services/localization/l10n.dart';
@@ -144,12 +145,15 @@ class _Part extends StatelessWidget {
         // The value takes the rest of the row, so it sits at the right edge
         // rather than halfway across it.
         Expanded(
-          child: Text(
-            value,
-            textAlign: TextAlign.end,
-            style: TextStyle(
-              color: ready ? colors.success : colors.danger,
-              fontSize: 12.5,
+          child: FitText.words(
+            alignment: AlignmentDirectional.centerEnd,
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                color: ready ? colors.success : colors.danger,
+                fontSize: 12.5,
+              ),
             ),
           ),
         ),
