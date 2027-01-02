@@ -2419,6 +2419,15 @@
   "@fwuDescPreparing": {
     "description": "Explanation while the firmware archive is being resolved."
   },
+  "fwuDescDownloadingPercent": "Скачивание прошивки… {percent}%",
+  "@fwuDescDownloadingPercent": {
+    "description": "Explanation with progress while the firmware is downloading.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "fwuDescCheckingFiles": "Проверка файлов на устройстве…",
   "@fwuDescCheckingFiles": {
     "description": "Explanation while files already on the Flipper are compared."
@@ -2438,6 +2447,21 @@
   "fwuDescInstalling": "Установка прошивки на устройство…",
   "@fwuDescInstalling": {
     "description": "Explanation while files are written to the Flipper."
+  },
+  "fwuDescInstallingPercent": "Установка прошивки… {percent}% · файлы: {index}/{total}",
+  "@fwuDescInstallingPercent": {
+    "description": "Explanation with progress while files are written to the Flipper. {percent} is of the whole firmware by size, {index} the number of the file being written and {total} how many there are.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      },
+      "index": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
   },
   "fwuDescAlreadyInstalling": "На этот Flipper уже устанавливается прошивка",
   "@fwuDescAlreadyInstalling": {
@@ -9768,9 +9792,13 @@
   "@incomingUnreadableTitle": {
     "description": "Title of the message when a file from another app could not be read, or is too large."
   },
-  "incomingUnreadable": "qUnleashed не смог его прочитать. Сохраните файл на телефоне, затем откройте его оттуда.",
+  "incomingUnreadable": "qUnleashed не смог его прочитать. Сохраните файл на этом устройстве, затем откройте его оттуда.",
   "@incomingUnreadable": {
     "description": "Under the name of a file that another app opened or shared, but that could not be read."
+  },
+  "incomingAlreadyOpen": "Этот файл уже открыт",
+  "@incomingAlreadyOpen": {
+    "description": "Shown when the user opens a file from the computer that is already open in the editor."
   },
   "incomingTooLarge": "Этот файл слишком большой. qUnleashed открывает файлы размером до {size}.",
   "@incomingTooLarge": {
