@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../components/fit_text.dart';
 import '../../../../components/icon.dart';
 import '../../../../services/localization/l10n.dart';
 import '../../../../theme/theme.dart';
@@ -130,8 +131,8 @@ class _DeviceActionButton extends StatelessWidget {
                       _buildIcon(),
                       const SizedBox(width: DeviceActionsRow._contentSpacing),
                       // Flexible, or the row lays the label out at its full
-                      // width and it overflows the button instead of ending
-                      // in its ellipsis. Loose, so a label that fits keeps
+                      // width and it overflows the button instead of getting
+                      // smaller. Loose, so a label that fits keeps
                       // its own width and the pair stays centred. #562.
                       Flexible(child: _buildLabel()),
                     ],
@@ -160,23 +161,21 @@ class _DeviceActionButton extends StatelessWidget {
     );
   }
 
-  /// One line ending in an ellipsis beside the icon (#562); whole under it,
-  /// however many lines, since the row grows to hold it (#666).
+  /// Always whole. Beside the icon it is one line, smaller if it has to be
+  /// (#562); under it as many lines as it takes, since the row grows to hold
+  /// them (#666), and smaller only for a word that is wider than the button.
   Widget _buildLabel() {
-    return Text(
+    final text = Text(
       label,
-      maxLines: horizontal ? 1 : null,
       textAlign: TextAlign.center,
-      // Only with the line limit. With none, the engine treats an ellipsis as
-      // a limit of one line and cuts any label that wraps - "Play Alert" in a
-      // 100-wide button at a text scale of 2 becomes "Play …" - whatever
-      // `TextPainter.ellipsis` says about the first line wider than the width.
-      overflow: horizontal ? TextOverflow.ellipsis : null,
       style: TextStyle(
         color: textColor,
         fontSize: 14,
         fontWeight: FontWeight.w500,
       ),
     );
+    return horizontal
+        ? FitText.line(alignment: Alignment.center, child: text)
+        : FitText.words(alignment: Alignment.center, child: text);
   }
 }

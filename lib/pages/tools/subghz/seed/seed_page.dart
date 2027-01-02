@@ -1,6 +1,7 @@
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../components/fit_text.dart';
 import '../../../../components/dialogs/confirm.dart';
 import '../../../../components/dialogs/name.dart';
 import '../../../../components/notification.dart';
@@ -239,7 +240,7 @@ class _SeedPageState extends State<SeedPage> {
         appBar: AppBar(
           backgroundColor: colors.accent,
           foregroundColor: colors.onAccent,
-          title: Text(context.l10n.seedTitle),
+          title: FitText.line(child: Text(context.l10n.seedTitle)),
           actions: [
             // A spinner in its place while it runs. The folder usually comes
             // back exactly as it went out, so without this the button did its
@@ -667,10 +668,12 @@ class _Row extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 110,
-            child: Text(
-              label,
-              style: TextStyle(fontSize: 12, color: colors.textMuted),
+            width: labelColumnWidth(context, 110, fontSize: 12),
+            child: FitText.words(
+              child: Text(
+                label,
+                style: TextStyle(fontSize: 12, color: colors.textMuted),
+              ),
             ),
           ),
           Expanded(

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../components/fit_text.dart';
 import '../../../services/guarded.dart';
 import '../../../components/cardlist.dart';
 import '../../../components/permission_notice.dart';
@@ -51,7 +52,7 @@ class _DeviceSettingsPageState extends State<DeviceSettingsPage> {
             children: [
               Text(
                 t.title,
-                maxLines: 2,
+                maxLines: 3,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: colors.textPrimary,
@@ -63,7 +64,7 @@ class _DeviceSettingsPageState extends State<DeviceSettingsPage> {
               const SizedBox(height: 2),
               Text(
                 t.subtitle,
-                maxLines: 3,
+                maxLines: 6,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: colors.textMuted,
@@ -99,7 +100,7 @@ class _DeviceSettingsPageState extends State<DeviceSettingsPage> {
         return Scaffold(
           backgroundColor: colors.background,
           appBar: AppBar(
-            title: Text(context.l10n.settingsDeviceTitle),
+            title: FitText.line(child: Text(context.l10n.settingsDeviceTitle)),
             backgroundColor: colors.background,
             surfaceTintColor: colors.transparent,
           ),

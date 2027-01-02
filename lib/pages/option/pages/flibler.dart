@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dartufbt/dartufbt.dart';
 import 'package:flutter/material.dart';
 
+import '../../../components/fit_text.dart';
 import '../../../services/guarded.dart';
 import '../../../components/cardlist.dart';
 import '../../../components/choice_row.dart';
@@ -262,8 +263,6 @@ class _AssemblerSettingsPageState extends State<AssemblerSettingsPage> {
         Expanded(
           child: Text(
             caption,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: colors.textMuted,
               fontSize: 11.5,
@@ -454,7 +453,7 @@ class _AssemblerSettingsPageState extends State<AssemblerSettingsPage> {
         return Scaffold(
           backgroundColor: colors.background,
           appBar: AppBar(
-            title: Text(context.l10n.fliblerTitle),
+            title: FitText.line(child: Text(context.l10n.fliblerTitle)),
             backgroundColor: colors.background,
             surfaceTintColor: colors.transparent,
           ),

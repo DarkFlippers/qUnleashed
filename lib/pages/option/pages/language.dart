@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../components/fit_text.dart';
 import '../../../components/cardlist.dart';
 import '../../../components/choice_row.dart';
 import '../../../services/localization/controller.dart';
@@ -21,7 +22,7 @@ class LanguageSettingsPage extends StatelessWidget {
         return Scaffold(
           backgroundColor: colors.background,
           appBar: AppBar(
-            title: Text(strings.settingsLanguageTitle),
+            title: FitText.line(child: Text(strings.settingsLanguageTitle)),
             backgroundColor: colors.background,
             surfaceTintColor: colors.transparent,
           ),

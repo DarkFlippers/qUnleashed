@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../components/fit_text.dart';
 import '../../../components/open_url.dart';
 import '../../../services/guarded.dart';
 import '../../../components/cardlist.dart';
@@ -161,6 +162,7 @@ class _MapSettingsPageState extends State<MapSettingsPage> {
           GroupedCard(
             padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (final value in MapAppearance.values) ...[
                   Expanded(
@@ -372,7 +374,7 @@ class _MapSettingsPageState extends State<MapSettingsPage> {
         return Scaffold(
           backgroundColor: colors.background,
           appBar: AppBar(
-            title: Text(context.l10n.settingsMapTitle),
+            title: FitText.line(child: Text(context.l10n.settingsMapTitle)),
             backgroundColor: colors.background,
             surfaceTintColor: colors.transparent,
           ),
@@ -574,14 +576,16 @@ class _ChoiceTile extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: selected ? colors.accent : colors.textSecondary,
-              fontSize: 11,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          FitText.words(
+            alignment: Alignment.center,
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: selected ? colors.accent : colors.textSecondary,
+                fontSize: 11,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              ),
             ),
           ),
         ],

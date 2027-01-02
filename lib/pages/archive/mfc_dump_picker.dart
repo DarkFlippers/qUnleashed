@@ -3,6 +3,7 @@ import 'dart:io' as io;
 
 import 'package:flutter/material.dart';
 
+import '../../components/fit_text.dart';
 import '../../components/archive/category.dart';
 import '../../components/archive/models/key.dart';
 import '../../components/filelist/empty_view.dart';
@@ -174,7 +175,7 @@ class _MfcDumpPickerPageState extends State<MfcDumpPickerPage> {
       appBar: AppBar(
         backgroundColor: colors.accent,
         foregroundColor: colors.onAccent,
-        title: Text(l10n.rkwDumpPickTitle),
+        title: FitText.line(child: Text(l10n.rkwDumpPickTitle)),
         actions: [
           IconButton(
             tooltip: l10n.commonSync,

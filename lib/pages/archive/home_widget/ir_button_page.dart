@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../components/fit_text.dart';
 import '../../../components/archive/ir_buttons.dart';
 import '../../../components/cardlist.dart';
 import '../../../components/sensitive_surface.dart';
@@ -19,7 +20,7 @@ class IrButtonPage extends StatelessWidget {
     return Scaffold(
       backgroundColor: colors.background,
       appBar: AppBar(
-        title: Text(context.l10n.homeWidgetPickButton),
+        title: FitText.line(child: Text(context.l10n.homeWidgetPickButton)),
         backgroundColor: colors.background,
         surfaceTintColor: colors.transparent,
       ),

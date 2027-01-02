@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../components/fit_text.dart';
 import '../../../services/guarded.dart';
 import '../../../components/cardlist.dart';
 import '../../../components/choice_row.dart';
@@ -150,7 +151,7 @@ class _AppsSettingsPageState extends State<AppsSettingsPage> {
         return Scaffold(
           backgroundColor: colors.background,
           appBar: AppBar(
-            title: Text(context.l10n.settingsAppsTitle),
+            title: FitText.line(child: Text(context.l10n.settingsAppsTitle)),
             backgroundColor: colors.background,
             surfaceTintColor: colors.transparent,
           ),

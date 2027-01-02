@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../components/fit_text.dart';
 import '../../../../services/localization/l10n.dart';
 import '../../../../theme/theme.dart';
 
@@ -177,16 +178,17 @@ class _Metric extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Text(
-          context.l10n.capitals(label),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: colors.textMuted,
-            fontSize: 10,
-            fontWeight: FontWeight.w600,
-            letterSpacing: .5,
+        FitText.line(
+          alignment: Alignment.center,
+          child: Text(
+            context.l10n.capitals(label),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: colors.textMuted,
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              letterSpacing: .5,
+            ),
           ),
         ),
         const SizedBox(height: 3),

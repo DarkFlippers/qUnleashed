@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../components/fit_text.dart';
 import '../../../components/cardlist.dart';
 import '../../../components/permission_notice.dart';
 import '../../../services/guarded.dart';
@@ -102,7 +103,7 @@ class _NotificationsSettingsPageState extends State<NotificationsSettingsPage> {
             children: [
               Text(
                 t.title,
-                maxLines: 2,
+                maxLines: 3,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: enabled ? colors.textPrimary : colors.textMuted,
@@ -114,7 +115,7 @@ class _NotificationsSettingsPageState extends State<NotificationsSettingsPage> {
               const SizedBox(height: 2),
               Text(
                 t.subtitle,
-                maxLines: 3,
+                maxLines: 6,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: colors.textMuted,
@@ -165,7 +166,9 @@ class _NotificationsSettingsPageState extends State<NotificationsSettingsPage> {
     return Scaffold(
       backgroundColor: colors.background,
       appBar: AppBar(
-        title: Text(context.l10n.settingsNotificationsTitle),
+        title: FitText.line(
+          child: Text(context.l10n.settingsNotificationsTitle),
+        ),
         backgroundColor: colors.background,
         surfaceTintColor: colors.transparent,
       ),

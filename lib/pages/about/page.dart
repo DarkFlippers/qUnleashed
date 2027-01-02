@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:qunleashed/components/pixel_font.dart';
 
+import '../../components/fit_text.dart';
 import '../../components/navigation.dart';
 import '../../components/open_url.dart';
 import '../../services/app_update/release_feed.dart';
@@ -53,12 +54,14 @@ class _AboutPageState extends State<AboutPage>
         foregroundColor: Colors.white,
         elevation: 0,
         scrolledUnderElevation: 0,
-        title: Text(
-          context.l10n.aboutTitle,
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w700,
-            shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
+        title: FitText.line(
+          child: Text(
+            context.l10n.aboutTitle,
+            style: TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+              shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
+            ),
           ),
         ),
         actions: [
@@ -87,31 +90,33 @@ class _AboutPageState extends State<AboutPage>
               alignment: Alignment.centerLeft,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 560),
-                child: Row(
-                  mainAxisSize: MainAxisSize.max,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    PixelButton.nav(
-                      label: 'Github',
-                      onTap: () => openUrl(context, _navBtns[0].url),
-                    ),
-                    PixelButton.nav(
-                      label: 'Discord',
-                      onTap: () => openUrl(context, _navBtns[1].url),
-                    ),
-                    PixelButton.nav(
-                      label: 'Telegram',
-                      onTap: () => openUrl(context, _navBtns[2].url),
-                    ),
-                    PixelButton.nav(
-                      label: context.l10n.aboutShopEu,
-                      onTap: () => openUrl(context, _navBtns[3].url),
-                    ),
-                    PixelButton.nav(
-                      label: context.l10n.aboutShopRu,
-                      onTap: () => openUrl(context, _navBtns[4].url),
-                    ),
-                  ],
+                child: FitText.line(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.max,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      PixelButton.nav(
+                        label: 'Github',
+                        onTap: () => openUrl(context, _navBtns[0].url),
+                      ),
+                      PixelButton.nav(
+                        label: 'Discord',
+                        onTap: () => openUrl(context, _navBtns[1].url),
+                      ),
+                      PixelButton.nav(
+                        label: 'Telegram',
+                        onTap: () => openUrl(context, _navBtns[2].url),
+                      ),
+                      PixelButton.nav(
+                        label: context.l10n.aboutShopEu,
+                        onTap: () => openUrl(context, _navBtns[3].url),
+                      ),
+                      PixelButton.nav(
+                        label: context.l10n.aboutShopRu,
+                        onTap: () => openUrl(context, _navBtns[4].url),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

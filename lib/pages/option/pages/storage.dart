@@ -4,6 +4,7 @@ import 'dart:io' as io;
 import 'package:dartufbt/dartufbt.dart';
 import 'package:flutter/material.dart';
 
+import '../../../components/fit_text.dart';
 import '../../../components/cardlist.dart';
 import '../../../components/format.dart';
 import '../../../components/icon.dart';
@@ -312,7 +313,7 @@ class _StorageSettingsPageState extends State<StorageSettingsPage> {
     return Scaffold(
       backgroundColor: colors.background,
       appBar: AppBar(
-        title: Text(context.l10n.settingsStorageTitle),
+        title: FitText.line(child: Text(context.l10n.settingsStorageTitle)),
         backgroundColor: colors.background,
         surfaceTintColor: colors.transparent,
       ),

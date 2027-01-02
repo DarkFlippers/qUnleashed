@@ -370,8 +370,6 @@ class AnimRow extends StatelessWidget {
           Expanded(
             child: Text(
               label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: TextStyle(color: colors.textSecondary, fontSize: 12),
             ),
           ),

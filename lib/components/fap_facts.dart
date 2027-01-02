@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'fit_text.dart';
 import '../services/localization/l10n.dart';
 import 'format.dart';
 import '../theme/theme.dart';
@@ -174,10 +175,12 @@ class _Facts extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SizedBox(
-                  width: 86,
-                  child: Text(
-                    row.$1,
-                    style: TextStyle(color: colors.textMuted, fontSize: 11),
+                  width: labelColumnWidth(context, 86, fontSize: 11),
+                  child: FitText.words(
+                    child: Text(
+                      row.$1,
+                      style: TextStyle(color: colors.textMuted, fontSize: 11),
+                    ),
                   ),
                 ),
                 Expanded(

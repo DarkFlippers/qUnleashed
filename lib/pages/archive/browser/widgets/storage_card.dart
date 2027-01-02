@@ -1,3 +1,4 @@
+import '../../../../components/fit_text.dart';
 import '../../../../services/localization/l10n.dart';
 
 import 'dart:async';
@@ -214,16 +215,16 @@ class _StorageCard extends StatelessWidget {
                     Row(
                       children: [
                         Expanded(
-                          child: Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: enabled
-                                  ? colors.textPrimary
-                                  : colors.textMuted,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
+                          child: FitText.line(
+                            child: Text(
+                              title,
+                              style: TextStyle(
+                                color: enabled
+                                    ? colors.textPrimary
+                                    : colors.textMuted,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                         ),

@@ -233,8 +233,10 @@ class _QNameDialogState extends State<QNameDialog> {
           suffixStyle: TextStyle(color: colors.dialogMuted),
           helperText: widget.helperText,
           helperStyle: TextStyle(color: colors.dialogMuted),
-          helperMaxLines: 2,
+          helperMaxLines: 5,
           errorText: check.message,
+          // Whole: the end of it is which characters, or how many.
+          errorMaxLines: 5,
         ),
         onSubmitted: (_) => _submit(),
       ),

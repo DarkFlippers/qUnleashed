@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
 
+import 'fit_text.dart';
 import '../services/localization/l10n.dart';
 import '../theme/theme.dart';
 import 'sensitive_surface.dart';
@@ -201,7 +202,17 @@ class _PageTitleState extends State<_PageTitle> {
             style: style,
           )
         else
-          Text(widget.title, maxLines: 1, overflow: overflow, style: style),
+          // Most titles are the app's own words. An app of the catalog and a
+          // brand of remotes are not, and can be of any length.
+          FitText.line(
+            minScale: .6,
+            child: Text(
+              widget.title,
+              maxLines: 1,
+              overflow: overflow,
+              style: style,
+            ),
+          ),
         if (widget.subtitle != null)
           _Subtitle(text: widget.subtitle!, color: widget.foregroundColor)
         else if (widget.showDeviceStatus)
