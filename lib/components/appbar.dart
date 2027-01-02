@@ -202,7 +202,17 @@ class _PageTitleState extends State<_PageTitle> {
             style: style,
           )
         else
-          FitText.line(child: Text(widget.title, style: style)),
+          // Most titles are the app's own words. An app of the catalog and a
+          // brand of remotes are not, and can be of any length.
+          FitText.line(
+            minScale: .6,
+            child: Text(
+              widget.title,
+              maxLines: 1,
+              overflow: overflow,
+              style: style,
+            ),
+          ),
         if (widget.subtitle != null)
           _Subtitle(text: widget.subtitle!, color: widget.foregroundColor)
         else if (widget.showDeviceStatus)

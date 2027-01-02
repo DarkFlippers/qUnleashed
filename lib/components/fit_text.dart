@@ -12,6 +12,10 @@ import 'package:flutter/widgets.dart';
 /// [FitText.line] keeps the text on one line. [FitText.words] lets it wrap, and
 /// makes it smaller only when its longest word is wider than the place.
 ///
+/// The app's own words are never so long that they get too small to read. A name
+/// from elsewhere can be, so for one give [minScale] and a text with one line
+/// and an ellipsis: below that size it is cut after all.
+///
 /// A `FittedBox` does the first and not the second, since it lets its child be
 /// as wide as it likes. Neither needs a `LayoutBuilder`, which would fail under
 /// an `IntrinsicHeight` and in a dialog.
@@ -19,6 +23,7 @@ class FitText extends SingleChildRenderObjectWidget {
   const FitText.line({
     super.key,
     this.alignment = AlignmentDirectional.centerStart,
+    this.minScale = 0,
     required Widget super.child,
   }) : wraps = false;
 
@@ -26,9 +31,13 @@ class FitText extends SingleChildRenderObjectWidget {
     super.key,
     this.alignment = AlignmentDirectional.centerStart,
     required Widget super.child,
-  }) : wraps = true;
+  }) : wraps = true,
+       minScale = 0;
 
   final bool wraps;
+
+  /// How small the text may be drawn, 1 for as it is.
+  final double minScale;
 
   /// Where the text goes when its place is larger than it.
   final AlignmentGeometry alignment;
@@ -36,6 +45,7 @@ class FitText extends SingleChildRenderObjectWidget {
   @override
   RenderFitText createRenderObject(BuildContext context) => RenderFitText(
     wraps: wraps,
+    minScale: minScale,
     alignment: alignment.resolve(Directionality.maybeOf(context)),
   );
 
@@ -43,18 +53,31 @@ class FitText extends SingleChildRenderObjectWidget {
   void updateRenderObject(BuildContext context, RenderFitText renderObject) {
     renderObject
       ..wraps = wraps
+      ..minScale = minScale
       ..alignment = alignment.resolve(Directionality.maybeOf(context));
   }
 }
 
 class RenderFitText extends RenderProxyBox {
-  RenderFitText({required this._wraps, required this._alignment});
+  RenderFitText({
+    required this._wraps,
+    required this._minScale,
+    required this._alignment,
+  });
 
   bool get wraps => _wraps;
   bool _wraps;
   set wraps(bool value) {
     if (value == _wraps) return;
     _wraps = value;
+    markNeedsLayout();
+  }
+
+  double get minScale => _minScale;
+  double _minScale;
+  set minScale(double value) {
+    if (value == _minScale) return;
+    _minScale = value;
     markNeedsLayout();
   }
 
@@ -78,7 +101,8 @@ class RenderFitText extends RenderProxyBox {
     final needed = _wraps
         ? child!.getMinIntrinsicWidth(double.infinity)
         : child!.getMaxIntrinsicWidth(double.infinity);
-    return math.max(width, needed);
+    final widest = _minScale > 0 ? width / _minScale : double.infinity;
+    return math.max(width, math.min(needed, widest));
   }
 
   double _scaleFor(double width, double childWidth) =>
@@ -181,5 +205,15 @@ class RenderFitText extends RenderProxyBox {
 /// The width of a column of labels beside their values: [base] at the default
 /// text size, and wider with larger text, up to half as much again so that the
 /// values keep their room.
-double labelColumnWidth(BuildContext context, double base) =>
-    MediaQuery.textScalerOf(context).scale(base).clamp(base, base * 1.5);
+///
+/// It grows as the labels do, which are [fontSize]. Android 14 and later make
+/// large text larger by less than small text, so to scale [base] itself, which
+/// is no font size, would leave it as it is.
+double labelColumnWidth(
+  BuildContext context,
+  double base, {
+  required double fontSize,
+}) {
+  final growth = MediaQuery.textScalerOf(context).scale(fontSize) / fontSize;
+  return base * growth.clamp(1, 1.5);
+}

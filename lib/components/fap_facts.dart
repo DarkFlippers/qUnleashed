@@ -175,7 +175,7 @@ class _Facts extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SizedBox(
-                  width: labelColumnWidth(context, 86),
+                  width: labelColumnWidth(context, 86, fontSize: 11),
                   child: FitText.words(
                     child: Text(
                       row.$1,

@@ -321,8 +321,12 @@ class _FileTableRowState extends State<FileTableRow> {
     if (col.width == 0) return _nameCell(colors);
     final muted = widget.entry.isHidden || widget.entry.pending;
     return FitText.line(
+      // A type can hold the file's extension, which can be of any length.
+      minScale: .6,
       child: Text(
         fileColumnValue(col, widget.entry),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(
           color: muted ? colors.textMuted : colors.textSecondary,
           fontSize: 12,

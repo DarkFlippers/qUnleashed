@@ -217,7 +217,7 @@ class _HexInspectorState extends State<HexInspector> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
-              width: labelColumnWidth(context, 62),
+              width: labelColumnWidth(context, 62, fontSize: 11),
               child: FitText.words(
                 child: Text(
                   label,

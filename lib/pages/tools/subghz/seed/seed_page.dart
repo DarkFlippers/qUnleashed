@@ -668,7 +668,7 @@ class _Row extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: labelColumnWidth(context, 110),
+            width: labelColumnWidth(context, 110, fontSize: 12),
             child: FitText.words(
               child: Text(
                 label,

@@ -57,6 +57,46 @@ void main() {
     expect(tester.getSize(find.byType(FitText)), const Size(50, 5));
   });
 
+  testWidgets('a line with a floor is cut below it', (tester) async {
+    Future<(double, bool)> at(double width) async {
+      await _pump(
+        tester,
+        const FitText.line(
+          minScale: .6,
+          child: Text(
+            'ten letter',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: _style,
+          ),
+        ),
+        width: width,
+      );
+      final text = tester.renderObject<RenderParagraph>(find.byType(RichText));
+      return (_fit(tester).scale, text.didExceedMaxLines);
+    }
+
+    expect(await at(70), (.7, false));
+    expect(await at(30), (.6, true));
+    expect(tester.getSize(find.byType(FitText)), const Size(30, 6));
+  });
+
+  testWidgets('a tap reaches a text that got smaller', (tester) async {
+    var taps = 0;
+    await _pump(
+      tester,
+      FitText.line(
+        child: GestureDetector(
+          onTap: () => taps++,
+          child: const Text('ten letter', style: _style),
+        ),
+      ),
+      width: 50,
+    );
+    await tester.tapAt(const Offset(48, 2));
+    expect(taps, 1);
+  });
+
   testWidgets('a text wraps before it gets smaller', (tester) async {
     await _pump(tester, _words('two words'), width: 50);
     expect(_fit(tester).scale, 1);
@@ -124,13 +164,18 @@ void main() {
   });
 
   testWidgets('a label column grows with the text, up to half', (tester) async {
-    for (final (scale, width) in [(.8, 100.0), (1.3, 130.0), (2.0, 150.0)]) {
+    for (final (scaler, width) in [
+      (const TextScaler.linear(.8), 100.0),
+      (const TextScaler.linear(1.3), 130.0),
+      (const TextScaler.linear(2), 150.0),
+      (const _SmallOnly(), 130.0),
+    ]) {
       await tester.pumpWidget(
         MediaQuery(
-          data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+          data: MediaQueryData(textScaler: scaler),
           child: Builder(
             builder: (context) =>
-                SizedBox(width: labelColumnWidth(context, 100)),
+                SizedBox(width: labelColumnWidth(context, 100, fontSize: 11)),
           ),
         ),
       );
@@ -140,4 +185,15 @@ void main() {
       );
     }
   });
+}
+
+/// As Android 14 does it: small text gets larger, and large text hardly.
+class _SmallOnly extends TextScaler {
+  const _SmallOnly();
+
+  @override
+  double scale(double fontSize) => fontSize < 20 ? fontSize * 1.3 : fontSize;
+
+  @override
+  double get textScaleFactor => 1.3;
 }
