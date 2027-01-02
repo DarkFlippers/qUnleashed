@@ -81,20 +81,27 @@ void main() {
     expect(tester.getSize(find.byType(FitText)), const Size(30, 6));
   });
 
-  testWidgets('a tap reaches a text that got smaller', (tester) async {
-    var taps = 0;
+  testWidgets('a tap reaches what is drawn under it', (tester) async {
+    final taps = <String>[];
     await _pump(
       tester,
       FitText.line(
-        child: GestureDetector(
-          onTap: () => taps++,
-          child: const Text('ten letter', style: _style),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final half in const ['left1', 'right'])
+              GestureDetector(
+                onTap: () => taps.add(half),
+                child: Text(half, style: _style),
+              ),
+          ],
         ),
       ),
       width: 50,
     );
-    await tester.tapAt(const Offset(48, 2));
-    expect(taps, 1);
+    // Half the size, so this is the second one, at 60 of its 100.
+    await tester.tapAt(const Offset(30, 2));
+    expect(taps, ['right']);
   });
 
   testWidgets('a text wraps before it gets smaller', (tester) async {
